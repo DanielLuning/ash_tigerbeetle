@@ -3,8 +3,12 @@ defmodule AshTigerBeetle.Facts.ConcurrentCallsTest do
   # calls on one client: tb_client merges pending calls of the same operation, and each
   # caller still gets the results of its own events only, in its own order, with its own
   # linked chain kept apart. The extension relies on this instead of a batcher of its own
-  # (ADR 0006). The merge itself is not visible to a client; this test checks what the
-  # design depends on. Last checked on 0.17.9.
+  # (ADR 0006). Last checked on 0.17.9.
+  #
+  # The merge is visible in the timestamps: TigerBeetle gives the events of one request
+  # consecutive timestamps (a gap of 1 ns), while two requests get wall-clock timestamps
+  # milliseconds apart. A probe on 2026-11-27 (macOS arm64) gave 0 gaps of 1 for 64
+  # sequential calls and 62 of 63 for 64 concurrent calls: about 2 requests.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Test.Facts
@@ -64,5 +68,41 @@ defmodule AshTigerBeetle.Facts.ConcurrentCallsTest do
     # 32 good chains of 2 and 32 single events after the bad chains: 96 units on each side.
     {:ok, [account_a]} = Connection.lookup_accounts(conn, [a])
     assert account_a.debits_posted == 96
+  end
+
+  test "tb_client merges concurrent calls into fewer requests; sequential calls are not merged" do
+    conn = Facts.connection!()
+    {a, b, ledger} = Facts.two_accounts!(conn)
+
+    one = fn ->
+      t = %Transfer{
+        id: ID.generate(),
+        debit_account_id: a,
+        credit_account_id: b,
+        ledger: ledger,
+        code: 1,
+        amount: 1
+      }
+
+      {:ok, [%{status: :created}]} = Connection.create_transfers(conn, [t])
+      t.id
+    end
+
+    sequential = for _ <- 1..64, do: one.()
+
+    concurrent =
+      for(_ <- 1..64, do: Task.async(one))
+      |> Task.await_many(30_000)
+
+    assert requests(conn, sequential) == 64
+    assert requests(conn, concurrent) <= 32
+  end
+
+  # The number of requests that stored these single-event calls: runs of timestamps 1 ns apart.
+  defp requests(conn, ids) do
+    {:ok, transfers} = Connection.lookup_transfers(conn, ids)
+    stamps = transfers |> Enum.map(& &1.timestamp) |> Enum.sort()
+    gaps = Enum.zip_with(stamps, tl(stamps), &(&2 - &1))
+    Enum.count(gaps, &(&1 != 1)) + 1
   end
 end
