@@ -1,0 +1,42 @@
+# ash_tigerbeetle
+
+An Ash extension that writes TigerBeetle Accounts and Transfers from actions on
+AshPostgres resources.
+
+## Where the design lives
+
+The design is not in this repository. It is in the research repository, in the folder
+`/Users/daniel.luning/Documents/research_system/projects/ash-tigerbeetle-extension/`:
+
+* `design.md` — what the extension does (by section);
+* `build-plan.md` — the order of the build and the done criterion of each step;
+* `GLOSSARY.md` and `docs/adr/` — the terms and the architecture decisions.
+
+Read the design sections that a ticket names before you change code. A departure from
+`design.md` is written back into `design.md` before the step closes.
+
+<!-- Remove the path above before the first public release (design.md section 11, item 6). -->
+
+## Tracking
+
+The build is tracked with `bw` in the research repository (epic `research-6je`). Every
+commit here names its ticket id. There are no GitHub issues before the first release.
+
+## Pinned versions
+
+TigerBeetle and tigerbeetlex are pinned to 0.17.9 (design.md section 2, item 4). Do not
+change the pin outside the move ticket (U1); a version change runs the TigerBeetle facts
+suite first.
+
+## Building on macOS
+
+tigerbeetlex builds its NIF with Zig 0.14.1, which `build_dot_zig` downloads into
+`_build/`. On macOS 26 with Xcode 26.4 or later the link fails with undefined symbols
+(tigerbeetlex issue #155; still the case with Xcode 27.1). Compile the dependency once with:
+
+```sh
+DEVELOPER_DIR=/nonexistent mix deps.compile tigerbeetlex
+```
+
+Commits use the author email `daniel.luning@gmail.com` (set in this repository's local
+git config).
