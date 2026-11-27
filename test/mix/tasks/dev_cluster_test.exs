@@ -3,11 +3,6 @@ defmodule AshTigerBeetle.DevClusterTest do
 
   alias AshTigerBeetle.DevCluster
 
-  setup do
-    Mix.shell(Mix.Shell.Process)
-    on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
-  end
-
   describe "parse_address/1" do
     test "reads a bare port, a host and port, and an integer" do
       assert DevCluster.parse_address("3001") == {"127.0.0.1", 3001}

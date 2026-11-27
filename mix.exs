@@ -31,6 +31,7 @@ defmodule AshTigerBeetle.MixProject do
       # Pinned to one version: design.md section 2, item 4 (TigerBeetle 0.17.9).
       {:tigerbeetlex, "== 0.17.9"},
       {:nimble_options, "~> 1.2"},
+      {:telemetry, "~> 1.3"},
       {:ex_doc, "~> 0.38", only: :dev, runtime: false}
     ]
   end

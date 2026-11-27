@@ -27,8 +27,9 @@ defmodule AshTigerBeetle.DevCluster do
   @doc """
   Builds the settings for one environment from the app config.
 
-  Options override the derived values (used by the task tests): `:env`, `:cluster_id`,
-  `:addresses`, `:data_dir`, `:binary`.
+  Options override the derived values (used by tests): `:env`, `:cluster_id`, `:addresses`,
+  `:data_dir`, `:binary`, and `:version` with `:checksums` (a map from target to sha256)
+  for another TigerBeetle release than the pinned one.
   """
   def settings(opts \\ []) do
     env = Keyword.get_lazy(opts, :env, &Mix.env/0)
@@ -36,9 +37,12 @@ defmodule AshTigerBeetle.DevCluster do
     addresses = Keyword.get_lazy(opts, :addresses, fn -> config!(:addresses) end)
     {host, port} = parse_address(List.first(List.wrap(addresses)))
     build_root = Path.dirname(Mix.Project.build_path())
+    version = Keyword.get(opts, :version, @version)
 
     %{
       env: env,
+      version: version,
+      checksums: Keyword.get(opts, :checksums, @assets),
       cluster_id: cluster_id,
       host: host,
       port: port,
@@ -49,7 +53,7 @@ defmodule AshTigerBeetle.DevCluster do
         end),
       binary:
         Keyword.get_lazy(opts, :binary, fn ->
-          Path.join(build_root, "tigerbeetle-#{@version}-#{target!()}")
+          Path.join(build_root, "tigerbeetle-#{version}-#{target!()}")
         end)
     }
   end
@@ -155,16 +159,16 @@ defmodule AshTigerBeetle.DevCluster do
     if File.exists?(binary), do: binary, else: install_binary!(settings)
   end
 
-  defp install_binary!(%{binary: binary}) do
+  defp install_binary!(%{binary: binary, version: version, checksums: checksums}) do
     target = target!()
     asset = "tigerbeetle-#{target}.zip"
 
     url =
-      "https://github.com/tigerbeetle/tigerbeetle/releases/download/#{@version}/#{asset}"
+      "https://github.com/tigerbeetle/tigerbeetle/releases/download/#{version}/#{asset}"
 
-    Mix.shell().info("Downloading TigerBeetle #{@version} (#{asset})")
+    Mix.shell().info("Downloading TigerBeetle #{version} (#{asset})")
     zip = download!(url)
-    verify_checksum!(zip, Map.fetch!(@assets, target), asset)
+    verify_checksum!(zip, Map.fetch!(checksums, target), asset)
 
     {:ok, [{_name, executable}]} = :zip.unzip(zip, [:memory])
     File.mkdir_p!(Path.dirname(binary))
@@ -280,7 +284,7 @@ defmodule AshTigerBeetle.DevCluster do
     wait_until_ready!(settings, pid)
 
     Mix.shell().info(
-      "TigerBeetle #{@version} runs for MIX_ENV=#{settings.env} on " <>
+      "TigerBeetle #{settings.version} runs for MIX_ENV=#{settings.env} on " <>
         "#{settings.host}:#{settings.port} (pid #{pid}, log #{log})"
     )
 
@@ -314,7 +318,7 @@ defmodule AshTigerBeetle.DevCluster do
       ])
 
     Mix.shell().info(
-      "TigerBeetle #{@version} runs for MIX_ENV=#{settings.env} on " <>
+      "TigerBeetle #{settings.version} runs for MIX_ENV=#{settings.env} on " <>
         "#{settings.host}:#{settings.port}. Press Ctrl+C twice to stop it."
     )
 
