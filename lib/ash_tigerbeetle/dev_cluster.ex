@@ -1,0 +1,496 @@
+defmodule AshTigerBeetle.DevCluster do
+  @moduledoc false
+  # The single-replica TigerBeetle cluster for development and tests, behind
+  # `mix ash_tigerbeetle.start`, `mix ash_tigerbeetle.stop` and `mix ash_tigerbeetle.reset`
+  # (design.md section 12, items 6 to 13). Only the `:native` runner exists so far.
+
+  @version "0.17.9"
+
+  # TigerBeetle publishes no checksums (design.md section 12). These values were taken from
+  # the 0.17.9 release assets on 2026-11-27; the macOS value matches the one in design.md.
+  @assets %{
+    "x86_64-linux" => "af71f2c0057e3b409bf79940fa94894b738187b0d4f1e711097bca15df5d8cd4",
+    "aarch64-linux" => "413994920fe48b04f5aa86895b7a1d9d98d14803b29d4e91d2a6d0098fff4ef2",
+    "universal-macos" => "4e085eaffc66c2ed82e7f94a8137c468256d2fb0b35152ccf903cc6676c22940"
+  }
+
+  @port_env %{dev: "TIGERBEETLE_DEV_PORT", test: "TIGERBEETLE_TEST_PORT"}
+  @data_file "0_0.tigerbeetle"
+  @ready_timeout_ms 30_000
+
+  @doc "The pinned TigerBeetle version (design.md section 2, item 4)."
+  def version, do: @version
+
+  @doc false
+  def assets, do: @assets
+
+  @doc """
+  Builds the settings for one environment from the app config.
+
+  Options override the derived values (used by the task tests): `:env`, `:cluster_id`,
+  `:addresses`, `:data_dir`, `:binary`.
+  """
+  def settings(opts \\ []) do
+    env = Keyword.get_lazy(opts, :env, &Mix.env/0)
+    cluster_id = Keyword.get_lazy(opts, :cluster_id, fn -> config!(:cluster_id) end)
+    addresses = Keyword.get_lazy(opts, :addresses, fn -> config!(:addresses) end)
+    {host, port} = parse_address(List.first(List.wrap(addresses)))
+    build_root = Path.dirname(Mix.Project.build_path())
+
+    %{
+      env: env,
+      cluster_id: cluster_id,
+      host: host,
+      port: port,
+      port_env: Map.get(@port_env, env),
+      data_dir:
+        Keyword.get_lazy(opts, :data_dir, fn ->
+          Path.join([build_root, "tigerbeetle", to_string(env)])
+        end),
+      binary:
+        Keyword.get_lazy(opts, :binary, fn ->
+          Path.join(build_root, "tigerbeetle-#{@version}-#{target!()}")
+        end)
+    }
+  end
+
+  defp config!(key) do
+    case Application.fetch_env(:ash_tigerbeetle, key) do
+      {:ok, value} ->
+        value
+
+      :error ->
+        Mix.raise("config :ash_tigerbeetle, #{inspect(key)} is not set for MIX_ENV=#{Mix.env()}")
+    end
+  end
+
+  @doc """
+  Parses a TigerBeetle address: `"3001"`, `"127.0.0.1:3001"` or an integer port.
+  A bare port means `127.0.0.1`, as in TigerBeetle.
+  """
+  def parse_address(port) when is_integer(port), do: {"127.0.0.1", port}
+
+  def parse_address(address) when is_binary(address) do
+    case String.split(address, ":") do
+      [port] -> {"127.0.0.1", parse_port!(port, address)}
+      [host, port] -> {host, parse_port!(port, address)}
+      _ -> Mix.raise("cannot read the TigerBeetle address #{inspect(address)}")
+    end
+  end
+
+  def parse_address(other),
+    do: Mix.raise("cannot read the TigerBeetle address #{inspect(other)}")
+
+  defp parse_port!(text, address) do
+    case Integer.parse(text) do
+      {port, ""} when port in 1..65_535 -> port
+      _ -> Mix.raise("cannot read the port in the TigerBeetle address #{inspect(address)}")
+    end
+  end
+
+  @doc "The release asset for this host. Raises on Windows and on other systems."
+  def target! do
+    target(:os.type(), to_string(:erlang.system_info(:system_architecture)))
+  end
+
+  @doc false
+  def target({:unix, :darwin}, _arch), do: "universal-macos"
+
+  def target({:unix, :linux}, arch) do
+    cond do
+      String.starts_with?(arch, "x86_64") -> "x86_64-linux"
+      String.starts_with?(arch, "aarch64") -> "aarch64-linux"
+      true -> Mix.raise("no TigerBeetle #{@version} release for the architecture #{arch}")
+    end
+  end
+
+  def target({:win32, _}, _arch) do
+    Mix.raise("""
+    mix ash_tigerbeetle.start, stop and reset do not run on Windows.
+    Start TigerBeetle by hand; the testing guide gives the commands.
+    """)
+  end
+
+  def target(os, arch),
+    do: Mix.raise("no TigerBeetle #{@version} release for #{inspect(os)} #{arch}")
+
+  @doc "Refuses on Windows before any other work (design.md section 12, item 13)."
+  def refuse_windows! do
+    with {:win32, _} <- :os.type(), do: target({:win32, nil}, nil)
+    :ok
+  end
+
+  @doc """
+  Checks the runner from `--runner` or `config :ash_tigerbeetle, :dev_cluster, runner: ...`.
+  Only `:native` exists so far; the container runners come later (build plan, S12).
+  """
+  def check_runner!(flag) do
+    runner =
+      case flag do
+        nil ->
+          :ash_tigerbeetle
+          |> Application.get_env(:dev_cluster, [])
+          |> Keyword.get(:runner, :native)
+
+        text ->
+          String.to_atom(text)
+      end
+
+    case runner do
+      :native ->
+        :native
+
+      other when other in [:podman, :docker] ->
+        Mix.raise("the #{other} runner is not available yet; use :native")
+
+      other ->
+        Mix.raise("unknown runner #{inspect(other)}; use :native")
+    end
+  end
+
+  ## Binary
+
+  @doc "Downloads and checks the binary when it is missing. Returns its path."
+  def ensure_binary!(%{binary: binary} = settings) do
+    if File.exists?(binary), do: binary, else: install_binary!(settings)
+  end
+
+  defp install_binary!(%{binary: binary}) do
+    target = target!()
+    asset = "tigerbeetle-#{target}.zip"
+
+    url =
+      "https://github.com/tigerbeetle/tigerbeetle/releases/download/#{@version}/#{asset}"
+
+    Mix.shell().info("Downloading TigerBeetle #{@version} (#{asset})")
+    zip = download!(url)
+    verify_checksum!(zip, Map.fetch!(@assets, target), asset)
+
+    {:ok, [{_name, executable}]} = :zip.unzip(zip, [:memory])
+    File.mkdir_p!(Path.dirname(binary))
+    tmp = binary <> ".tmp"
+    File.write!(tmp, executable)
+    File.chmod!(tmp, 0o755)
+    File.rename!(tmp, binary)
+    binary
+  end
+
+  @doc false
+  def verify_checksum!(zip, expected, asset) do
+    actual = :crypto.hash(:sha256, zip) |> Base.encode16(case: :lower)
+
+    if actual != expected do
+      Mix.raise("""
+      The checksum of #{asset} does not match the value pinned in ash_tigerbeetle.
+        expected: #{expected}
+        actual:   #{actual}
+      """)
+    end
+
+    :ok
+  end
+
+  defp download!(url) do
+    {:ok, _} = Application.ensure_all_started([:inets, :ssl])
+
+    ssl = [
+      verify: :verify_peer,
+      cacerts: :public_key.cacerts_get(),
+      depth: 4,
+      customize_hostname_check: [match_fun: :public_key.pkix_verify_hostname_match_fun(:https)]
+    ]
+
+    case :httpc.request(:get, {String.to_charlist(url), []}, [ssl: ssl], body_format: :binary) do
+      {:ok, {{_, 200, _}, _headers, body}} -> body
+      {:ok, {{_, status, _}, _, _}} -> Mix.raise("download of #{url} failed: HTTP #{status}")
+      {:error, reason} -> Mix.raise("download of #{url} failed: #{inspect(reason)}")
+    end
+  end
+
+  ## Start, stop, reset
+
+  @doc false
+  def data_file(%{data_dir: dir}), do: Path.join(dir, @data_file)
+  @doc false
+  def pid_file(%{data_dir: dir}), do: Path.join(dir, "tigerbeetle.pid")
+  @doc false
+  def log_file(%{data_dir: dir}), do: Path.join(dir, "tigerbeetle.log")
+
+  @doc """
+  Starts the replica. With `detach: true` it runs in the background and this function
+  returns when the port accepts connections; otherwise it runs in the foreground until
+  it stops.
+  """
+  def start!(settings, opts \\ []) do
+    refuse_windows!()
+    refuse_if_running!(settings)
+    refuse_if_port_taken!(settings)
+    binary = ensure_binary!(settings)
+    format!(settings, binary)
+
+    if Keyword.get(opts, :detach, false),
+      do: start_detached!(settings, binary),
+      else: start_foreground!(settings, binary)
+  end
+
+  # Test reformats at each start; dev keeps its data (design.md section 12, item 9).
+  defp format!(settings, binary) do
+    File.mkdir_p!(settings.data_dir)
+    file = data_file(settings)
+    if settings.env == :test, do: File.rm(file)
+
+    unless File.exists?(file) do
+      Mix.shell().info("Formatting #{file}")
+
+      args = [
+        "format",
+        "--cluster=#{settings.cluster_id}",
+        "--replica=0",
+        "--replica-count=1",
+        "--development",
+        file
+      ]
+
+      case System.cmd(binary, args, stderr_to_stdout: true) do
+        {_, 0} -> :ok
+        {out, code} -> Mix.raise("tigerbeetle format failed (exit #{code}):\n#{out}")
+      end
+    end
+  end
+
+  @doc false
+  def start_args(settings) do
+    [
+      "start",
+      "--addresses=#{settings.host}:#{settings.port}",
+      "--development",
+      data_file(settings)
+    ]
+  end
+
+  defp start_detached!(settings, binary) do
+    log = log_file(settings)
+    script = ~S(nohup "$0" "$@" >>"$LOG" 2>&1 </dev/null & echo $!)
+
+    {out, 0} =
+      System.cmd("sh", ["-c", script, binary | start_args(settings)], env: [{"LOG", log}])
+
+    pid = String.trim(out)
+    File.write!(pid_file(settings), pid)
+    wait_until_ready!(settings, pid)
+
+    Mix.shell().info(
+      "TigerBeetle #{@version} runs for MIX_ENV=#{settings.env} on " <>
+        "#{settings.host}:#{settings.port} (pid #{pid}, log #{log})"
+    )
+
+    {:ok, pid}
+  end
+
+  # The BEAM starts a port program in its own process group, so Ctrl+C in the terminal
+  # does not reach TigerBeetle. The wrapper watches its stdin, which the BEAM holds open:
+  # when the BEAM exits (Ctrl+C twice, or `a` in the BREAK menu), stdin closes and the
+  # wrapper stops TigerBeetle with SIGTERM. The wrapper also writes TigerBeetle's own pid.
+  # A shell without job control gives a background job /dev/null as stdin, so the watcher
+  # reads the real stdin through fd 3.
+  @foreground_wrapper ~S"""
+  exec 3<&0
+  "$0" "$@" </dev/null & tb=$!
+  echo "$tb" > "$PID_FILE"
+  (cat <&3 >/dev/null; kill -TERM "$tb" 2>/dev/null) >/dev/null 2>&1 & watcher=$!
+  wait "$tb"; status=$?
+  kill "$watcher" 2>/dev/null
+  exit "$status"
+  """
+
+  defp start_foreground!(settings, binary) do
+    port =
+      Port.open({:spawn_executable, System.find_executable("sh")}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: ["-c", @foreground_wrapper, binary | start_args(settings)],
+        env: [{~c"PID_FILE", String.to_charlist(pid_file(settings))}]
+      ])
+
+    Mix.shell().info(
+      "TigerBeetle #{@version} runs for MIX_ENV=#{settings.env} on " <>
+        "#{settings.host}:#{settings.port}. Press Ctrl+C twice to stop it."
+    )
+
+    try do
+      stream_until_exit(port)
+    after
+      File.rm(pid_file(settings))
+    end
+  end
+
+  defp stream_until_exit(port) do
+    receive do
+      {^port, {:data, data}} ->
+        IO.write(data)
+        stream_until_exit(port)
+
+      {^port, {:exit_status, status}} ->
+        {:exited, status}
+    end
+  end
+
+  defp wait_until_ready!(settings, pid) do
+    deadline = System.monotonic_time(:millisecond) + @ready_timeout_ms
+    wait_until_ready!(settings, pid, deadline)
+  end
+
+  defp wait_until_ready!(settings, pid, deadline) do
+    cond do
+      not ours_alive?(settings, pid) ->
+        File.rm(pid_file(settings))
+        Mix.raise("TigerBeetle stopped during start. Log:\n#{log_tail(settings)}")
+
+      port_open?(settings) ->
+        :ok
+
+      System.monotonic_time(:millisecond) > deadline ->
+        Mix.raise("TigerBeetle did not open #{settings.host}:#{settings.port} in time")
+
+      true ->
+        Process.sleep(100)
+        wait_until_ready!(settings, pid, deadline)
+    end
+  end
+
+  defp log_tail(settings) do
+    case File.read(log_file(settings)) do
+      {:ok, text} -> text |> String.split("\n") |> Enum.take(-20) |> Enum.join("\n")
+      _ -> "(no log)"
+    end
+  end
+
+  @doc """
+  Stops the replica that `start` started for this environment, by SIGTERM. It never
+  stops a process it did not start (design.md section 12, item 11).
+  """
+  def stop!(settings) do
+    refuse_windows!()
+
+    case status(settings) do
+      {:running, pid} ->
+        {_, 0} = System.cmd("kill", ["-TERM", pid])
+        wait_for_exit(settings, pid, 100)
+        File.rm(pid_file(settings))
+        Mix.shell().info("Stopped TigerBeetle for MIX_ENV=#{settings.env} (pid #{pid})")
+        :stopped
+
+      :stopped ->
+        File.rm(pid_file(settings))
+        Mix.shell().info("No TigerBeetle replica runs for MIX_ENV=#{settings.env}")
+        :not_running
+    end
+  end
+
+  defp wait_for_exit(_settings, _pid, 0), do: Mix.raise("TigerBeetle did not stop after SIGTERM")
+
+  # Wait until the process is gone, not only until its command changes: while a process
+  # exits, `ps` shows its command in parentheses and its port can still accept connections.
+  defp wait_for_exit(settings, pid, tries) do
+    case System.cmd("ps", ["-p", pid], stderr_to_stdout: true) do
+      {_, 0} ->
+        Process.sleep(100)
+        wait_for_exit(settings, pid, tries - 1)
+
+      _ ->
+        :ok
+    end
+  end
+
+  @doc "Deletes the data file. Refuses while the replica runs (design.md section 12, item 10)."
+  def reset!(settings) do
+    refuse_windows!()
+
+    case status(settings) do
+      {:running, pid} ->
+        Mix.raise("""
+        TigerBeetle runs for MIX_ENV=#{settings.env} (pid #{pid}). Stop it first:
+            MIX_ENV=#{settings.env} mix ash_tigerbeetle.stop
+        """)
+
+      :stopped ->
+        File.rm(pid_file(settings))
+        file = data_file(settings)
+
+        case File.rm(file) do
+          :ok -> Mix.shell().info("Deleted #{file}; the next start formats a new one")
+          {:error, :enoent} -> Mix.shell().info("No data file at #{file}")
+        end
+
+        :ok
+    end
+  end
+
+  @doc "`{:running, os_pid}` when the pid file names a live process of our binary."
+  def status(settings) do
+    with {:ok, text} <- File.read(pid_file(settings)),
+         pid = String.trim(text),
+         true <- ours_alive?(settings, pid) do
+      {:running, pid}
+    else
+      _ -> :stopped
+    end
+  end
+
+  # A pid can be reused, so a live pid alone is not proof: the command must be our binary.
+  defp ours_alive?(settings, pid) do
+    case System.cmd("ps", ["-p", pid, "-o", "command="], stderr_to_stdout: true) do
+      {command, 0} -> String.starts_with?(String.trim(command), settings.binary)
+      _ -> false
+    end
+  end
+
+  defp refuse_if_running!(settings) do
+    with {:running, pid} <- status(settings) do
+      Mix.raise("""
+      TigerBeetle already runs for MIX_ENV=#{settings.env} (pid #{pid}, data #{settings.data_dir}).
+      Stop it with: MIX_ENV=#{settings.env} mix ash_tigerbeetle.stop
+      """)
+    end
+  end
+
+  defp refuse_if_port_taken!(settings) do
+    if port_open?(settings) or not port_free?(settings) do
+      hint =
+        if settings.port_env,
+          do: "Set #{settings.port_env} to a free port to use another one.",
+          else: "Change the port in the addresses config."
+
+      Mix.raise(
+        "Another process holds #{settings.host}:#{settings.port}, so TigerBeetle cannot start. " <>
+          hint
+      )
+    end
+  end
+
+  @doc false
+  def port_open?(settings) do
+    case :gen_tcp.connect(String.to_charlist(settings.host), settings.port, [], 500) do
+      {:ok, socket} ->
+        :gen_tcp.close(socket)
+        true
+
+      {:error, _} ->
+        false
+    end
+  end
+
+  defp port_free?(settings) do
+    {:ok, ip} = :inet.getaddr(String.to_charlist(settings.host), :inet)
+
+    case :gen_tcp.listen(settings.port, ip: ip, reuseaddr: false) do
+      {:ok, socket} ->
+        :gen_tcp.close(socket)
+        true
+
+      {:error, _} ->
+        false
+    end
+  end
+end

@@ -1,0 +1,152 @@
+defmodule AshTigerBeetle.DevClusterTest do
+  use ExUnit.Case, async: true
+
+  alias AshTigerBeetle.DevCluster
+
+  setup do
+    Mix.shell(Mix.Shell.Process)
+    on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
+  end
+
+  describe "parse_address/1" do
+    test "reads a bare port, a host and port, and an integer" do
+      assert DevCluster.parse_address("3001") == {"127.0.0.1", 3001}
+      assert DevCluster.parse_address("10.0.0.5:3000") == {"10.0.0.5", 3000}
+      assert DevCluster.parse_address(3002) == {"127.0.0.1", 3002}
+    end
+
+    test "refuses an address it cannot read" do
+      for bad <- ["", "host:", "host:abc", "1:2:3", "70000", nil] do
+        assert_raise Mix.Error, fn -> DevCluster.parse_address(bad) end
+      end
+    end
+  end
+
+  describe "target/2" do
+    test "maps each supported host to its release asset" do
+      assert DevCluster.target({:unix, :darwin}, "aarch64-apple-darwin25.6.0") ==
+               "universal-macos"
+
+      assert DevCluster.target({:unix, :linux}, "x86_64-pc-linux-gnu") == "x86_64-linux"
+
+      assert DevCluster.target({:unix, :linux}, "aarch64-unknown-linux-gnu") ==
+               "aarch64-linux"
+    end
+
+    test "every target has a pinned checksum" do
+      for target <- ["universal-macos", "x86_64-linux", "aarch64-linux"] do
+        assert DevCluster.assets()[target] =~ ~r/\A[0-9a-f]{64}\z/
+      end
+    end
+
+    test "refuses Windows and unknown systems" do
+      assert_raise Mix.Error, ~r/do not run on Windows/, fn ->
+        DevCluster.target({:win32, :nt}, "x86_64")
+      end
+
+      assert_raise Mix.Error, fn -> DevCluster.target({:unix, :linux}, "riscv64-linux") end
+      assert_raise Mix.Error, fn -> DevCluster.target({:unix, :freebsd}, "x86_64") end
+    end
+  end
+
+  test "verify_checksum!/3 refuses a changed download" do
+    good = :crypto.hash(:sha256, "zip") |> Base.encode16(case: :lower)
+    assert DevCluster.verify_checksum!("zip", good, "a.zip") == :ok
+
+    assert_raise Mix.Error, ~r/does not match/, fn ->
+      DevCluster.verify_checksum!("other", good, "a.zip")
+    end
+  end
+
+  test "check_runner!/1 accepts only :native so far" do
+    assert DevCluster.check_runner!(nil) == :native
+    assert DevCluster.check_runner!("native") == :native
+    assert_raise Mix.Error, ~r/not available yet/, fn -> DevCluster.check_runner!("podman") end
+    assert_raise Mix.Error, ~r/unknown runner/, fn -> DevCluster.check_runner!("lxc") end
+  end
+
+  test "settings/1 reads the config of the environment and derives the paths" do
+    settings = DevCluster.settings()
+    assert settings.env == :test
+    assert settings.cluster_id == 0
+    assert settings.port_env == "TIGERBEETLE_TEST_PORT"
+    assert settings.data_dir =~ ~r{_build/tigerbeetle/test\z}
+    assert settings.binary =~ ~r{_build/tigerbeetle-0\.17\.9-}
+
+    assert DevCluster.start_args(settings) ==
+             [
+               "start",
+               "--addresses=127.0.0.1:#{settings.port}",
+               "--development",
+               Path.join(settings.data_dir, "0_0.tigerbeetle")
+             ]
+  end
+
+  describe "a replica on its own port and data directory" do
+    @describetag :dev_cluster
+    @describetag timeout: 120_000
+
+    setup do
+      dir =
+        Path.join(
+          System.tmp_dir!(),
+          "ash_tigerbeetle_dev_cluster_#{System.unique_integer([:positive])}"
+        )
+
+      settings = DevCluster.settings(env: :task_test, data_dir: dir, addresses: [free_port()])
+
+      on_exit(fn ->
+        DevCluster.stop!(settings)
+        File.rm_rf!(dir)
+      end)
+
+      %{settings: settings}
+    end
+
+    test "start, conflict, stop and reset", %{settings: settings} do
+      assert {:ok, pid} = DevCluster.start!(settings, detach: true)
+      assert DevCluster.status(settings) == {:running, pid}
+      assert DevCluster.port_open?(settings)
+
+      assert_raise Mix.Error, ~r/already runs/, fn ->
+        DevCluster.start!(settings, detach: true)
+      end
+
+      assert_raise Mix.Error, ~r/Stop it first/, fn -> DevCluster.reset!(settings) end
+
+      assert DevCluster.stop!(settings) == :stopped
+      assert DevCluster.status(settings) == :stopped
+      refute DevCluster.port_open?(settings)
+      assert DevCluster.stop!(settings) == :not_running
+
+      assert File.exists?(DevCluster.data_file(settings))
+      assert DevCluster.reset!(settings) == :ok
+      refute File.exists?(DevCluster.data_file(settings))
+    end
+
+    test "refuses a port that another process holds", %{settings: settings} do
+      {:ok, socket} = :gen_tcp.listen(settings.port, ip: {127, 0, 0, 1})
+
+      assert_raise Mix.Error, ~r/Another process holds .* cannot start/, fn ->
+        DevCluster.start!(settings, detach: true)
+      end
+
+      :gen_tcp.close(socket)
+    end
+
+    test "a pid file that names another process is not a running replica",
+         %{settings: settings} do
+      File.mkdir_p!(settings.data_dir)
+      File.write!(DevCluster.pid_file(settings), System.pid())
+      assert DevCluster.status(settings) == :stopped
+      assert DevCluster.stop!(settings) == :not_running
+    end
+  end
+
+  defp free_port do
+    {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+    {:ok, port} = :inet.port(socket)
+    :gen_tcp.close(socket)
+    port
+  end
+end
