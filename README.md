@@ -5,3 +5,61 @@ An [Ash](https://ash-hq.org) extension that writes
 AshPostgres resources.
 
 Work in progress. Not released.
+
+```elixir
+defmodule MyApp.Wallet do
+  use Ash.Resource,
+    domain: MyApp.Ledger,
+    data_layer: AshPostgres.DataLayer,
+    extensions: [AshTigerBeetle.Resource]
+
+  postgres do
+    table "wallets"
+    repo MyApp.Repo
+  end
+
+  attributes do
+    attribute :id, AshTigerBeetle.Type.ID,
+      primary_key?: true, allow_nil?: false, default: &AshTigerBeetle.ID.generate/0
+
+    attribute :account_id, AshTigerBeetle.Type.ID,
+      allow_nil?: false, default: &AshTigerBeetle.ID.generate/0
+
+    attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false
+  end
+
+  actions do
+    create :open do
+      accept [:deposit]
+      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateAccounts,
+              accounts: [[id: {:attribute, :account_id}, ledger: 1, code: 10]]}
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: {:attribute, :id},
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:attribute, :account_id},
+                  amount: {:attribute, :deposit},
+                  ledger: 1,
+                  code: 1
+                ]
+              ]}
+    end
+  end
+end
+```
+
+The action writes the row, creates the Account and moves the deposit with one request for
+each operation. When TigerBeetle refuses the Transfer, the row rolls back.
+
+Add `AshTigerBeetle.Client` to your supervision tree after the Repo, and configure it:
+
+```elixir
+config :ash_tigerbeetle, cluster_id: 0, addresses: ["127.0.0.1:3000"]
+```
+
+For development, `mix ash_tigerbeetle.start` runs a local replica. See the guides for
+tests, ids and error messages.

@@ -1,0 +1,64 @@
+# Filling the id attribute
+
+AshTigerBeetle never generates an id. Every Account and Transfer id comes from a source
+you name, usually an attribute of the row. This guide shows the ways to fill that
+attribute.
+
+## The id type
+
+An attribute that supplies an id field (`id`, `debit_account_id`, `credit_account_id`,
+`pending_id`, `user_data_128`) must have the type `AshTigerBeetle.Type.ID`. The value is a
+lower-case UUID string; the column is Postgres `uuid`. The build fails when the attribute
+has another type.
+
+## A default: `AshTigerBeetle.ID.generate/0`
+
+```elixir
+attribute :account_id, AshTigerBeetle.Type.ID,
+  allow_nil?: false,
+  default: &AshTigerBeetle.ID.generate/0
+```
+
+`AshTigerBeetle.ID.generate/0` gives TigerBeetle's time-based id: unique, and ordered by
+millisecond, so the ids also sort by time in Postgres. Inside one millisecond, under
+concurrency, they are not strictly increasing.
+
+## The primary key
+
+The row's own key can be the Transfer id. Then the row and its Transfer share one id:
+
+```elixir
+attribute :id, AshTigerBeetle.Type.ID,
+  primary_key?: true,
+  allow_nil?: false,
+  default: &AshTigerBeetle.ID.generate/0
+
+change {AshTigerBeetle.Changes.CreateTransfers,
+        transfers: [[id: {:attribute, :id}, ...]]}
+```
+
+A UUIDv7 key works the same way, with no conversion: its high 48 bits are the
+millisecond, as in TigerBeetle's own ids.
+
+```elixir
+attribute :id, AshTigerBeetle.Type.ID,
+  primary_key?: true,
+  allow_nil?: false,
+  default: &Ash.UUIDv7.generate/0
+```
+
+Do not use an integer primary key from a database sequence as an id in tests: the
+sequence starts again after a database reset, but the TigerBeetle records stay.
+
+## Store the id before the send
+
+The change reads the id from the written row, inside the database transaction, before it
+calls TigerBeetle. So the id is known before the request. When a request has an unknown
+outcome (for example `AshTigerBeetle.Error.Client` with `:connection_stopped`), a retry with
+the same id is safe: TigerBeetle answers `exists`, which is a success, and stores nothing
+twice.
+
+## Several Accounts
+
+Use one id attribute for each Account of a row, or a related resource with one row for
+each Account. An `{:array, AshTigerBeetle.Type.ID}` attribute is not supported.

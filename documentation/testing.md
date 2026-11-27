@@ -1,0 +1,119 @@
+# Testing with TigerBeetle
+
+Your tests run against a real TigerBeetle replica. AshTigerBeetle has no fake client: a
+fake one would have to copy TigerBeetle's validation, and the real replica is fast.
+
+## Start the test replica once
+
+```sh
+MIX_ENV=test mix ash_tigerbeetle.start --detach
+```
+
+Keep it running across test runs. Each start formats a new data file (about 5 seconds), so
+the test run does not start the replica itself. The replica listens on `127.0.0.1:3001`;
+set `TIGERBEETLE_TEST_PORT` to use another port. `mix ash_tigerbeetle.stop` stops it.
+
+## Check the replica before the run
+
+A request to a replica that does not run waits forever, without an error. Call
+`AshTigerBeetle.Test.ensure_replica!/0` in `test/test_helper.exs`, after your application
+started the client, so a missing replica fails at once with the address and the start
+command:
+
+```elixir
+AshTigerBeetle.Test.ensure_replica!()
+ExUnit.start()
+```
+
+To run tests that need no replica, skip the check with a tag of your own:
+
+```elixir
+unless :no_tigerbeetle in ExUnit.configuration()[:include] do
+  AshTigerBeetle.Test.ensure_replica!()
+end
+```
+
+A replica that stops in the middle of a run still makes the waiting tests hang until the
+ExUnit timeout.
+
+## In CI
+
+Start the replica before `mix test`, in the same job:
+
+```yaml
+- run: mix ash_tigerbeetle.start --detach
+  env:
+    MIX_ENV: test
+- run: mix test
+```
+
+The task downloads the pinned TigerBeetle release for the runner, checks its SHA-256 and
+returns when the replica accepts connections. On Linux, TigerBeetle 0.17.9 uses io_uring;
+GitHub's hosted runners allow it, the default Docker seccomp profile does not.
+
+## Fresh ids, no cleanup
+
+TigerBeetle cannot delete or roll back anything. The Ecto sandbox rolls back your rows,
+and the TigerBeetle records stay. So:
+
+* Each test creates its own Accounts with fresh ids (`AshTigerBeetle.ID.generate/0`) and
+  asserts balances only on those Accounts. Async tests then never see each other's
+  balances.
+* Do not use fixed ids such as `1`: the replica keeps its data across runs, and the next
+  run collides with the last one.
+* A test that queries by ledger or code also sees the records of other tests. Give it a
+  ledger of its own, or a unique `user_data_*` value.
+* An Account created in `setup_all` or by seeds can be a counterparty, but its balance
+  changes at random in async tests.
+
+A test of "TigerBeetle refuses, so the row rolls back" works in the sandbox: the action's
+transaction is a savepoint inside the sandbox transaction.
+
+## Reset the replica with the database
+
+Ids from an integer primary key, and ledger numbers from a database sequence, start again
+after `MIX_ENV=test mix ecto.reset`. The replica still holds the old records, so a create
+gets `exists` or `exists_with_different_*`, and a test can pass when it should fail.
+Reset the replica whenever you reset the test database:
+
+```sh
+MIX_ENV=test mix ash_tigerbeetle.stop
+MIX_ENV=test mix ash_tigerbeetle.reset
+MIX_ENV=test mix ash_tigerbeetle.start --detach
+```
+
+`ensure_replica!/0` cannot detect this.
+
+## Assertions
+
+`AshTigerBeetle.Test` has helpers with TigerBeetle field names:
+
+```elixir
+import AshTigerBeetle.Test
+
+assert_account(wallet.account_id, credits_posted: 250, ledger: 1)
+assert_transfer(wallet.id, amount: 250, flags: [])
+refute_transfer(refused_id)
+
+create_accounts!([[id: AshTigerBeetle.ID.generate(), ledger: 1, code: 1]])
+```
+
+`assert_account/2` compares only the fields you give. There is no helper for a balance
+change: it is not safe on a shared Account in async tests.
+
+`assert_tigerbeetle_calls/2` counts the client calls of a block, for each operation:
+
+```elixir
+assert_tigerbeetle_calls([create_accounts: 1, create_transfers: 1], fn ->
+  Ash.create!(changeset)
+end)
+```
+
+It counts the calls of the test process and of the processes it started (tasks), so it
+works in async tests.
+
+## One replica, many worktrees
+
+Each git worktree has its own `_build`, so it gets its own replica. Set
+`TIGERBEETLE_DEV_PORT` and `TIGERBEETLE_TEST_PORT` to free ports in a second worktree.
+Each replica pre-allocates about 1 GiB of disk and takes about 1.5 GB of memory.

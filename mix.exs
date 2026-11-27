@@ -9,12 +9,26 @@ defmodule AshTigerBeetle.MixProject do
       start_permanent: Mix.env() == :prod,
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
-      aliases: aliases()
+      aliases: aliases(),
+      docs: docs()
     ]
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_env), do: ["lib"]
+
+  defp docs do
+    [
+      main: "readme",
+      extras: [
+        "README.md",
+        "documentation/testing.md",
+        "documentation/ids.md",
+        "documentation/translating-errors.md"
+      ],
+      groups_for_extras: [Guides: ~r{documentation/}]
+    ]
+  end
 
   defp aliases do
     [test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"]]
