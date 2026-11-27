@@ -47,31 +47,4 @@ defmodule AshTigerBeetle.Test.DataCase do
       {:ok, []} -> nil
     end
   end
-
-  @doc """
-  The client calls that `fun` causes in this process, by operation. A stand-in until
-  `AshTigerBeetle.Test.assert_tigerbeetle_calls/2` (S1.8).
-  """
-  def calls(fun) do
-    me = self()
-
-    ref =
-      AshTigerBeetle.Test.TelemetryForward.attach(
-        [[:ash_tigerbeetle, :client, :request, :stop]],
-        &(&1.caller == me)
-      )
-
-    result = fun.()
-    counts = collect(ref, %{})
-    {result, counts}
-  end
-
-  defp collect(ref, acc) do
-    receive do
-      {^ref, _event, _m, metadata} ->
-        collect(ref, Map.update(acc, metadata.operation, 1, &(&1 + 1)))
-    after
-      0 -> acc
-    end
-  end
 end

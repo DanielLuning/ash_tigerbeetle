@@ -2,6 +2,8 @@ defmodule AshTigerBeetle.Changes.TracerTest do
   # The S1 done checks (build-plan.md section 4, S1).
   use AshTigerBeetle.Test.DataCase, async: true
 
+  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
+
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.Test.Ledger.{Organization, Payment, Wallet}
   alias AshTigerBeetle.Type.ID
@@ -16,11 +18,12 @@ defmodule AshTigerBeetle.Changes.TracerTest do
     ledger = fresh_ledger()
     from = account!(ledger)
 
-    {result, counts} =
-      calls(fn -> open(:open, %{ledger: ledger, deposit: 250, from_account_id: from}) end)
+    result =
+      assert_tigerbeetle_calls([create_accounts: 1, create_transfers: 1], fn ->
+        open(:open, %{ledger: ledger, deposit: 250, from_account_id: from})
+      end)
 
     assert {:ok, wallet} = result
-    assert counts == %{create_accounts: 1, create_transfers: 1}
 
     assert [stored] = Ash.read!(Wallet)
     assert stored.id == wallet.id
@@ -111,14 +114,15 @@ defmodule AshTigerBeetle.Changes.TracerTest do
   test "an argument that is not a valid value for its field fails before any call" do
     ledger = fresh_ledger()
 
-    {result, counts} =
-      calls(fn -> open(:open_with_sources, %{ledger: ledger, deposit: 1, code: 70_000}) end)
+    result =
+      assert_tigerbeetle_calls([], fn ->
+        open(:open_with_sources, %{ledger: ledger, deposit: 1, code: 70_000})
+      end)
 
     assert {:error,
             %Ash.Error.Invalid{errors: [%Ash.Error.Changes.InvalidArgument{field: :code}]}} =
              result
 
-    assert counts == %{}
     assert Ash.read!(Wallet) == []
   end
 
@@ -167,11 +171,12 @@ defmodule AshTigerBeetle.Changes.TracerTest do
       # Fact (Ash 3.38.1): Ash.create/2 raises this refusal instead of returning it.
       # It refuses the action, not the actor: the owner is refused too (probe case D2).
       for actor <- [%{id: ctx.owner}, %{id: Ash.UUID.generate()}] do
-        {error, counts} =
-          calls(fn -> assert_raise(Ash.Error.Forbidden, fn -> pay(:pay, ctx, actor) end) end)
+        error =
+          assert_tigerbeetle_calls([], fn ->
+            assert_raise(Ash.Error.Forbidden, fn -> pay(:pay, ctx, actor) end)
+          end)
 
         assert [%Ash.Error.Forbidden.CannotFilterCreates{}] = error.errors
-        assert counts == %{}
       end
 
       assert Ash.read!(Payment) == []
@@ -179,10 +184,12 @@ defmodule AshTigerBeetle.Changes.TracerTest do
 
     test "with allow_post_action_authorization? the Transfer is written, the row rolls back",
          ctx do
-      {result, counts} = calls(fn -> pay(:pay_after_write, ctx, %{id: Ash.UUID.generate()}) end)
+      result =
+        assert_tigerbeetle_calls([create_transfers: 1], fn ->
+          pay(:pay_after_write, ctx, %{id: Ash.UUID.generate()})
+        end)
 
       assert {:error, %Ash.Error.Forbidden{}} = result
-      assert counts == %{create_transfers: 1}
       assert Ash.read!(Payment) == []
 
       # The gap the opt-in brings back: the Transfer stays in TigerBeetle.
