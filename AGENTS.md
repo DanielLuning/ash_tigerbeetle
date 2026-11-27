@@ -32,10 +32,12 @@ suite first.
 
 tigerbeetlex builds its NIF with Zig 0.14.1, which `build_dot_zig` downloads into
 `_build/`. On macOS 26 with Xcode 26.4 or later the link fails with undefined symbols
-(tigerbeetlex issue #155; still the case with Xcode 27.1). Compile the dependency once with:
+(tigerbeetlex issue #155; still the case with Xcode 27.1). Each `MIX_ENV` has its own
+`_build/<env>`, so compile the dependency once for each environment:
 
 ```sh
 DEVELOPER_DIR=/nonexistent mix deps.compile tigerbeetlex
+DEVELOPER_DIR=/nonexistent MIX_ENV=test mix deps.compile tigerbeetlex
 ```
 
 Commits use the author email `daniel.luning@gmail.com` (set in this repository's local
