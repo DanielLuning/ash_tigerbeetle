@@ -1,0 +1,99 @@
+defmodule AshTigerBeetle.Test.Ledger.Wallet do
+  @moduledoc false
+  # The tracer bullet resource (build plan, S1): one create action writes the row, creates
+  # its Account and moves a deposit into it with one Transfer.
+  use Ash.Resource,
+    domain: AshTigerBeetle.Test.Ledger,
+    data_layer: AshPostgres.DataLayer,
+    extensions: [AshTigerBeetle.Resource]
+
+  postgres do
+    table "wallets"
+    repo AshTigerBeetle.Test.Repo
+  end
+
+  attributes do
+    attribute :id, AshTigerBeetle.Type.ID,
+      primary_key?: true,
+      allow_nil?: false,
+      default: &AshTigerBeetle.ID.generate/0,
+      public?: true
+
+    attribute :account_id, AshTigerBeetle.Type.ID,
+      allow_nil?: false,
+      default: &AshTigerBeetle.ID.generate/0,
+      public?: true
+
+    attribute :ledger, :integer, allow_nil?: false, public?: true
+    attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
+  end
+
+  actions do
+    defaults [:read]
+
+    create :open do
+      accept [:ledger, :deposit]
+      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateAccounts,
+              accounts: [[id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]]}
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: {:attribute, :id},
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:attribute, :account_id},
+                  amount: {:attribute, :deposit},
+                  ledger: {:attribute, :ledger},
+                  code: 1,
+                  user_data_64: 42
+                ]
+              ]}
+    end
+
+    # The same changes in the other order: the Transfer goes first and its credit Account
+    # does not exist yet. Pins the order of the after_action hooks.
+    create :open_transfer_first do
+      accept [:ledger, :deposit]
+      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: {:attribute, :id},
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:attribute, :account_id},
+                  amount: {:attribute, :deposit},
+                  ledger: {:attribute, :ledger},
+                  code: 1
+                ]
+              ]}
+
+      change {AshTigerBeetle.Changes.CreateAccounts,
+              accounts: [[id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]]}
+    end
+
+    # Every field source and a flag list, on Accounts.
+    create :open_with_sources do
+      accept [:ledger, :deposit]
+      argument :code, :integer, allow_nil?: false
+      argument :flags, {:array, :atom}, default: []
+
+      change {AshTigerBeetle.Changes.CreateAccounts,
+              accounts: [
+                [
+                  id: {:attribute, :account_id},
+                  ledger: {:attribute, :ledger},
+                  code: {:argument, :code},
+                  flags: {:argument, :flags},
+                  user_data_128: {:attribute, :id},
+                  user_data_64: &__MODULE__.deposit_times_two/2,
+                  user_data_32: 7
+                ]
+              ]}
+    end
+  end
+
+  def deposit_times_two(_changeset, record), do: record.deposit * 2
+end

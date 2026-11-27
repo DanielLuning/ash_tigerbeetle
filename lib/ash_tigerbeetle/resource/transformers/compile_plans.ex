@@ -1,0 +1,134 @@
+defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
+  @moduledoc false
+  # Refuses every data layer but AshPostgres (ADR 0001), and compiles the field plan of each
+  # Account and Transfer change into its options (design.md section 9, item 13).
+
+  use Spark.Dsl.Transformer
+
+  alias AshTigerBeetle.{Changes, Plan}
+  alias Spark.Dsl.Transformer
+  alias Spark.Error.DslError
+
+  @changes %{Changes.CreateAccounts => :account, Changes.CreateTransfers => :transfer}
+
+  @impl true
+  def after?(module), do: String.starts_with?(inspect(module), "Ash.Resource.Transformers.")
+
+  @impl true
+  def transform(dsl) do
+    resource = Transformer.get_persisted(dsl, :module)
+
+    with :ok <- check_data_layer(dsl, resource) do
+      dsl
+      |> Transformer.get_entities([:actions])
+      |> Enum.reduce_while({:ok, dsl}, fn action, {:ok, dsl} ->
+        case compile_action(dsl, resource, action) do
+          {:ok, ^action} ->
+            {:cont, {:ok, dsl}}
+
+          {:ok, new} ->
+            {:cont,
+             {:ok, Transformer.replace_entity(dsl, [:actions], new, &(&1.name == action.name))}}
+
+          {:error, error} ->
+            {:halt, {:error, error}}
+        end
+      end)
+    end
+  end
+
+  defp check_data_layer(dsl, resource) do
+    case Transformer.get_persisted(dsl, :data_layer) do
+      AshPostgres.DataLayer ->
+        :ok
+
+      other ->
+        {:error,
+         DslError.exception(
+           module: resource,
+           path: [:data_layer],
+           message: """
+           AshTigerBeetle.Resource needs the AshPostgres data layer, got: #{inspect(other)}.
+           Only a database transaction can roll back the row when TigerBeetle refuses an event
+           (ADR 0001). Other data layers are not supported yet.
+           """
+         )}
+    end
+  end
+
+  defp compile_action(dsl, resource, action) do
+    changes = Map.get(action, :changes, [])
+
+    cond do
+      not Enum.any?(changes, &ours?/1) ->
+        {:ok, action}
+
+      action.type != :create ->
+        {:error,
+         error(resource, action, "AshTigerBeetle changes support create actions only, so far")}
+
+      true ->
+        changes
+        |> Enum.reduce_while({:ok, []}, fn change, {:ok, acc} ->
+          case compile_change(dsl, action, change) do
+            {:ok, change} -> {:cont, {:ok, [change | acc]}}
+            {:error, message} -> {:halt, {:error, error(resource, action, message)}}
+          end
+        end)
+        |> case do
+          {:ok, compiled} -> {:ok, %{action | changes: Enum.reverse(compiled)}}
+          error -> error
+        end
+    end
+  end
+
+  defp ours?(%Ash.Resource.Change{change: {module, _opts}}), do: Map.has_key?(@changes, module)
+  defp ours?(_), do: false
+
+  defp compile_change(dsl, action, %Ash.Resource.Change{change: {module, opts}} = change) do
+    case Map.fetch(@changes, module) do
+      {:ok, kind} ->
+        option = Plan.option(kind)
+
+        with :ok <- known_options(opts, option),
+             {:ok, plan} <- Plan.compile(kind, opts[option], &lookup(dsl, action, &1)) do
+          {:ok, %{change | change: {module, Keyword.put(opts, :__plan__, plan)}}}
+        else
+          {:error, message} -> {:error, "#{inspect(module)}: #{message}"}
+        end
+
+      :error ->
+        {:ok, change}
+    end
+  end
+
+  defp compile_change(_dsl, _action, other), do: {:ok, other}
+
+  defp known_options(opts, option) do
+    case Keyword.keys(opts) -- [option, :__plan__] do
+      [] -> :ok
+      unknown -> {:error, "unknown options #{inspect(unknown)}; the option is #{inspect(option)}"}
+    end
+  end
+
+  defp lookup(dsl, _action, {:attribute, name}) do
+    dsl
+    |> Transformer.get_entities([:attributes])
+    |> Enum.find(&(&1.name == name))
+    |> case do
+      nil -> :error
+      attribute -> {:ok, attribute.type}
+    end
+  end
+
+  defp lookup(_dsl, action, {:argument, name}) do
+    case Enum.find(action.arguments, &(&1.name == name)) do
+      nil -> :error
+      argument -> {:ok, argument.type}
+    end
+  end
+
+  defp error(resource, action, message) do
+    DslError.exception(module: resource, path: [:actions, action.name], message: message)
+  end
+end

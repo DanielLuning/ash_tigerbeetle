@@ -54,7 +54,10 @@ defmodule AshTigerBeetle.ClientTest do
     test = self()
 
     ref =
-      AshTigerBeetle.Test.TelemetryForward.attach([[:ash_tigerbeetle, :client, :request, :stop]])
+      AshTigerBeetle.Test.TelemetryForward.attach(
+        [[:ash_tigerbeetle, :client, :request, :stop]],
+        &(&1.client == name)
+      )
 
     Task.async(fn -> Client.lookup_transfers([ID.generate(), ID.generate()], name: name) end)
     |> Task.await()

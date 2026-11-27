@@ -1,0 +1,55 @@
+defmodule AshTigerBeetle.Changes.CreateAccounts do
+  @moduledoc """
+  Creates TigerBeetle Accounts in the same action that writes the row.
+
+      create :open do
+        accept [:wallet_account_id]
+
+        change {AshTigerBeetle.Changes.CreateAccounts,
+                accounts: [
+                  [id: {:attribute, :wallet_account_id}, ledger: 1, code: 10]
+                ]}
+      end
+
+  The resource must use AshPostgres and list the `AshTigerBeetle.Resource` extension.
+
+  ## Options
+
+    * `:accounts` - the Accounts to create, in send order: a list of keyword lists with
+      TigerBeetle's Account fields (`id`, `user_data_128`, `user_data_64`, `user_data_32`,
+      `ledger`, `code`, `flags`, `timestamp`). Each field takes a source:
+      * `{:attribute, name}` - read from the written record. A nil value is an error.
+      * `{:argument, name}` - an action argument. nil is 0.
+      * a constant, for example `1` or `[:history]` for `flags`.
+      * a function of two arguments, the changeset and the record (escape hatch).
+
+      `id` needs a source: the extension never generates an id. An attribute that supplies
+      an id field must have the type `AshTigerBeetle.Type.ID`. `flags` is a list of flag
+      atoms.
+
+  ## Behaviour
+
+  The change sends one `create_accounts` request in an `after_action` hook, inside the
+  database transaction, with the values of the written record. When every Account answers
+  `created` or `exists`, the record's metadata `:tigerbeetle_accounts` holds
+  `%{id: id, timestamp: timestamp, status: status}` for each Account, in list order.
+  Otherwise the action fails with one `AshTigerBeetle.Error.CreateAccount` for each Account
+  that was not created, and the row rolls back. An Account created before a later rollback
+  stays in TigerBeetle as an unreferenced Account, which is normal.
+
+  Only create actions, on the single path, are supported so far.
+  """
+
+  use Ash.Resource.Change
+
+  alias AshTigerBeetle.Changes.Run
+
+  @impl true
+  def change(changeset, opts, _context) do
+    plan = Run.plan!(opts, changeset, :account)
+
+    Ash.Changeset.after_action(changeset, fn changeset, record ->
+      Run.after_action(plan, changeset, record)
+    end)
+  end
+end

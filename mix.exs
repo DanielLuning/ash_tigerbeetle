@@ -37,6 +37,7 @@ defmodule AshTigerBeetle.MixProject do
       {:tigerbeetlex, "== 0.17.9"},
       {:nimble_options, "~> 1.2"},
       {:telemetry, "~> 1.3"},
+      {:simple_sat, "~> 0.1", only: :test},
       {:ex_doc, "~> 0.38", only: :dev, runtime: false}
     ]
   end

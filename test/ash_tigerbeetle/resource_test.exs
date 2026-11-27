@@ -1,0 +1,175 @@
+defmodule AshTigerBeetle.ResourceTest do
+  use ExUnit.Case, async: true
+
+  defp compile(body) do
+    name = Module.concat(__MODULE__, "R#{System.unique_integer([:positive])}")
+
+    Code.eval_quoted(
+      quote do
+        defmodule unquote(name) do
+          unquote(body)
+        end
+      end
+    )
+  end
+
+  test "a resource on another data layer does not compile (ADR 0001)" do
+    assert_raise Spark.Error.DslError, ~r/needs the AshPostgres data layer/, fn ->
+      compile(
+        quote do
+          use Ash.Resource,
+            domain: nil,
+            data_layer: Ash.DataLayer.Ets,
+            extensions: [AshTigerBeetle.Resource]
+
+          attributes do
+            uuid_primary_key :id
+          end
+        end
+      )
+    end
+  end
+
+  defp postgres_resource(action_body) do
+    quote do
+      use Ash.Resource,
+        domain: nil,
+        data_layer: AshPostgres.DataLayer,
+        extensions: [AshTigerBeetle.Resource]
+
+      postgres do
+        table "never_created"
+        repo AshTigerBeetle.Test.Repo
+      end
+
+      attributes do
+        attribute :id, AshTigerBeetle.Type.ID, primary_key?: true, allow_nil?: false
+        attribute :name, :string
+        attribute :amount, :integer
+      end
+
+      actions do
+        unquote(action_body)
+      end
+    end
+  end
+
+  for {label, change, pattern} <- [
+        {"an unknown attribute", quote(do: [[id: {:attribute, :nope}]]), ~r/no attribute :nope/},
+        {"an id field from an attribute without the id type",
+         quote(do: [[id: {:attribute, :name}]]), ~r/must have the type AshTigerBeetle.Type.ID/},
+        {"an unknown argument", quote(do: [[id: {:attribute, :id}, amount: {:argument, :nope}]]),
+         ~r/no argument :nope/},
+        {"an unknown field", quote(do: [[id: {:attribute, :id}, amout: 1]]),
+         ~r/unknown transfer field\(s\) \[:amout\]/},
+        {"a missing id", quote(do: [[amount: 1]]), ~r/the id field needs a source/},
+        {"an unknown flag", quote(do: [[id: {:attribute, :id}, flags: [:pendng]]]),
+         ~r/unknown transfer flag/},
+        {"a constant out of range", quote(do: [[id: {:attribute, :id}, code: 70_000]]),
+         ~r/code: expected an integer from 0 to 65535/}
+      ] do
+    test "a Transfer change with #{label} does not compile" do
+      transfers = unquote(Macro.escape(change))
+
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              change {AshTigerBeetle.Changes.CreateTransfers, transfers: unquote(transfers)}
+            end
+          end
+        )
+
+      assert_raise Spark.Error.DslError, unquote(Macro.escape(pattern)), fn -> compile(body) end
+    end
+  end
+
+  test "an AshTigerBeetle change on an update action does not compile, so far" do
+    body =
+      postgres_resource(
+        quote do
+          defaults [:read]
+
+          update :u do
+            change {AshTigerBeetle.Changes.CreateTransfers, transfers: [[id: {:attribute, :id}]]}
+          end
+        end
+      )
+
+    assert_raise Spark.Error.DslError, ~r/create actions only/, fn -> compile(body) end
+  end
+
+  test "a static flag list that TigerBeetle must refuse gives a warning" do
+    body =
+      postgres_resource(
+        quote do
+          create :c do
+            change {AshTigerBeetle.Changes.CreateTransfers,
+                    transfers: [
+                      [id: {:attribute, :id}, flags: [:post_pending_transfer, :balancing_debit]],
+                      [id: {:attribute, :id}, flags: [:closing_debit]]
+                    ]}
+          end
+        end
+      )
+
+    warnings = ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
+
+    assert warnings =~
+             "transfers[0]: TigerBeetle refuses post_pending_transfer with balancing_debit"
+
+    assert warnings =~
+             "transfers[1]: TigerBeetle refuses closing_debit or closing_credit without pending"
+  end
+
+  test "a field that uses an Ash template gives a warning" do
+    body =
+      postgres_resource(
+        quote do
+          create :c do
+            argument :amt, :integer
+
+            change {AshTigerBeetle.Changes.CreateTransfers,
+                    transfers: [[id: {:attribute, :id}, amount: arg(:amt)]]}
+          end
+        end
+      )
+
+    warnings = ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
+    assert warnings =~ "amount uses an Ash template"
+  end
+
+  defmodule Domain do
+    use Ash.Domain, validate_config_inclusion?: false
+
+    resources do
+      allow_unregistered? true
+    end
+  end
+
+  test "a change on a resource without the extension raises at run time" do
+    defmodule NoExtension do
+      use Ash.Resource,
+        domain: AshTigerBeetle.ResourceTest.Domain,
+        data_layer: Ash.DataLayer.Ets,
+        validate_domain_inclusion?: false
+
+      attributes do
+        attribute :id, AshTigerBeetle.Type.ID, primary_key?: true, allow_nil?: false
+      end
+
+      actions do
+        create :c do
+          accept [:id]
+          change {AshTigerBeetle.Changes.CreateTransfers, transfers: [[id: {:attribute, :id}]]}
+        end
+      end
+    end
+
+    # Ash wraps the ArgumentError of a change in Ash.Error.Unknown.
+    assert_raise Ash.Error.Unknown, ~r/does not list the AshTigerBeetle.Resource extension/, fn ->
+      NoExtension
+      |> Ash.Changeset.for_create(:c, %{id: AshTigerBeetle.ID.generate()})
+    end
+  end
+end

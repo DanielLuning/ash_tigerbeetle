@@ -16,3 +16,7 @@ config :ash_tigerbeetle, AshTigerBeetle.Test.Repo,
   priv: "test/support/repo"
 
 config :logger, level: :warning
+
+config :ash_tigerbeetle, ash_domains: [AshTigerBeetle.Test.Ledger]
+
+config :ash, default_string_length_count: :codepoints

@@ -1,0 +1,72 @@
+defmodule AshTigerBeetle.Changes.CreateTransfers do
+  @moduledoc """
+  Creates TigerBeetle Transfers in the same action that writes the row.
+
+      create :deposit do
+        accept [:amount]
+        argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+        change {AshTigerBeetle.Changes.CreateTransfers,
+                transfers: [
+                  [
+                    id: {:attribute, :id},
+                    debit_account_id: {:argument, :from_account_id},
+                    credit_account_id: {:attribute, :wallet_account_id},
+                    amount: {:attribute, :amount},
+                    ledger: 1,
+                    code: 1
+                  ]
+                ]}
+      end
+
+  The resource must use AshPostgres and list the `AshTigerBeetle.Resource` extension.
+
+  ## Options
+
+    * `:transfers` - the Transfers to create, in send order: a list of keyword lists with
+      TigerBeetle's Transfer fields (`id`, `debit_account_id`, `credit_account_id`,
+      `amount`, `pending_id`, `user_data_128`, `user_data_64`, `user_data_32`, `timeout`,
+      `ledger`, `code`, `flags`, `timestamp`). The sources are the same as for
+      `AshTigerBeetle.Changes.CreateAccounts`. You set `linked` yourself.
+
+  ## Behaviour
+
+  The change sends one `create_transfers` request in an `after_action` hook, inside the
+  database transaction, with the values of the written record. A Transfer that TigerBeetle
+  refuses rolls back the row: the action fails with one
+  `AshTigerBeetle.Error.CreateTransfer` for each Transfer that was not created. On success
+  the record's metadata `:tigerbeetle_transfers` holds `%{id: id, timestamp: timestamp,
+  status: status}` for each Transfer, in list order. There is no timeout.
+
+  Documented gap (ADR 0002): the database commit can fail after TigerBeetle stored the
+  Transfer.
+
+  ## Policies
+
+  The change adds a `before_transaction` hook that does nothing (ADR 0005). With it, Ash
+  refuses an action whose policy needs a filter check on the inserted row with
+  `Ash.Error.Forbidden.CannotFilterCreates`, before any write. Without it, that check
+  would run after the Transfer was written. Ash's `allow_post_action_authorization? true`
+  opts out, and brings the gap back.
+
+  Only create actions, on the single path, are supported so far.
+  """
+
+  use Ash.Resource.Change
+
+  alias AshTigerBeetle.Changes.Run
+
+  @impl true
+  def change(changeset, opts, _context) do
+    plan = Run.plan!(opts, changeset, :transfer)
+
+    changeset
+    |> Ash.Changeset.before_transaction(&no_op/1)
+    |> Ash.Changeset.after_action(fn changeset, record ->
+      Run.after_action(plan, changeset, record)
+    end)
+  end
+
+  # ADR 0005: the hook's presence makes Ash refuse a deferred filter check on this action.
+  defp no_op(changeset), do: changeset
+end
