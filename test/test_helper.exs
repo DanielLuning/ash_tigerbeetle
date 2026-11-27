@@ -7,6 +7,9 @@ Ecto.Adapters.SQL.Sandbox.mode(AshTigerBeetle.Test.Repo, :manual)
 # One shared client under the default name, as an application has (design.md section 7,
 # item 5). Tests that use it are async; the eviction tests are sync and run after them.
 {:ok, _} = Supervisor.start_link([AshTigerBeetle.Client], strategy: :one_for_one)
-AshTigerBeetle.Test.ensure_replica!()
+# The skip guard of the testing guide: `mix test --include no_tigerbeetle` runs without a replica.
+unless :no_tigerbeetle in ExUnit.configuration()[:include] do
+  AshTigerBeetle.Test.ensure_replica!()
+end
 
 ExUnit.start(capture_log: true)

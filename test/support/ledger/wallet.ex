@@ -75,6 +75,31 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
     end
 
     # Every field source and a flag list, on Accounts.
+    # A pending Transfer with a static flag list and more Transfer fields.
+    create :hold do
+      accept [:ledger, :deposit]
+      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateAccounts,
+              accounts: [[id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]]}
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: {:attribute, :id},
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:attribute, :account_id},
+                  amount: {:attribute, :deposit},
+                  ledger: {:attribute, :ledger},
+                  code: 2,
+                  flags: [:pending],
+                  timeout: 3600,
+                  user_data_128: {:attribute, :account_id},
+                  user_data_32: 5
+                ]
+              ]}
+    end
+
     create :open_with_sources do
       accept [:ledger, :deposit]
       argument :code, :integer, allow_nil?: false

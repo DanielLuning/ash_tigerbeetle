@@ -34,6 +34,11 @@ defmodule AshTigerBeetle.ErrorTest do
   end
 
   test "every field a status names is a TigerBeetle field of its operation" do
+    # The status lists must not be empty, or this test checks nothing.
+    assert :exceeds_credits in statuses(:create_transfers)
+    assert :flags_are_mutually_exclusive in statuses(:create_accounts)
+    assert length(statuses(:create_transfers)) > 60
+
     for {operation, kind} <- [create_transfers: :transfer, create_accounts: :account],
         status <- statuses(operation) do
       known =

@@ -26,6 +26,23 @@ defmodule AshTigerBeetle.TestHelpersTest do
       [id: t, debit_account_id: a, credit_account_id: b, amount: 9, ledger: l, code: 2]
     ])
 
+    p = ID.generate()
+
+    create_transfers!([
+      [
+        id: p,
+        debit_account_id: a,
+        credit_account_id: b,
+        amount: 1,
+        ledger: l,
+        code: 2,
+        flags: [:pending],
+        timeout: 60
+      ]
+    ])
+
+    assert_transfer(p, flags: [:pending], timeout: 60)
+
     assert_account(b, credits_posted: 9, flags: [:history], ledger: l)
 
     assert_transfer(t,

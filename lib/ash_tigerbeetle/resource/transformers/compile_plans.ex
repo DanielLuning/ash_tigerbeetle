@@ -18,7 +18,8 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   def transform(dsl) do
     resource = Transformer.get_persisted(dsl, :module)
 
-    with :ok <- check_data_layer(dsl, resource) do
+    with :ok <- check_data_layer(dsl, resource),
+         :ok <- refuse_global_changes(dsl, resource) do
       dsl
       |> Transformer.get_entities([:actions])
       |> Enum.reduce_while({:ok, dsl}, fn action, {:ok, dsl} ->
@@ -34,6 +35,22 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
             {:halt, {:error, error}}
         end
       end)
+    end
+  end
+
+  # A change in the resource-level `changes` section runs for every action and would get no
+  # compiled plan; S1 supports the changes inside create actions only.
+  defp refuse_global_changes(dsl, resource) do
+    if dsl |> Transformer.get_entities([:changes]) |> Enum.any?(&ours?/1) do
+      {:error,
+       DslError.exception(
+         module: resource,
+         path: [:changes],
+         message:
+           "AshTigerBeetle changes go inside a create action, not in the resource-level changes section"
+       )}
+    else
+      :ok
     end
   end
 

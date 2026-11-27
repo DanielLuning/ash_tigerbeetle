@@ -84,6 +84,31 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
+  test "an AshTigerBeetle change in the resource-level changes section does not compile" do
+    body =
+      quote do
+        use Ash.Resource,
+          domain: nil,
+          data_layer: AshPostgres.DataLayer,
+          extensions: [AshTigerBeetle.Resource]
+
+        postgres do
+          table "never_created"
+          repo AshTigerBeetle.Test.Repo
+        end
+
+        attributes do
+          attribute :id, AshTigerBeetle.Type.ID, primary_key?: true, allow_nil?: false
+        end
+
+        changes do
+          change {AshTigerBeetle.Changes.CreateTransfers, transfers: [[id: {:attribute, :id}]]}
+        end
+      end
+
+    assert_raise Spark.Error.DslError, ~r/inside a create action/, fn -> compile(body) end
+  end
+
   test "an AshTigerBeetle change on an update action does not compile, so far" do
     body =
       postgres_resource(

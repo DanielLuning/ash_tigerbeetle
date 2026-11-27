@@ -445,8 +445,16 @@ defmodule AshTigerBeetle.DevCluster do
   # A pid can be reused, so a live pid alone is not proof: the command must be our binary.
   defp ours_alive?(settings, pid) do
     case System.cmd("ps", ["-p", pid, "-o", "command="], stderr_to_stdout: true) do
-      {command, 0} -> String.starts_with?(String.trim(command), settings.binary)
-      _ -> false
+      # The dev and test replicas share the binary, so the data file must match too: a
+      # stale pid file of one environment never stops the replica of the other.
+      {command, 0} ->
+        command = String.trim(command)
+
+        String.starts_with?(command, settings.binary) and
+          String.ends_with?(command, data_file(settings))
+
+      _ ->
+        false
     end
   end
 
