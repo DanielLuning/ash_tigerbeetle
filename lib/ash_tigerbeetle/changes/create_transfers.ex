@@ -27,7 +27,9 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
       TigerBeetle's Transfer fields (`id`, `debit_account_id`, `credit_account_id`,
       `amount`, `pending_id`, `user_data_128`, `user_data_64`, `user_data_32`, `timeout`,
       `ledger`, `code`, `flags`, `timestamp`). The sources are the same as for
-      `AshTigerBeetle.Changes.CreateAccounts`.
+      `AshTigerBeetle.Changes.CreateAccounts`, but `amount` needs a source like `id`: a
+      missing amount, or a source that gives `nil`, is an error, never 0. TigerBeetle
+      accepts amount 0, so a silent 0 would move no money. To send 0, write `amount: 0`.
 
       Or `{:argument, name}`, for an argument of type `{:array, AshTigerBeetle.Transfer}`:
       each element is one Transfer, in list order. This form is the whole option; it does

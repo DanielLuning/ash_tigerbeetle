@@ -127,6 +127,26 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
     end
 
+    # S2.5: the amount comes from an optional argument; nil must be an error, not 0.
+    create :move_argument_amount do
+      accept [:ledger, :deposit]
+      argument :amount, AshTigerBeetle.Type.Amount
+      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: {:attribute, :id},
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:argument, :to_account_id},
+                  amount: {:argument, :amount},
+                  ledger: {:attribute, :ledger},
+                  code: 1
+                ]
+              ]}
+    end
+
     # S2.1: the Accounts come from a list argument of typed structs.
     create :open_accounts do
       accept [:ledger, :deposit]
