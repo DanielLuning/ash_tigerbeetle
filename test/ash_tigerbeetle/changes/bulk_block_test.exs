@@ -25,7 +25,7 @@ defmodule AshTigerBeetle.Changes.BulkBlockTest do
     result = assert_tigerbeetle_calls([], fn -> bulk_open(inputs) end)
 
     assert %Ash.BulkResult{status: :error, records: []} = result
-    assert [_ | _] = result.errors
+    assert length(result.errors) == 3
     assert Enum.all?(result.errors, &refused?/1)
     assert Ash.read!(Wallet) == []
   end
