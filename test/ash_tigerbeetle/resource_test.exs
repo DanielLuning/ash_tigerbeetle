@@ -55,17 +55,23 @@ defmodule AshTigerBeetle.ResourceTest do
   end
 
   for {label, change, pattern} <- [
-        {"an unknown attribute", quote(do: [[id: {:attribute, :nope}]]), ~r/no attribute :nope/},
+        {"an unknown attribute", quote(do: [[id: {:attribute, :nope}, amount: 1]]),
+         ~r/no attribute :nope/},
         {"an id field from an attribute without the id type",
-         quote(do: [[id: {:attribute, :name}]]), ~r/must have the type AshTigerBeetle.Type.ID/},
+         quote(do: [[id: {:attribute, :name}, amount: 1]]),
+         ~r/must have the type AshTigerBeetle.Type.ID/},
         {"an unknown argument", quote(do: [[id: {:attribute, :id}, amount: {:argument, :nope}]]),
          ~r/no argument :nope/},
         {"an unknown field", quote(do: [[id: {:attribute, :id}, amout: 1]]),
          ~r/unknown transfer field\(s\) \[:amout\]/},
         {"a missing id", quote(do: [[amount: 1]]), ~r/the id field needs a source/},
-        {"an unknown flag", quote(do: [[id: {:attribute, :id}, flags: [:pendng]]]),
+        {"a missing amount", quote(do: [[id: {:attribute, :id}]]),
+         ~r/the amount field needs a source; write amount: 0/},
+        {"a nil amount", quote(do: [[id: {:attribute, :id}, amount: nil]]),
+         ~r/the amount field needs a source/},
+        {"an unknown flag", quote(do: [[id: {:attribute, :id}, amount: 1, flags: [:pendng]]]),
          ~r/unknown transfer flag/},
-        {"a constant out of range", quote(do: [[id: {:attribute, :id}, code: 70_000]]),
+        {"a constant out of range", quote(do: [[id: {:attribute, :id}, amount: 1, code: 70_000]]),
          ~r/code: expected an integer from 0 to 65535/}
       ] do
     test "a Transfer change with #{label} does not compile" do
@@ -177,8 +183,12 @@ defmodule AshTigerBeetle.ResourceTest do
           create :c do
             change {AshTigerBeetle.Changes.CreateTransfers,
                     transfers: [
-                      [id: {:attribute, :id}, flags: [:post_pending_transfer, :balancing_debit]],
-                      [id: {:attribute, :id}, flags: [:closing_debit]]
+                      [
+                        id: {:attribute, :id},
+                        amount: 0,
+                        flags: [:post_pending_transfer, :balancing_debit]
+                      ],
+                      [id: {:attribute, :id}, amount: 0, flags: [:closing_debit]]
                     ]}
           end
         end

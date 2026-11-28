@@ -14,12 +14,13 @@ defmodule AshTigerBeetle.Transfer do
 
     * `id`, `debit_account_id`, `credit_account_id`, `pending_id`, `user_data_128`:
       `AshTigerBeetle.Type.ID`. `id` is required: the extension never generates an id.
-    * `amount`: `AshTigerBeetle.Type.Amount`.
+    * `amount`: `AshTigerBeetle.Type.Amount`, required. To send 0, write 0: TigerBeetle
+      accepts amount 0, so a missing amount must not become 0.
     * `user_data_64`, `user_data_32`, `timeout`, `ledger`, `code`, `timestamp`: integers in
       the range of the TigerBeetle field.
     * `flags`: a list of Transfer flag atoms.
 
-  On a request, a `nil` field is 0 (no flags for `flags`), as TigerBeetle reads a missing
+  On a request, any other `nil` field is 0 (no flags for `flags`), as TigerBeetle reads a missing
   field. A map with a key that is not a field is refused, so a misspelled key cannot
   send its field as 0. You set `linked` yourself.
   """
@@ -34,7 +35,7 @@ defmodule AshTigerBeetle.Transfer do
     field :id, AshTigerBeetle.Type.ID, allow_nil?: false
     field :debit_account_id, AshTigerBeetle.Type.ID
     field :credit_account_id, AshTigerBeetle.Type.ID
-    field :amount, AshTigerBeetle.Type.Amount
+    field :amount, AshTigerBeetle.Type.Amount, allow_nil?: false
     field :pending_id, AshTigerBeetle.Type.ID
     field :user_data_128, AshTigerBeetle.Type.ID
     field :user_data_64, :integer, constraints: [min: 0, max: @u64]

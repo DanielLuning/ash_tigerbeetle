@@ -152,6 +152,11 @@ defmodule AshTigerBeetle.Plan do
       not Keyword.has_key?(spec, :id) ->
         {:error, "the id field needs a source; the extension never generates an id (ADR 0004)"}
 
+      # TigerBeetle accepts amount 0, so a missing amount would move no money silently
+      # (Daniel, research-6je.2.5).
+      kind == :transfer and Keyword.get(spec, :amount) == nil ->
+        {:error, "the amount field needs a source; write amount: 0 to send an amount of 0"}
+
       true ->
         Enum.reduce_while(spec, {:ok, []}, fn {field, value}, {:ok, acc} ->
           case compile_source(kind, field, known[field], value, lookup) do
@@ -273,6 +278,11 @@ defmodule AshTigerBeetle.Plan do
         {values, sources, errs} =
           Enum.reduce(event, {%{}, %{}, []}, fn {field, source}, {values, sources, errs} ->
             case value(source, changeset, record, field) do
+              # An amount source that gives nil is an error, not 0 (research-6je.2.5).
+              {:ok, nil} when kind == :transfer and field == :amount ->
+                message = "has no value; give 0 to send an amount of 0"
+                {values, sources, [input_error(source, field, message) | errs]}
+
               {:ok, raw} ->
                 case convert(kind, known[field], raw) do
                   {:ok, converted} ->
