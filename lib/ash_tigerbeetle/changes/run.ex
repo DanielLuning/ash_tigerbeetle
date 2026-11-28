@@ -26,6 +26,11 @@ defmodule AshTigerBeetle.Changes.Run do
     end
   end
 
+  @doc "Refuses an Ash bulk action (S2.2): adds the error before any request."
+  def refuse_bulk(changeset, change) do
+    Ash.Changeset.add_error(changeset, Error.BulkNotSupported.exception(change: change))
+  end
+
   @doc "The after_action hook: one request for the change's events."
   def after_action(plan, changeset, record) do
     kind = plan[:kind]
