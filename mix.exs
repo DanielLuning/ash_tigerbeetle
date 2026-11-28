@@ -24,6 +24,7 @@ defmodule AshTigerBeetle.MixProject do
         "README.md",
         "documentation/testing.md",
         "documentation/ids.md",
+        "documentation/creating-events.md",
         "documentation/translating-errors.md"
       ],
       groups_for_extras: [Guides: ~r{documentation/}]

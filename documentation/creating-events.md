@@ -1,0 +1,122 @@
+# Creating Accounts and Transfers
+
+This guide shows how to create several Accounts or Transfers in one action, how to make
+them all-or-nothing, and which patterns can leave TigerBeetle records without a row.
+
+TigerBeetle cannot undo an Account or a Transfer. When the row rolls back after
+TigerBeetle stored an event, the event stays, with no row that points to it. The patterns
+below keep that case rare.
+
+## Several Transfers from a list argument
+
+An action can take its Transfers from a list argument of `AshTigerBeetle.Transfer`
+structs. Each element is one Transfer, in list order, in one request:
+
+```elixir
+create :pay_out do
+  accept [:reference]
+  argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
+
+  change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
+end
+```
+
+Each element needs an `id` and an `amount`. To send an amount of 0, write 0. A key that
+is not a Transfer field is refused, so a misspelled key cannot send its field as 0. The
+same works for Accounts with `AshTigerBeetle.Account` and
+`AshTigerBeetle.Changes.CreateAccounts`.
+
+An error on an element has the path `[:transfers, index]` and the struct field in
+`fields`, so a nested form can show it on the right row.
+
+## All-or-nothing: link the events
+
+TigerBeetle processes each event on its own, unless the events are linked. Without links,
+a refused second Transfer leaves the first one stored, and the row rolls back.
+
+For all-or-nothing, set `linked` on every event except the last. A linked chain succeeds
+or fails as one unit:
+
+```elixir
+Payout
+|> Ash.Changeset.for_create(:pay_out, %{
+  reference: "order-17",
+  transfers: [
+    %{id: id_1, debit_account_id: buyer, credit_account_id: seller, amount: 950,
+      ledger: 1, code: 1, flags: [:linked]},
+    %{id: id_2, debit_account_id: buyer, credit_account_id: fees, amount: 50,
+      ledger: 1, code: 2}
+  ]
+})
+|> Ash.create()
+```
+
+The extension does not set `linked` for you. A chain whose last event has `linked` gets
+`linked_event_chain_open` from TigerBeetle.
+
+## Patterns that are not all-or-nothing
+
+These patterns can leave stored events without a row. The extension cannot detect them.
+
+* **Several creates in one transaction.** `Ash.create` calls inside `Ash.transaction/3`
+  or `Repo.transaction/2` share one database transaction. When a later call fails, every
+  row rolls back, but the Transfers of the earlier calls stay. Put the events in one
+  record and link them instead.
+* **A step after the Transfer change.** When a change or an `after_action` hook that runs
+  after the Transfer change fails, the Transfer stays and the row rolls back. Put the
+  Transfer change last in the action.
+* **A commit that fails** after TigerBeetle answered (ADR 0002). This is rare.
+
+## Bulk actions are not supported yet
+
+Ash bulk actions refuse the AshTigerBeetle changes with
+`AshTigerBeetle.Error.BulkNotSupported`, before any TigerBeetle request. In a bulk create,
+Ash rolls back the rows of the whole batch when one record fails, while TigerBeetle keeps
+the events it stored for the other records.
+
+The refusal also covers a code interface called with a list of inputs, and the
+`manage_relationship` paths that Ash runs as a bulk create. Use `Ash.create` for each
+record.
+
+## Many events without a row
+
+`AshTigerBeetle.Actions.CreateTransfers` and `AshTigerBeetle.Actions.CreateAccounts` are
+generic actions. They send one request for a list argument, write no row and open no
+transaction:
+
+```elixir
+action :create_transfers, {:array, :map} do
+  argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
+  run AshTigerBeetle.Actions.CreateTransfers
+end
+```
+
+On success the action returns `%{id: id, timestamp: timestamp, status: status}` for each
+event. When TigerBeetle refuses some events, the action returns an error for each refused
+event, but the other events are stored, unless they are linked to a refused one. **An
+error does not mean that nothing happened.** Retry with the same ids: a stored event
+answers `exists`, which is a success. A retry with new ids creates the stored events a
+second time.
+
+## Size
+
+The replica sets how many events one request can hold. A larger list gets
+`AshTigerBeetle.Error.Client` with the reason `:too_much_data`, and nothing is stored. The
+extension does not split a list.
+
+A replica started with `--development` uses a smaller batch size. `mix
+ash_tigerbeetle.start` always passes `--development`, and its replica takes 253 Accounts
+or Transfers in one request (measured with TigerBeetle 0.17.9). A production replica
+without `--development` takes more; the limit at the default batch size is not measured
+here. Keep a list that must succeed in one request within the limit of the smallest
+replica you run.
+
+## Throughput
+
+TigerBeetle's client merges calls that wait at the same time into one request. So
+concurrent single creates, for example with `Task.async_stream/3`, can share requests.
+
+Each create holds a database connection while it waits for TigerBeetle, because the call
+runs inside the action's transaction. The size of the Ecto pool therefore limits how many
+calls can wait at the same time, and so how many can be merged. The throughput of this
+path is not measured yet.
