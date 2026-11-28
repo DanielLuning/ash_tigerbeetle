@@ -122,6 +122,41 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
+  for {label, action, pattern} <- [
+        {"an argument of the wrong type",
+         quote do
+           action :g, {:array, :map} do
+             argument :transfers, {:array, :map}
+             run AshTigerBeetle.Actions.CreateTransfers
+           end
+         end, ~r/must have the type \{:array, AshTigerBeetle.Transfer\}/},
+        {"no argument with the default name",
+         quote do
+           action :g, {:array, :map} do
+             run AshTigerBeetle.Actions.CreateTransfers
+           end
+         end, ~r/no argument :transfers/},
+        {"an unknown option",
+         quote do
+           action :g, {:array, :map} do
+             argument :transfers, {:array, AshTigerBeetle.Transfer}
+             run {AshTigerBeetle.Actions.CreateTransfers, argumnt: :transfers}
+           end
+         end, ~r/unknown options \[:argumnt\]/},
+        {"no return type",
+         quote do
+           action :g do
+             argument :accounts, {:array, AshTigerBeetle.Account}
+             run AshTigerBeetle.Actions.CreateAccounts
+           end
+         end, ~r/must declare a return type/}
+      ] do
+    test "a generic action with #{label} does not compile" do
+      body = postgres_resource(unquote(Macro.escape(action)))
+      assert_raise Spark.Error.DslError, unquote(Macro.escape(pattern)), fn -> compile(body) end
+    end
+  end
+
   test "a Transfer change with a list argument of Transfers compiles" do
     body =
       postgres_resource(

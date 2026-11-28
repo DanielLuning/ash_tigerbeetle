@@ -147,6 +147,22 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
               ]}
     end
 
+    # S2.3: the generic building blocks: no row, one request.
+    action :create_transfers, {:array, :map} do
+      argument :transfers, {:array, AshTigerBeetle.Transfer}
+      run AshTigerBeetle.Actions.CreateTransfers
+    end
+
+    action :create_accounts, {:array, :map} do
+      argument :accounts, {:array, AshTigerBeetle.Account}
+      run AshTigerBeetle.Actions.CreateAccounts
+    end
+
+    action :create_payouts, {:array, :map} do
+      argument :payouts, {:array, AshTigerBeetle.Transfer}
+      run {AshTigerBeetle.Actions.CreateTransfers, argument: :payouts}
+    end
+
     # S2.1: the Accounts come from a list argument of typed structs.
     create :open_accounts do
       accept [:ledger, :deposit]
