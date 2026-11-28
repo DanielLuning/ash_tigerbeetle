@@ -23,8 +23,11 @@ defmodule AshTigerBeetle.Actions.CreateAccounts do
   same entries that `AshTigerBeetle.Changes.CreateAccounts` puts in the record metadata.
   Otherwise it fails with one `AshTigerBeetle.Error.CreateAccount` for each Account that
   was not created, with `index` and `path: [argument, index]`. The other Accounts are
-  stored, unless they are linked to a failed one. A retry with the same ids is safe: a
-  stored Account answers `exists`.
+  stored, unless they are linked to a failed one, and nothing undoes them. So an error
+  does not mean that nothing happened. Retry with the same ids: a stored Account answers
+  `exists`, which is success. A retry with new ids creates the stored Accounts a second
+  time. The errors name the failed events by `index`; for events that are not linked,
+  every other index was stored.
 
   Declare `returns` on the action, for example `{:array, :map}`. With the
   `AshTigerBeetle.Resource` extension, the resource checks the argument, its type and the

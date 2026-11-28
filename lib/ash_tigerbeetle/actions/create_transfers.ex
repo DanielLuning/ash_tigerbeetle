@@ -23,8 +23,11 @@ defmodule AshTigerBeetle.Actions.CreateTransfers do
   same entries that `AshTigerBeetle.Changes.CreateTransfers` puts in the record metadata.
   Otherwise it fails with one `AshTigerBeetle.Error.CreateTransfer` for each Transfer that
   was not created, with `index` and `path: [argument, index]`. The other Transfers are
-  stored, unless they are linked to a failed one. A retry with the same ids is safe: a
-  stored Transfer answers `exists`.
+  stored, unless they are linked to a failed one, and nothing undoes them. So an error
+  does not mean that nothing happened. Retry with the same ids: a stored Transfer answers
+  `exists`, which is success. A retry with new ids creates the stored Transfers a second
+  time. The errors name the failed events by `index`; for events that are not linked,
+  every other index was stored.
 
   You set `linked` yourself. There is no timeout.
 
