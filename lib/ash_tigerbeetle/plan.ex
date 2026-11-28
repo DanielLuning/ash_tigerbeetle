@@ -281,7 +281,16 @@ defmodule AshTigerBeetle.Plan do
 
   defp convert_item(kind, known, item, path) do
     Enum.reduce(known, {%{}, []}, fn {field, type}, {values, errs} ->
-      case convert(kind, type, Map.get(item, field)) do
+      raw = Map.get(item, field)
+
+      # The struct requires amount; code that skips Ash's cast still gets no silent 0
+      # (research-6je.2.5).
+      converted =
+        if kind == :transfer and field == :amount and raw == nil,
+          do: {:error, "has no value; give 0 to send an amount of 0"},
+          else: convert(kind, type, raw)
+
+      case converted do
         {:ok, converted} ->
           {Map.put(values, field, converted), errs}
 

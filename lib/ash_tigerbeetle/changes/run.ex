@@ -65,6 +65,12 @@ defmodule AshTigerBeetle.Changes.Run do
 
     name = Keyword.get(opts, :argument, Plan.option(kind))
 
+    unless Enum.any?(input.action.arguments, &(&1.name == name)) do
+      raise ArgumentError,
+            "#{inspect(input.resource)}.#{input.action.name} has no argument #{inspect(name)}; " <>
+              "name the list argument with the :argument option"
+    end
+
     with {:ok, events} <- Plan.build_list(kind, name, Ash.ActionInput.get_argument(input, name)) do
       send_events(kind, events)
     end

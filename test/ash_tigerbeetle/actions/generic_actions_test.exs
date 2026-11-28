@@ -141,6 +141,41 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     assert Exception.message(error) =~ "each element must be AshTigerBeetle.Transfer"
   end
 
+  test "a missing argument raises when the action runs, not a silent empty result" do
+    input = Ash.ActionInput.for_action(Wallet, :create_payouts, %{})
+
+    assert_raise ArgumentError, ~r/has no argument :transfers/, fn ->
+      AshTigerBeetle.Changes.Run.generic(:transfer, input, [])
+    end
+  end
+
+  test "a struct element without an amount is refused, also when Ash's cast is skipped" do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: account!(ledger)
+
+    s =
+      struct(AshTigerBeetle.Transfer,
+        id: ID.generate(),
+        debit_account_id: a,
+        credit_account_id: b,
+        ledger: ledger,
+        code: 1
+      )
+
+    assert {:error, %Ash.Error.Invalid{}} = run(:create_transfers, %{transfers: [s]})
+
+    input = Ash.ActionInput.for_action(Wallet, :create_transfers, %{})
+
+    assert {:error, [%Ash.Error.Changes.InvalidAttribute{field: :amount, path: [:transfers, 0]}]} =
+             AshTigerBeetle.Changes.Run.generic(
+               :transfer,
+               %{input | arguments: %{transfers: [s]}},
+               []
+             )
+
+    refute_transfer(s.id)
+  end
+
   test "an unknown option raises when the action runs" do
     input = Ash.ActionInput.for_action(Wallet, :create_transfers, %{})
 
@@ -154,7 +189,11 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     [a, b] = for _ <- 1..2, do: account!(ledger)
     transfers = for _ <- 1..8190, do: transfer(ledger, a, b, 1)
 
-    assert {:error, error} = run(:create_transfers, %{transfers: transfers})
+    assert {:error, error} =
+             assert_tigerbeetle_calls([create_transfers: 1], fn ->
+               run(:create_transfers, %{transfers: transfers})
+             end)
+
     assert %Error.Client{reason: :too_much_data} = hd(error.errors)
     assert lookup(:account, b).credits_posted == 0
   end
