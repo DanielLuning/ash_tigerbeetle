@@ -37,7 +37,14 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   that was not created, and the row rolls back. An Account created before a later rollback
   stays in TigerBeetle as an unreferenced Account, which is normal.
 
-  Only create actions, on the single path, are supported so far.
+  ## Bulk actions
+
+  Ash bulk actions are not supported yet. In a bulk call the change adds
+  `AshTigerBeetle.Error.BulkNotSupported` to every changeset, before any TigerBeetle
+  request. This includes `manage_relationship` and a code interface called with a list of
+  inputs, because Ash runs both as a bulk create. Use `Ash.create` for each record.
+
+  Only create actions are supported so far.
   """
 
   use Ash.Resource.Change
@@ -45,6 +52,8 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   alias AshTigerBeetle.Changes.Run
 
   @impl true
+  def change(changeset, _opts, %{bulk?: true}), do: Run.refuse_bulk(changeset, __MODULE__)
+
   def change(changeset, opts, _context) do
     plan = Run.plan!(opts, changeset, :account)
 

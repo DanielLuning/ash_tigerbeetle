@@ -27,7 +27,11 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
       TigerBeetle's Transfer fields (`id`, `debit_account_id`, `credit_account_id`,
       `amount`, `pending_id`, `user_data_128`, `user_data_64`, `user_data_32`, `timeout`,
       `ledger`, `code`, `flags`, `timestamp`). The sources are the same as for
-      `AshTigerBeetle.Changes.CreateAccounts`. You set `linked` yourself.
+      `AshTigerBeetle.Changes.CreateAccounts`.
+
+      You set `linked` yourself. When TigerBeetle refuses a later Transfer of a record,
+      the earlier Transfers that are not linked stay stored, and the row rolls back. For
+      all-or-nothing, set `linked` on every Transfer except the last.
 
   ## Behaviour
 
@@ -49,7 +53,14 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   would run after the Transfer was written. Ash's `allow_post_action_authorization? true`
   opts out, and brings the gap back.
 
-  Only create actions, on the single path, are supported so far.
+  ## Bulk actions
+
+  Ash bulk actions are not supported yet. In a bulk call the change adds
+  `AshTigerBeetle.Error.BulkNotSupported` to every changeset, before any TigerBeetle
+  request. This includes `manage_relationship` and a code interface called with a list of
+  inputs, because Ash runs both as a bulk create. Use `Ash.create` for each record.
+
+  Only create actions are supported so far.
   """
 
   use Ash.Resource.Change
@@ -57,6 +68,8 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   alias AshTigerBeetle.Changes.Run
 
   @impl true
+  def change(changeset, _opts, %{bulk?: true}), do: Run.refuse_bulk(changeset, __MODULE__)
+
   def change(changeset, opts, _context) do
     plan = Run.plan!(opts, changeset, :transfer)
 
