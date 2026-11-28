@@ -156,6 +156,21 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
     end
   end
 
+  test "a list over the batch size gives too_much_data in one request, and the row rolls back" do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: account!(ledger)
+    # 254 is over the batch size of the test replica (--development).
+    transfers = for _ <- 1..254, do: transfer(ledger, a, b, 1)
+
+    result =
+      assert_tigerbeetle_calls([create_transfers: 1], fn -> fund_many(ledger, transfers) end)
+
+    assert {:error, error} = result
+    assert [%Error.Client{reason: :too_much_data}] = error.errors
+    assert Ash.read!(Wallet) == []
+    assert lookup(:account, b).credits_posted == 0
+  end
+
   describe "Accounts" do
     defp open_accounts(ledger, accounts) do
       Wallet

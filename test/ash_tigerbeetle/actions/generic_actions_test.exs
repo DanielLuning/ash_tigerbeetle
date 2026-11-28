@@ -184,10 +184,33 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     end
   end
 
+  # The test replica runs with --development, which shrinks the batch size: 253 events of
+  # 128 bytes fit in one request (probe, TigerBeetle 0.17.9), not 8189.
+  test "the largest request the test replica takes: 253 events fit, 254 do not" do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: account!(ledger)
+    transfers = for _ <- 1..253, do: transfer(ledger, a, b, 1)
+
+    assert {:ok, entries} =
+             assert_tigerbeetle_calls([create_transfers: 1], fn ->
+               run(:create_transfers, %{transfers: transfers})
+             end)
+
+    assert length(entries) == 253
+    assert lookup(:account, b).credits_posted == 253
+
+    over = for _ <- 1..254, do: transfer(ledger, a, b, 1)
+
+    assert {:error, %{errors: [%Error.Client{reason: :too_much_data}]}} =
+             run(:create_transfers, %{transfers: over})
+
+    assert lookup(:account, b).credits_posted == 253
+  end
+
   test "more events than TigerBeetle takes in one request give too_much_data, no split" do
     ledger = fresh_ledger()
     [a, b] = for _ <- 1..2, do: account!(ledger)
-    transfers = for _ <- 1..8190, do: transfer(ledger, a, b, 1)
+    transfers = for _ <- 1..254, do: transfer(ledger, a, b, 1)
 
     assert {:error, error} =
              assert_tigerbeetle_calls([create_transfers: 1], fn ->

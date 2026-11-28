@@ -58,6 +58,12 @@ outcome (for example `AshTigerBeetle.Error.Client` with `:connection_stopped`), 
 the same id is safe: TigerBeetle answers `exists`, which is a success, and stores nothing
 twice.
 
+The failed action rolls back its row, so the row cannot hold the id for the retry (ADR
+0004). Keep the id where the retry can find it: generate it in the caller and pass it as
+an argument or an accepted attribute, for example from an idempotency key of the request.
+The same holds for the elements of a list argument: give each element its id before the
+call, and send the same ids again.
+
 ## Several Accounts
 
 Use one id attribute for each Account of a row, or a related resource with one row for
