@@ -100,6 +100,43 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
     assert {:error, %Ash.Error.Invalid{errors: [%{field: :code, path: [:transfers, 0]}]}} = result
   end
 
+  test "a misspelled key in an element is refused before any call, not sent as 0" do
+    ledger = fresh_ledger()
+
+    typo =
+      ledger
+      |> transfer(account!(ledger), account!(ledger), 5)
+      |> Map.delete(:amount)
+      |> Map.put(:amout, 5)
+
+    result = assert_tigerbeetle_calls([], fn -> fund_many(ledger, [typo]) end)
+
+    assert {:error, %Ash.Error.Invalid{errors: [error]}} = result
+    assert %Ash.Error.Changes.InvalidAttribute{field: :amout, path: [:transfers, 0]} = error
+    assert Exception.message(error) =~ "unknown Transfer field(s) [:amout]"
+    refute_transfer(typo.id)
+  end
+
+  test "string keys, as from JSON input, are accepted" do
+    ledger = fresh_ledger()
+    t = transfer(ledger, account!(ledger), account!(ledger), 3)
+    json = Map.new(t, fn {k, v} -> {Atom.to_string(k), v} end)
+
+    assert {:ok, _} = fund_many(ledger, [json])
+    assert lookup(:transfer, t.id).amount == 3
+  end
+
+  test "new/1 refuses a misspelled key in a map or a keyword list" do
+    assert {:error, error} = AshTigerBeetle.Transfer.new(%{id: 1, amout: 5})
+    assert %Ash.Error.Changes.InvalidAttribute{field: :amout} = error
+    assert Exception.message(error) =~ "[:amout]"
+    assert {:error, _} = AshTigerBeetle.Transfer.new(id: 1, amout: 5)
+    assert {:error, _} = AshTigerBeetle.Account.new(%{"id" => 1, "ledgr" => 1})
+
+    assert {:ok, %AshTigerBeetle.Account{ledger: 1}} =
+             AshTigerBeetle.Account.new(id: 1, ledger: 1)
+  end
+
   test "an unknown flag is refused by Ash before any call" do
     ledger = fresh_ledger()
     t = transfer(ledger, account!(ledger), account!(ledger), 1, flags: [:pendng])

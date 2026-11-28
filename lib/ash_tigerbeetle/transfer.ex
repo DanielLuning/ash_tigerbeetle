@@ -20,7 +20,8 @@ defmodule AshTigerBeetle.Transfer do
     * `flags`: a list of Transfer flag atoms.
 
   On a request, a `nil` field is 0 (no flags for `flags`), as TigerBeetle reads a missing
-  field. You set `linked` yourself.
+  field. A map with a key that is not a field is refused, so a misspelled key cannot
+  send its field as 0. You set `linked` yourself.
   """
 
   use Ash.TypedStruct
@@ -47,4 +48,28 @@ defmodule AshTigerBeetle.Transfer do
 
     field :timestamp, :integer, constraints: [min: 0, max: @u64]
   end
+
+  @known Enum.flat_map(AshTigerBeetle.Plan.fields(:transfer), fn {f, _} ->
+           [f, Atom.to_string(f)]
+         end)
+
+  # A misspelled key would otherwise be dropped, and its field sent as 0 (Daniel, research-6je.2.1).
+  # cast_input/2 calls new/1, so the check covers action arguments and direct calls.
+  def new(fields) when (is_map(fields) and not is_struct(fields)) or is_list(fields) do
+    case fields |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 in @known)) do
+      [] ->
+        super(fields)
+
+      [first | _] = unknown ->
+        {:error,
+         Ash.Error.Changes.InvalidAttribute.exception(
+           field: first,
+           message:
+             "unknown Transfer field(s) #{inspect(unknown)}; the fields are " <>
+               inspect(Keyword.keys(AshTigerBeetle.Plan.fields(:transfer)))
+         )}
+    end
+  end
+
+  def new(fields), do: super(fields)
 end
