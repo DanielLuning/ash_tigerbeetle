@@ -175,7 +175,9 @@ defmodule AshTigerBeetle.Test do
   @doc """
   Creates Accounts with one request and raises unless every one answers `created`.
   Takes keyword lists with TigerBeetle fields, or `TigerBeetlex.Account` structs. It
-  generates no id: give every id.
+  generates no id: give every id. A missing field is 0, except `amount` on a Transfer:
+  as in the changes, a keyword list without `amount` raises (write `amount: 0` to send
+  0). A `TigerBeetlex` struct is sent as it is.
 
       create_accounts!([[id: AshTigerBeetle.ID.generate(), ledger: 1, code: 1]])
   """
@@ -210,6 +212,10 @@ defmodule AshTigerBeetle.Test do
 
   defp to_struct!(kind, fields) when is_list(fields) do
     unless Keyword.has_key?(fields, :id), do: raise(ArgumentError, "every #{kind} needs an id")
+
+    # The same rule as the changes and the typed struct (research-6je.2.5): no silent 0.
+    if kind == :transfer and Keyword.get(fields, :amount) == nil,
+      do: raise(ArgumentError, "every transfer needs an amount; write amount: 0 to send 0")
 
     known = Plan.fields(kind)
 
