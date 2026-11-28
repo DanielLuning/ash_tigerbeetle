@@ -13,7 +13,9 @@ defmodule AshTigerBeetle.Error.BulkNotSupported do
 
     * for throughput, run single `Ash.create` calls concurrently, for example with
       `Task.async_stream/3`. TigerBeetle's client merges calls that wait at the same time
-      into one request.
+      into one request. Each create holds a database connection while it waits for
+      TigerBeetle, so the pool size limits how many calls can be merged. The throughput
+      of this path is not measured yet.
     * for all-or-nothing, create the events in one record and set `linked` on every event
       except the last.
 
@@ -25,7 +27,7 @@ defmodule AshTigerBeetle.Error.BulkNotSupported do
   @impl true
   def message(%{change: change}) do
     "#{inspect(change)} does not support Ash bulk actions yet. " <>
-      "Use Ash.create for each record; run the calls concurrently for throughput, " <>
+      "Use Ash.create for each record (concurrent calls can share one TigerBeetle request), " <>
       "or create the events in one record, linked, for all-or-nothing."
   end
 end
