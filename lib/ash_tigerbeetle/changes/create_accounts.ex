@@ -16,8 +16,10 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   ## Options
 
     * `:accounts` - the Accounts to create, in send order: a list of keyword lists with
-      TigerBeetle's Account fields (`id`, `user_data_128`, `user_data_64`, `user_data_32`,
-      `ledger`, `code`, `flags`, `timestamp`). Each field takes a source:
+      TigerBeetle's Account fields (`id`, `debits_pending`, `debits_posted`,
+      `credits_pending`, `credits_posted`, `user_data_128`, `user_data_64`, `user_data_32`,
+      `ledger`, `code`, `flags`, `timestamp`). TigerBeetle refuses a non-zero balance.
+      Each field takes a source:
       * `{:attribute, name}` - read from the written record. A nil value is an error.
       * `{:argument, name}` - an action argument. nil is 0.
       * a constant, for example `1` or `[:history]` for `flags`.
@@ -26,6 +28,11 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
       `id` needs a source: the extension never generates an id. An attribute that supplies
       an id field must have the type `AshTigerBeetle.Type.ID`. `flags` is a list of flag
       atoms.
+
+      Or `{:argument, name}`, for an argument of type `{:array, AshTigerBeetle.Account}`:
+      each element is one Account, in list order. This form is the whole option; it does
+      not mix with static specs. A `nil` or empty list sends no request. An error on an
+      element has the path `[name, index]` and the struct field in `fields`.
 
   ## Behaviour
 

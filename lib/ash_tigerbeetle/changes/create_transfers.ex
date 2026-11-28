@@ -29,6 +29,11 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
       `ledger`, `code`, `flags`, `timestamp`). The sources are the same as for
       `AshTigerBeetle.Changes.CreateAccounts`.
 
+      Or `{:argument, name}`, for an argument of type `{:array, AshTigerBeetle.Transfer}`:
+      each element is one Transfer, in list order. This form is the whole option; it does
+      not mix with static specs. A `nil` or empty list sends no request. An error on an
+      element has the path `[name, index]` and the struct field in `fields`.
+
       You set `linked` yourself. When TigerBeetle refuses a later Transfer of a record,
       the earlier Transfers that are not linked stay stored, and the row rolls back. For
       all-or-nothing, set `linked` on every Transfer except the last.

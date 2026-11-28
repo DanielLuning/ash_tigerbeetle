@@ -30,7 +30,8 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
         %Ash.Resource.Change{change: {_module, opts}} <- Map.get(action, :changes, []),
         plan = opts[:__plan__],
         plan != nil,
-        {event, index} <- Enum.with_index(plan[:events]),
+        # A list argument (plan[:list]) has no static events to check.
+        {event, index} <- Enum.with_index(plan[:events] || []),
         warning <- warnings(plan[:kind], event) do
       IO.warn(
         "#{inspect(resource)} action #{inspect(action.name)}, " <>

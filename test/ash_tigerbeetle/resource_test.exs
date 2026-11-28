@@ -84,6 +84,52 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
+  for {label, argument, option, pattern} <- [
+        {"a list argument of the wrong type", quote(do: argument(:transfers, {:array, :map})),
+         quote(do: {:argument, :transfers}),
+         ~r/must have the type \{:array, AshTigerBeetle.Transfer\}/},
+        {"a list argument of Accounts",
+         quote(do: argument(:transfers, {:array, AshTigerBeetle.Account})),
+         quote(do: {:argument, :transfers}),
+         ~r/must have the type \{:array, AshTigerBeetle.Transfer\}/},
+        {"a missing list argument", nil, quote(do: {:argument, :nope}), ~r/no argument :nope/},
+        {"a list argument mixed with static specs",
+         quote(do: argument(:transfers, {:array, AshTigerBeetle.Transfer})),
+         quote(do: [{:argument, :transfers}, [id: {:attribute, :id}]]),
+         ~r/does not mix with static specs/}
+      ] do
+    test "a Transfer change with #{label} does not compile" do
+      argument = unquote(Macro.escape(argument))
+      option = unquote(Macro.escape(option))
+
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              unquote(argument)
+              change {AshTigerBeetle.Changes.CreateTransfers, transfers: unquote(option)}
+            end
+          end
+        )
+
+      assert_raise Spark.Error.DslError, unquote(Macro.escape(pattern)), fn -> compile(body) end
+    end
+  end
+
+  test "a Transfer change with a list argument of Transfers compiles" do
+    body =
+      postgres_resource(
+        quote do
+          create :c do
+            argument :transfers, {:array, AshTigerBeetle.Transfer}
+            change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
+          end
+        end
+      )
+
+    assert {{:module, _, _, _}, _} = compile(body)
+  end
+
   test "an AshTigerBeetle change in the resource-level changes section does not compile" do
     body =
       quote do
