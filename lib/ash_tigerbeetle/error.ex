@@ -10,6 +10,7 @@ defmodule AshTigerBeetle.Error do
   """
 
   @id_fields [:id, :debit_account_id, :credit_account_id, :pending_id]
+  @balance_fields [:debits_pending, :debits_posted, :credits_pending, :credits_posted]
 
   @doc """
   The TigerBeetle fields of a status. `operation` is `:create_accounts` or
@@ -49,7 +50,7 @@ defmodule AshTigerBeetle.Error do
        do: [:flags]
 
   defp fields(status) do
-    Enum.find_value(@id_fields ++ [:ledger, :code], [], fn field ->
+    Enum.find_value(@id_fields ++ @balance_fields ++ [:ledger, :code], [], fn field ->
       prefix = Atom.to_string(field) <> "_must_"
       if String.starts_with?(status, prefix), do: [field]
     end)

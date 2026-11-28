@@ -7,7 +7,8 @@ defmodule AshTigerBeetle.Plan do
   #
   # A plan is a keyword list (not a struct), so Ash's template filling walks into it:
   #
-  #     [kind: :transfer, events: [[{field, source}, ...], ...]]
+  #     [kind: :transfer, events: [[{field, source}, ...], ...]]  (static specs)
+  #     [kind: :transfer, list: argument_name]                    (a list argument)
   #
   # with source one of `{:argument, name}`, `{:attribute, name}`, `{:constant, value}`,
   # `{:function, fun}`. A constant can be an Ash template (`arg/1`, `context/1`); Ash fills
@@ -21,6 +22,10 @@ defmodule AshTigerBeetle.Plan do
 
   @account_fields [
     id: :id,
+    debits_pending: :amount,
+    debits_posted: :amount,
+    credits_pending: :amount,
+    credits_posted: :amount,
     user_data_128: :id,
     user_data_64: {:uint, @u64},
     user_data_32: {:uint, @u32},
@@ -99,13 +104,43 @@ defmodule AshTigerBeetle.Plan do
     end
   end
 
+  # A list argument of typed structs (design.md section 4.1, item 4). It is the whole option:
+  # static specs and a list argument do not mix in one change (Daniel, research-6je.2.1).
+  def compile(kind, {:argument, name}, lookup) when is_atom(name) do
+    expected = {:array, struct_type(kind)}
+
+    case lookup.({:argument, name}) do
+      :error ->
+        {:error, "the action has no argument #{inspect(name)}"}
+
+      {:ok, ^expected} ->
+        {:ok, [kind: kind, list: name]}
+
+      {:ok, other} ->
+        {:error,
+         "argument #{inspect(name)} must have the type #{inspect(expected)}, got: #{inspect(other)}"}
+    end
+  end
+
   def compile(kind, _specs, _lookup),
-    do: {:error, "#{inspect(option(kind))} must be a non-empty list of #{kind} specs"}
+    do:
+      {:error,
+       "#{inspect(option(kind))} must be a non-empty list of #{kind} specs, or " <>
+         "{:argument, name} for an argument of type {:array, #{inspect(struct_type(kind))}}"}
+
+  @doc "The typed struct of a kind."
+  def struct_type(:account), do: AshTigerBeetle.Account
+  def struct_type(:transfer), do: AshTigerBeetle.Transfer
 
   defp compile_event(kind, spec, lookup) do
     known = fields(kind)
 
     cond do
+      match?({:argument, _}, spec) ->
+        {:error,
+         "a list argument is the whole option (#{option(kind)}: {:argument, name}); " <>
+           "it does not mix with static specs. Use a second change for the static events."}
+
       not Keyword.keyword?(spec) ->
         {:error, "expected a keyword list of #{kind} fields, got: #{inspect(spec)}"}
 
@@ -188,15 +223,53 @@ defmodule AshTigerBeetle.Plan do
 
   @doc """
   Builds the tigerbeetlex structs of one action call. Returns `{:ok, events}`, where each
-  event is `{struct, sources}` (sources maps a TigerBeetle field to its Ash input name or
-  nil), or `{:error, errors}`.
+  event is `{struct, sources, path}`, or `{:error, errors}`. `sources` maps a TigerBeetle
+  field to its Ash field name or nil; `path` is `[]` for a static spec and
+  `[argument, index]` for an element of a list argument.
   """
-  def build(plan, changeset, record) do
-    kind = plan[:kind]
+  def build([kind: kind, list: name], changeset, _record) do
     known = fields(kind)
 
     {events, errors} =
-      Enum.reduce(plan[:events], {[], []}, fn event, {events, errors} ->
+      (Ash.Changeset.get_argument(changeset, name) || [])
+      |> Enum.with_index()
+      |> Enum.reduce({[], []}, fn {item, index}, {events, errors} ->
+        path = [name, index]
+
+        {values, errs} =
+          Enum.reduce(known, {%{}, []}, fn {field, type}, {values, errs} ->
+            case convert(kind, type, Map.get(item, field)) do
+              {:ok, converted} ->
+                {Map.put(values, field, converted), errs}
+
+              {:error, message} ->
+                error =
+                  Ash.Error.Changes.InvalidAttribute.exception(
+                    field: field,
+                    path: path,
+                    message: "cannot supply the TigerBeetle field #{field}: #{message}"
+                  )
+
+                {values, [error | errs]}
+            end
+          end)
+
+        sources = Map.new(known, fn {field, _type} -> {field, field} end)
+        event = {struct!(struct_module(kind), values), sources, path}
+        {[event | events], Enum.reverse(errs) ++ errors}
+      end)
+
+    case errors do
+      [] -> {:ok, Enum.reverse(events)}
+      errors -> {:error, Enum.reverse(errors)}
+    end
+  end
+
+  def build([kind: kind, events: plan_events], changeset, record) do
+    known = fields(kind)
+
+    {events, errors} =
+      Enum.reduce(plan_events, {[], []}, fn event, {events, errors} ->
         {values, sources, errs} =
           Enum.reduce(event, {%{}, %{}, []}, fn {field, source}, {values, sources, errs} ->
             case value(source, changeset, record, field) do
@@ -216,7 +289,7 @@ defmodule AshTigerBeetle.Plan do
           end)
 
         struct = struct!(struct_module(kind), values)
-        {[{struct, sources} | events], Enum.reverse(errs) ++ errors}
+        {[{struct, sources, []} | events], Enum.reverse(errs) ++ errors}
       end)
 
     case errors do

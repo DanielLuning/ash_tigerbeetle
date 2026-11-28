@@ -118,6 +118,22 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
                 ]
               ]}
     end
+
+    # S2.1: the Transfers come from a list argument of typed structs (design.md 4.1, item 4).
+    create :fund_many do
+      accept [:ledger, :deposit]
+      argument :transfers, {:array, AshTigerBeetle.Transfer}
+
+      change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
+    end
+
+    # S2.1: the Accounts come from a list argument of typed structs.
+    create :open_accounts do
+      accept [:ledger, :deposit]
+      argument :accounts, {:array, AshTigerBeetle.Account}
+
+      change {AshTigerBeetle.Changes.CreateAccounts, accounts: {:argument, :accounts}}
+    end
   end
 
   def deposit_times_two(_changeset, record), do: record.deposit * 2
