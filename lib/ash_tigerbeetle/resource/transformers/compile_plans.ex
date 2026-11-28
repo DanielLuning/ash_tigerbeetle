@@ -10,6 +10,10 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   alias Spark.Error.DslError
 
   @changes %{Changes.CreateAccounts => :account, Changes.CreateTransfers => :transfer}
+  @actions %{
+    AshTigerBeetle.Actions.CreateAccounts => :account,
+    AshTigerBeetle.Actions.CreateTransfers => :transfer
+  }
 
   @impl true
   def after?(module), do: String.starts_with?(inspect(module), "Ash.Resource.Transformers.")
@@ -70,6 +74,31 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
            (ADR 0001). Other data layers are not supported yet.
            """
          )}
+    end
+  end
+
+  defp compile_action(dsl, resource, %{type: :action, run: {module, opts}} = action)
+       when is_map_key(@actions, module) do
+    kind = Map.fetch!(@actions, module)
+    name = Keyword.get(opts, :argument, Plan.option(kind))
+
+    result =
+      cond do
+        (unknown = Keyword.keys(opts) -- Changes.Run.generic_options()) != [] ->
+          {:error,
+           "unknown options #{inspect(unknown)}; the options are " <>
+             inspect(Changes.Run.generic_options())}
+
+        action.returns == nil ->
+          {:error, "the action must declare a return type, for example {:array, :map}"}
+
+        true ->
+          Plan.compile(kind, {:argument, name}, &lookup(dsl, action, &1))
+      end
+
+    case result do
+      {:ok, _plan} -> {:ok, action}
+      {:error, message} -> {:error, error(resource, action, "#{inspect(module)}: #{message}")}
     end
   end
 

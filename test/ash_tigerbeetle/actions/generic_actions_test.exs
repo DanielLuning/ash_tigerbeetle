@@ -1,0 +1,161 @@
+defmodule AshTigerBeetle.Actions.GenericActionsTest do
+  # S2.3: AshTigerBeetle.Actions.CreateTransfers and CreateAccounts (design.md section 4.1,
+  # items 2 and 3; section 4.6, item 1; section 6, item 7).
+  use AshTigerBeetle.Test.DataCase, async: true
+
+  import AshTigerBeetle.Test,
+    only: [assert_tigerbeetle_calls: 2, refute_transfer: 1, assert_account: 2]
+
+  alias AshTigerBeetle.Error
+  alias AshTigerBeetle.ID
+  alias AshTigerBeetle.Test.Ledger.Wallet
+
+  defp run(action, args) do
+    Wallet |> Ash.ActionInput.for_action(action, args) |> Ash.run_action()
+  end
+
+  defp transfer(ledger, from, to, amount, extra \\ []) do
+    Map.merge(
+      %{
+        id: ID.generate(),
+        debit_account_id: from,
+        credit_account_id: to,
+        amount: amount,
+        ledger: ledger,
+        code: 1
+      },
+      Map.new(extra)
+    )
+  end
+
+  test "creates the Transfers in one request, returns the entries, writes no row" do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: account!(ledger)
+    t1 = transfer(ledger, a, b, 4)
+    t2 = transfer(ledger, b, a, 1)
+
+    result =
+      assert_tigerbeetle_calls([create_transfers: 1], fn ->
+        run(:create_transfers, %{transfers: [t1, t2]})
+      end)
+
+    assert {:ok, [%{id: id1, status: :created, timestamp: ts1}, %{id: id2, status: :created}]} =
+             result
+
+    assert {id1, id2} == {t1.id, t2.id}
+    assert ts1 == lookup(:transfer, t1.id).timestamp
+    assert lookup(:account, b).credits_posted == 4
+    assert Ash.read!(Wallet) == []
+  end
+
+  test "a retry with the same ids answers exists, which is success" do
+    ledger = fresh_ledger()
+    t = transfer(ledger, account!(ledger), account!(ledger), 2)
+
+    assert {:ok, [%{status: :created}]} = run(:create_transfers, %{transfers: [t]})
+    assert {:ok, [%{status: :exists}]} = run(:create_transfers, %{transfers: [t]})
+  end
+
+  test "a refused Transfer gives an error with index and path; the others are stored" do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: account!(ledger)
+    good = transfer(ledger, a, b, 1)
+    bad = transfer(ledger, ID.generate(), b, 1)
+
+    assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+             run(:create_transfers, %{transfers: [good, bad]})
+
+    assert %Error.CreateTransfer{
+             status: :debit_account_not_found,
+             index: 1,
+             fields: [:debit_account_id],
+             path: [:transfers, 1]
+           } = error
+
+    assert lookup(:transfer, good.id).amount == 1
+  end
+
+  test "linked Transfers are all-or-nothing" do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: account!(ledger)
+    first = transfer(ledger, a, b, 1, flags: [:linked])
+    bad = transfer(ledger, ID.generate(), b, 1)
+
+    assert {:error, %Ash.Error.Invalid{}} = run(:create_transfers, %{transfers: [first, bad]})
+    refute_transfer(first.id)
+  end
+
+  for {label, value} <- [{"nil", nil}, {"an empty list", []}] do
+    test "#{label} sends no request and returns []" do
+      result =
+        assert_tigerbeetle_calls([], fn ->
+          run(:create_transfers, %{transfers: unquote(value)})
+        end)
+
+      assert result == {:ok, []}
+    end
+  end
+
+  test "the argument option names another argument" do
+    ledger = fresh_ledger()
+    t = transfer(ledger, account!(ledger), account!(ledger), 3)
+
+    assert {:ok, [%{id: id}]} = run(:create_payouts, %{payouts: [t]})
+    assert id == t.id
+  end
+
+  test "creates Accounts and returns the entries" do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: ID.generate()
+
+    accounts = [
+      %{id: a, ledger: ledger, code: 7},
+      %{id: b, ledger: ledger, code: 8, flags: [:history]}
+    ]
+
+    assert {:ok, [%{id: ^a, status: :created}, %{id: ^b, status: :created}]} =
+             run(:create_accounts, %{accounts: accounts})
+
+    assert_account(b, code: 8, flags: [:history])
+  end
+
+  test "an element that is not the typed struct is refused before any call" do
+    ledger = fresh_ledger()
+    t = transfer(ledger, account!(ledger), account!(ledger), 1)
+    input = Ash.ActionInput.for_action(Wallet, :create_transfers, %{})
+
+    result =
+      assert_tigerbeetle_calls([], fn ->
+        AshTigerBeetle.Changes.Run.generic(
+          :transfer,
+          # A raw map, as a resource without the extension and with an {:array, :map}
+          # argument would pass it.
+          %{input | arguments: %{transfers: [t]}},
+          []
+        )
+      end)
+
+    assert {:error, [%Ash.Error.Changes.InvalidArgument{path: [:transfers, 0]} = error]} =
+             result
+
+    assert Exception.message(error) =~ "each element must be AshTigerBeetle.Transfer"
+  end
+
+  test "an unknown option raises when the action runs" do
+    input = Ash.ActionInput.for_action(Wallet, :create_transfers, %{})
+
+    assert_raise ArgumentError, ~r/unknown options \[:nope\]/, fn ->
+      AshTigerBeetle.Changes.Run.generic(:transfer, input, nope: 1)
+    end
+  end
+
+  test "more events than TigerBeetle takes in one request give too_much_data, no split" do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: account!(ledger)
+    transfers = for _ <- 1..8190, do: transfer(ledger, a, b, 1)
+
+    assert {:error, error} = run(:create_transfers, %{transfers: transfers})
+    assert %Error.Client{reason: :too_much_data} = hd(error.errors)
+    assert lookup(:account, b).credits_posted == 0
+  end
+end

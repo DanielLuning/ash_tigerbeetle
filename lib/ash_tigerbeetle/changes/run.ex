@@ -42,11 +42,42 @@ defmodule AshTigerBeetle.Changes.Run do
     kind = plan[:kind]
 
     with {:ok, events} <- Plan.build(plan, changeset, record),
-         {:ok, results} <- request_unless_empty(kind, Enum.map(events, &elem(&1, 0))) do
-      case map_results(kind, events, results) do
-        {:ok, entries} -> {:ok, Ash.Resource.put_metadata(record, metadata_key(kind), entries)}
-        {:error, errors} -> {:error, errors}
-      end
+         {:ok, entries} <- send_events(kind, events) do
+      {:ok, Ash.Resource.put_metadata(record, metadata_key(kind), entries)}
+    end
+  end
+
+  @generic_options [:argument]
+
+  @doc """
+  The run step of the generic actions `AshTigerBeetle.Actions.CreateAccounts` and
+  `AshTigerBeetle.Actions.CreateTransfers`: one request for the list argument, no row.
+  """
+  def generic(kind, input, opts) do
+    case Keyword.keys(opts) -- @generic_options do
+      [] ->
+        :ok
+
+      unknown ->
+        raise ArgumentError,
+              "unknown options #{inspect(unknown)}; the options are #{inspect(@generic_options)}"
+    end
+
+    name = Keyword.get(opts, :argument, Plan.option(kind))
+
+    with {:ok, events} <- Plan.build_list(kind, name, Ash.ActionInput.get_argument(input, name)) do
+      send_events(kind, events)
+    end
+  end
+
+  @doc "The options of the generic actions."
+  def generic_options, do: @generic_options
+
+  # One request for the events (none for an empty list), and the statuses mapped to
+  # result entries or errors.
+  defp send_events(kind, events) do
+    with {:ok, results} <- request_unless_empty(kind, Enum.map(events, &elem(&1, 0))) do
+      map_results(kind, events, results)
     end
   end
 

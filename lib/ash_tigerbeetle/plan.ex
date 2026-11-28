@@ -232,32 +232,31 @@ defmodule AshTigerBeetle.Plan do
   field to its Ash field name or nil; `path` is `[]` for a static spec and
   `[argument, index]` for an element of a list argument.
   """
-  def build([kind: kind, list: name], changeset, _record) do
+  def build([kind: kind, list: name], changeset, _record),
+    do: build_list(kind, name, Ash.Changeset.get_argument(changeset, name))
+
+  def build([kind: kind, events: plan_events], changeset, record),
+    do: build_static(kind, plan_events, changeset, record)
+
+  @doc """
+  Builds the events of a list argument `name` (a changeset's or a generic action's). Each
+  element must be the kind's typed struct, so the struct's checks ran (unknown keys, the
+  required `id` and `amount`). `nil` is an empty list.
+  """
+  def build_list(kind, name, items) do
     known = fields(kind)
+    struct_type = struct_type(kind)
 
     {events, errors} =
-      (Ash.Changeset.get_argument(changeset, name) || [])
+      (items || [])
       |> Enum.with_index()
       |> Enum.reduce({[], []}, fn {item, index}, {events, errors} ->
         path = [name, index]
 
         {values, errs} =
-          Enum.reduce(known, {%{}, []}, fn {field, type}, {values, errs} ->
-            case convert(kind, type, Map.get(item, field)) do
-              {:ok, converted} ->
-                {Map.put(values, field, converted), errs}
-
-              {:error, message} ->
-                error =
-                  Ash.Error.Changes.InvalidAttribute.exception(
-                    field: field,
-                    path: path,
-                    message: "cannot supply the TigerBeetle field #{field}: #{message}"
-                  )
-
-                {values, [error | errs]}
-            end
-          end)
+          if is_struct(item, struct_type),
+            do: convert_item(kind, known, item, path),
+            else: {%{}, [not_a_struct_error(struct_type, item, path)]}
 
         sources = Map.new(known, fn {field, _type} -> {field, field} end)
         event = {struct!(struct_module(kind), values), sources, path}
@@ -270,7 +269,36 @@ defmodule AshTigerBeetle.Plan do
     end
   end
 
-  def build([kind: kind, events: plan_events], changeset, record) do
+  defp not_a_struct_error(struct_type, item, [name, _index] = path) do
+    Ash.Error.Changes.InvalidArgument.exception(
+      field: name,
+      path: path,
+      message:
+        "each element must be #{inspect(struct_type)}, got: #{inspect(item)}; give the " <>
+          "argument the type {:array, #{inspect(struct_type)}}"
+    )
+  end
+
+  defp convert_item(kind, known, item, path) do
+    Enum.reduce(known, {%{}, []}, fn {field, type}, {values, errs} ->
+      case convert(kind, type, Map.get(item, field)) do
+        {:ok, converted} ->
+          {Map.put(values, field, converted), errs}
+
+        {:error, message} ->
+          error =
+            Ash.Error.Changes.InvalidAttribute.exception(
+              field: field,
+              path: path,
+              message: "cannot supply the TigerBeetle field #{field}: #{message}"
+            )
+
+          {values, [error | errs]}
+      end
+    end)
+  end
+
+  defp build_static(kind, plan_events, changeset, record) do
     known = fields(kind)
 
     {events, errors} =
