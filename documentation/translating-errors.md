@@ -35,4 +35,7 @@ its id.
 `error.fields` names the Ash inputs (attributes or arguments) that supplied the fields of
 the status, so you can show the message next to the right form field. It is empty when a
 constant or a function supplied the field, or when the status names no field.
+For an element of a list argument (`transfers: {:argument, name}`), `error.fields` holds
+the struct field names and `error.path` is `[name, index]`, the form Ash uses for its own
+errors on nested input, so a nested form can show the message on the right row.
 `AshTigerBeetle.Error.fields_for_status/2` gives the TigerBeetle fields of any status.
