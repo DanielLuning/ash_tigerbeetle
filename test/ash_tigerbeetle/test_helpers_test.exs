@@ -56,6 +56,20 @@ defmodule AshTigerBeetle.TestHelpersTest do
       create_accounts!([[ledger: l, code: 1]])
     end
 
+    assert_raise ArgumentError, ~r/every transfer needs an amount/, fn ->
+      create_transfers!([
+        [id: ID.generate(), debit_account_id: a, credit_account_id: b, ledger: l, code: 2]
+      ])
+    end
+
+    z = ID.generate()
+
+    create_transfers!([
+      [id: z, debit_account_id: a, credit_account_id: b, amount: 0, ledger: l, code: 2]
+    ])
+
+    assert_transfer(z, amount: 0)
+
     assert_raise RuntimeError, ~r/did not create every account: \[\{0, :exists\}\]/, fn ->
       create_accounts!([[id: a, ledger: l, code: 1]])
     end
