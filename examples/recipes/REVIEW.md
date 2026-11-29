@@ -50,3 +50,43 @@ stored), and the spread past the source Account's credits (index 1, chain `0..2`
 
 **Verdict.** Nothing for the extension. Watch the id columns: if more recipes need many
 id columns, a guide section on "one row, N Transfers" may help (decided after R8).
+
+## R2 Multi-debit/credit transfers (`research-6je.18`)
+
+Outcome: **done.** Every feature it needs is built.
+
+**Code written.** `Recipes.JournalEntry`: one row for each compound entry, with one
+`:record` action that takes a list argument of `AshTigerBeetle.Transfer`.
+`Recipes.JournalEntry.Legs` is plain Elixir that builds the recipe's four chains: one to
+many, many to one, balancing debits through a `SETUP` and a `LIMIT` control Account, and
+many to many through a control Account. Tests: all four tables, one `create_transfers`
+call each; a refused debit stores none of the three Transfers (index 2, chain `0..2`,
+path `[:transfers, 2]`); the balancing chain stores 60, 30 and 10 and leaves both control
+Accounts at zero; with too little money the last Transfer fails the chain with
+`exceeds_credits` at index 5, as the recipe says.
+
+**By hand.**
+
+* The chain builder: one Transfer map for each leg, a new id for each, and `linked` on
+  every Transfer except the last. Each builder function ends with the same `link/1`.
+* The check that both sides of a many-to-many entry have the same total.
+
+**Friction.**
+
+* A static spec list cannot hold a chain whose length depends on the input, so the
+  resource is thin and the logic lives in the caller. This is the list argument's purpose,
+  and it worked without surprises.
+* `linked` by hand: the extension does not set it (creating-events.md). Every chain in
+  R1 and R2 sets it the same way: on every event except the last.
+* The demo's first retry test was wrong: it sent the same list again after funding the
+  refused Account and got `id_already_failed`. ids.md already says that a refusal that
+  depends on the state burns the id. The error names the burnt event (`index`,
+  `fields: [:id]`), so the caller knows which id to replace. The guide was sufficient; the
+  reader (this demo) had not read it.
+* The action returns the id, timestamp and status of each Transfer, not the stored
+  amount. To learn what each balancing Transfer took, the user needs a lookup, which comes
+  with S7 (reads). The demo uses `assert_transfer/2`.
+
+**Verdict.** Nothing now. Two candidates, decided after R8 with the other recipes: a
+public helper that sets `linked` on every event except the last, and a guide section on
+chains built in the caller.
