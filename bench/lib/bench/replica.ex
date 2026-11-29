@@ -115,6 +115,7 @@ defmodule Bench.Replica do
     end
 
     for v <- Podman.bench_volumes(), do: Podman.cmd(["volume", "rm", "-f", v])
+    Bench.Busy.remove_leftovers()
     :ok
   end
 
