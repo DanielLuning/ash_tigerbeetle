@@ -163,6 +163,54 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       run {AshTigerBeetle.Actions.CreateTransfers, argument: :payouts}
     end
 
+    # S4: update and destroy actions (not atomic, research-6je.4).
+    update :top_up do
+      argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :amount, AshTigerBeetle.Type.Amount, allow_nil?: false
+      change atomic_update(:deposit, expr(deposit + ^arg(:amount)))
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+       transfers: [
+         [
+           id: {:argument, :transfer_id},
+           debit_account_id: {:argument, :from_account_id},
+           credit_account_id: {:attribute, :account_id},
+           amount: {:argument, :amount},
+           ledger: {:attribute, :ledger},
+           code: 3,
+           # Read after the write: the new deposit.
+           user_data_64: {:attribute, :deposit}
+         ]
+       ]}
+    end
+
+    update :add_account do
+      argument :new_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateAccounts,
+              accounts: [
+                [id: {:argument, :new_account_id}, ledger: {:attribute, :ledger}, code: 11]
+              ]}
+    end
+
+    destroy :close do
+      argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: {:argument, :transfer_id},
+                  debit_account_id: {:attribute, :account_id},
+                  credit_account_id: {:argument, :to_account_id},
+                  amount: {:attribute, :deposit},
+                  ledger: {:attribute, :ledger},
+                  code: 4
+                ]
+              ]}
+    end
+
     # S2.1: the Accounts come from a list argument of typed structs.
     create :open_accounts do
       accept [:ledger, :deposit]

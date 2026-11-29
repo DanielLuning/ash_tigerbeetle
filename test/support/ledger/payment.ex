@@ -53,6 +53,25 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
       change {AshTigerBeetle.Changes.CreateTransfers, transfers: @transfer}
     end
 
+    update :adjust do
+      accept [:amount]
+      argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :debit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :credit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: {:argument, :transfer_id},
+                  debit_account_id: {:argument, :debit_account_id},
+                  credit_account_id: {:argument, :credit_account_id},
+                  amount: {:attribute, :amount},
+                  ledger: {:attribute, :ledger},
+                  code: 1
+                ]
+              ]}
+    end
+
     create :pay_after_write do
       accept [:amount, :ledger, :organization_id]
       argument :debit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
@@ -68,6 +87,10 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
     end
 
     policy action_type(:create) do
+      authorize_if expr(organization.owner_id == ^actor(:id))
+    end
+
+    policy action_type(:update) do
       authorize_if expr(organization.owner_id == ^actor(:id))
     end
   end

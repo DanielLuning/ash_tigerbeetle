@@ -78,6 +78,37 @@ The refusal also covers a code interface called with a list of inputs, and the
 `manage_relationship` paths that Ash runs as a bulk create. Use `Ash.create` for each
 record.
 
+## Update and destroy actions
+
+The changes also work in update and destroy actions, which stay atomic:
+
+```elixir
+update :top_up do
+  argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
+  argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+  argument :amount, AshTigerBeetle.Type.Amount, allow_nil?: false
+  change atomic_update(:deposit, expr(deposit + ^arg(:amount)))
+
+  change {AshTigerBeetle.Changes.CreateTransfers,
+          transfers: [
+            [id: {:argument, :transfer_id}, debit_account_id: {:argument, :from_account_id},
+             credit_account_id: {:attribute, :account_id}, amount: {:argument, :amount},
+             ledger: {:attribute, :ledger}, code: 3]
+          ]}
+end
+```
+
+The change runs after the write, so an `atomic_update` expression has already run and an
+`{:attribute, name}` source reads the new value. In a destroy action it reads the row as it
+was before the delete. A refused event rolls back the update, or keeps the row of a
+destroy. Give each event a new id, usually from an argument: the row's own id is taken by
+the event of its create action.
+
+Keep a value that money depends on in the database: use an `atomic_update` expression,
+not a change that computes the value in Elixir from the row it read. Ash refuses such a
+change on an atomic action, which protects against two updates at once overwriting each
+other. A bulk update or destroy is refused before any request.
+
 ## Many events without a row
 
 `AshTigerBeetle.Actions.CreateTransfers` and `AshTigerBeetle.Actions.CreateAccounts` are
