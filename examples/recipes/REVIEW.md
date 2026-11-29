@@ -185,3 +185,26 @@ at index 2, chain `0..4`, all five ids not stored).
 
 **Verdict.** Nothing for the extension. The length of static spec lists is now the main
 friction (R1, R4, R5); decided after R8, with the id-column note of R1.
+
+## R6 Balance-invariant transfers (`research-6je.22`)
+
+Outcome: **done.** Every feature it needs is built.
+
+**Code written.** `Recipes.CheckedTransfer`: one row for each checked Transfer, two create
+actions (`:credit_with_check`, `:debit_with_check`), each three specs built with
+`Recipes.Spec`: the Transfer, a pending balancing check of at most 1 against a control
+Account with the limit flag, and the void. Tests, for both sides: a Transfer within the
+invariant is stored and its check stores amount 0; the next Transfer that breaks the
+invariant stores nothing (`exceeds_debits` or `exceeds_credits` at index 1, chain `0..2`,
+as the recipe says); a plain Transfer to the destination is not checked.
+
+**By hand.** Three id columns; the two mirror-image actions.
+
+**Friction.**
+
+* None in the extension. A balancing Transfer that moves 0 is stored as amount 0, and a
+  void of a pending Transfer of 0 works.
+* With `Recipes.Spec` from R5 this recipe took a few minutes: once the spec helper
+  existed, the recipe's table maps one row to one line.
+
+**Verdict.** Nothing.

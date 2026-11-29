@@ -33,5 +33,10 @@ defmodule Recipes do
       define :pay_to_credit_balance, action: :pay_to_credit_balance
       define :pay_to_debit_balance, action: :pay_to_debit_balance
     end
+
+    resource Recipes.CheckedTransfer do
+      define :credit_with_check, action: :credit_with_check
+      define :debit_with_check, action: :debit_with_check
+    end
   end
 end
