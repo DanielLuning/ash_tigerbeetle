@@ -398,6 +398,15 @@ defmodule AshTigerBeetle.Plan do
   # nil is 0 (no flags for flags), as TigerBeetle reads a missing field (section 4.3.1, item 6).
   def convert(_kind, :id, nil), do: {:ok, <<0::128>>}
 
+  # A UUID string decodes straight to wire bytes; the check is the same as the cast's
+  # (S3.5: the cast, then a second parse in to_wire, was part of the per-event cost).
+  def convert(_kind, :id, <<_::binary-size(36)>> = value) do
+    case Type.ID.string_to_wire(value) do
+      {:ok, wire} -> {:ok, wire}
+      :error -> {:error, "expected an id (a UUID string or an integer), got: #{inspect(value)}"}
+    end
+  end
+
   def convert(_kind, :id, value) do
     case Ash.Type.cast_input(Type.ID, value, []) do
       {:ok, id} when is_binary(id) -> {:ok, Type.ID.to_wire(id)}
