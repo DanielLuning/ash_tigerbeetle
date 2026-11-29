@@ -177,7 +177,7 @@ defmodule AshTigerBeetle.Test do
   Takes keyword lists with TigerBeetle fields, or `TigerBeetlex.Account` structs. It
   generates no id: give every id. A missing field is 0, except `amount` on a Transfer:
   as in the changes, a keyword list without `amount` raises (write `amount: 0` to send
-  0). A `TigerBeetlex` struct is sent as it is.
+  0). A tigerbeetlex struct is sent as it is.
 
       create_accounts!([[id: AshTigerBeetle.ID.generate(), ledger: 1, code: 1]])
   """

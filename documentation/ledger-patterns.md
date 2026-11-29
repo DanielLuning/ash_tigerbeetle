@@ -36,8 +36,8 @@ end
 
 * A post or void can leave the accounts, `ledger` and `code` at 0: TigerBeetle takes them
   from the pending Transfer.
-* To post the whole amount, send `amount: TigerBeetlex.Transfer.amount_max()`. An amount of
-  0 posts 0 and still resolves the hold. A void with amount 0 voids the whole amount.
+* To post the whole amount, send `amount: AshTigerBeetle.Type.Amount.amount_max()`. An
+  amount of 0 posts 0 and still resolves the hold. A void with amount 0 voids the whole amount.
 * **The timeout is the backstop.** The hold is stored when the action that wrote it
   commits; if the row rolls back after TigerBeetle stored the hold (ADR 0002), nothing
   posts or voids it. A `timeout` (in seconds) releases it then. Choose it longer than your
