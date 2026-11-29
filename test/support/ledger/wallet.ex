@@ -211,6 +211,37 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
               ]}
     end
 
+    # S5.4: post or void the hold of :hold (its Transfer id is the row id). Accounts, ledger
+    # and code stay 0, so TigerBeetle takes them from the pending Transfer.
+    update :post_hold do
+      argument :post_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :amount, AshTigerBeetle.Type.Amount, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: {:argument, :post_id},
+                  pending_id: {:attribute, :id},
+                  amount: {:argument, :amount},
+                  flags: [:post_pending_transfer]
+                ]
+              ]}
+    end
+
+    update :void_hold do
+      argument :void_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: {:argument, :void_id},
+                  pending_id: {:attribute, :id},
+                  amount: 0,
+                  flags: [:void_pending_transfer]
+                ]
+              ]}
+    end
+
     # S2.1: the Accounts come from a list argument of typed structs.
     create :open_accounts do
       accept [:ledger, :deposit]
