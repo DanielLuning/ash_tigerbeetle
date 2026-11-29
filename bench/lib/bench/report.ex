@@ -43,7 +43,19 @@ defmodule Bench.Report do
     | Case | N | C | Target | Added median | Added min..max | Raw median | k |
     |---|---|---|---|---|---|---|---|
     #{Enum.join(rows, "\n")}
+
+    #{extras(run_1, run_2)}
     """
+  end
+
+  # Per-case extras, for example the inferred events per request of the concurrency cases.
+  defp extras(run_1, run_2) do
+    lines =
+      for {a, b} <- Enum.zip(run_1, run_2), a.extra != %{} do
+        "* #{a.name}: run 1 #{inspect(a.extra)}; run 2 #{inspect(b.extra)}"
+      end
+
+    if lines == [], do: "", else: "Extras (inferred, not observed):\n\n" <> Enum.join(lines, "\n")
   end
 
   defp order_text(:agree), do: "the two runs agree"

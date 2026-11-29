@@ -15,6 +15,10 @@ defmodule AshTigerBeetleBench.MixProject do
   def application, do: [extra_applications: [:logger, :inets, :ssl]]
 
   defp deps do
-    [{:ash_tigerbeetle, path: ".."}]
+    [
+      {:ash_tigerbeetle, path: ".."},
+      # Policies need a SAT solver; the same one as the library tests.
+      {:simple_sat, "~> 0.1"}
+    ]
   end
 end
