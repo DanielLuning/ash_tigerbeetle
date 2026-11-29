@@ -4,9 +4,6 @@ defmodule AshTigerBeetle.Changes.Run do
   # build the events from the written record, send one request, map the statuses.
 
   alias AshTigerBeetle.{Client, Error, Plan}
-  alias AshTigerBeetle.Type.ID
-
-  @success [:created, :exists]
 
   @doc "Reads the compiled plan; raises when the resource lacks the extension."
   def plan!(opts, changeset, kind) do
@@ -101,7 +98,7 @@ defmodule AshTigerBeetle.Changes.Run do
   # result entries or errors.
   defp send_events(kind, events) do
     with {:ok, results} <- request_unless_empty(kind, Enum.map(events, &elem(&1, 0))) do
-      map_results(kind, events, results)
+      AshTigerBeetle.Changes.Results.map(kind, events, results)
     end
   end
 
@@ -114,41 +111,4 @@ defmodule AshTigerBeetle.Changes.Run do
 
   defp request(:account, accounts), do: Client.create_accounts(accounts)
   defp request(:transfer, transfers), do: Client.create_transfers(transfers)
-
-  defp map_results(kind, events, results) do
-    operation = if kind == :account, do: :create_accounts, else: :create_transfers
-    error_module = if kind == :account, do: Error.CreateAccount, else: Error.CreateTransfer
-
-    {entries, errors} =
-      events
-      |> Enum.zip(results)
-      |> Enum.with_index()
-      |> Enum.reduce({[], []}, fn {{{struct, sources, path}, result}, index}, {entries, errors} ->
-        id = ID.from_wire(struct.id)
-
-        if result.status in @success do
-          {[%{id: id, timestamp: result.timestamp, status: result.status} | entries], errors}
-        else
-          tb_fields = Error.fields_for_status(operation, result.status)
-          ash_fields = tb_fields |> Enum.map(&sources[&1]) |> Enum.reject(&is_nil/1)
-
-          error =
-            error_module.exception(
-              status: result.status,
-              index: index,
-              id: id,
-              fields: ash_fields,
-              path: path,
-              vars: [status: result.status, index: index, operation: operation]
-            )
-
-          {entries, [error | errors]}
-        end
-      end)
-
-    case errors do
-      [] -> {:ok, Enum.reverse(entries)}
-      errors -> {:error, Enum.reverse(errors)}
-    end
-  end
 end
