@@ -145,18 +145,29 @@ defmodule Bench.Runner do
   end
 
   @doc """
-  Compares two runs: the order of the cases by median added cost must agree (item 7).
-  Returns :agree or {:disagree, order_1, order_2}.
+  Compares two runs (design.md section 8, item 7, with ties: Daniel, 2026-11-29). Two
+  cases whose added-cost ranges (min..max over the rounds) overlap in either run count as
+  tied. For every pair of cases that is not tied, the two runs must order them the same
+  way by median added cost. Returns :agree, or {:disagree, pairs} with the pairs that
+  swapped, each as {lower in run 1, higher in run 1}.
   """
   def compare_runs(run_1, run_2) do
-    order = fn run ->
-      run
-      |> Enum.reject(&is_nil(&1.added.median))
-      |> Enum.sort_by(& &1.added.median)
-      |> Enum.map(& &1.name)
-    end
+    by_name = fn run -> Map.new(run, &{&1.name, &1.added}) end
+    {r1, r2} = {by_name.(run_1), by_name.(run_2)}
 
-    {o1, o2} = {order.(run_1), order.(run_2)}
-    if o1 == o2, do: :agree, else: {:disagree, o1, o2}
+    names =
+      for c <- run_1, r1[c.name][:median] && r2[c.name][:median], do: c.name
+
+    swapped =
+      for {x, i} <- Enum.with_index(names),
+          y <- Enum.drop(names, i + 1),
+          not tied?(r1[x], r1[y]) and not tied?(r2[x], r2[y]),
+          r1[x].median < r1[y].median != r2[x].median < r2[y].median do
+        if r1[x].median < r1[y].median, do: {x, y}, else: {y, x}
+      end
+
+    if swapped == [], do: :agree, else: {:disagree, swapped}
   end
+
+  defp tied?(%{spread: a}, %{spread: b}), do: a.min <= b.max and b.min <= a.max
 end

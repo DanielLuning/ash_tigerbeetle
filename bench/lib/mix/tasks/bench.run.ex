@@ -27,7 +27,7 @@ defmodule Mix.Tasks.Bench.Run do
     Mix.shell().info(File.read!(md))
     Mix.shell().info("results: #{json}")
 
-    if match?({:disagree, _, _}, result.order),
+    if match?({:disagree, _}, result.order),
       do: Mix.shell().error("the two runs disagree on the order of the cases")
   end
 end

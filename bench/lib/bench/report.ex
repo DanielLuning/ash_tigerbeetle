@@ -58,8 +58,10 @@ defmodule Bench.Report do
     if lines == [], do: "", else: "Extras (inferred, not observed):\n\n" <> Enum.join(lines, "\n")
   end
 
-  defp order_text(:agree), do: "the two runs agree"
-  defp order_text({:disagree, a, b}), do: "DISAGREE: #{inspect(a)} vs #{inspect(b)}"
+  defp order_text(:agree), do: "the two runs agree (cases with overlapping ranges count as tied)"
+
+  defp order_text({:disagree, pairs}),
+    do: "DISAGREE on untied pairs (lower, higher in run 1): #{inspect(pairs)}"
 
   defp rtt_text(nil), do: "not measured"
   defp rtt_text(%{median: m, spread: s}), do: "#{ms(m)} ms (#{ms(s.min)}..#{ms(s.max)})"
