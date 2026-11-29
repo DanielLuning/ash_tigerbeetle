@@ -123,3 +123,32 @@ list has no parameter for the side, so the user writes both.
 **Verdict.** A guide change: show the recipe's balancing-plus-closing chain in
 ledger-patterns.md, "Close an Account". Small; collected with the other guide candidates
 after R8.
+
+## R4 Balance-conditional transfers (`research-6je.20`)
+
+Outcome: **done.** Every feature it needs is built. The open question of the plan, a
+void of a pending Transfer created earlier in the same request, works through the
+extension.
+
+**Code written.** `Recipes.ConditionalPayment`: one row for each payment, two create
+actions (credit-balance and debit-balance source), each a static list of three specs: the
+pending check Transfer of the threshold, the void (`pending_id: {:attribute,
+:check_transfer_id}`, amount 0, no Accounts), and the payment. Tests, for both sides: a
+balance at the threshold pays and leaves the control Account and the pending balances at
+zero; a balance one unit below the threshold stores nothing (`exceeds_credits` or
+`exceeds_debits` at index 0, chain `0..2`, all three ids not stored), although the payment
+alone would fit.
+
+**By hand.** Three id columns on the row (payment, check, void), each with a default and
+accepted as input; the two mirror-image actions, as in R3.
+
+**Friction.**
+
+* None in the extension. The void spec is short, because a void takes the Accounts,
+  ledger and code from the pending Transfer (ledger-patterns.md says so).
+* The library tests have no case for a void or post of a pending Transfer from the same
+  request; this demo is the only test of that path now.
+
+**Verdict.** Nothing for the extension. Candidate for X1: a library test for a post or
+void of a pending Transfer from the same request, so the path does not depend on the
+examples project.

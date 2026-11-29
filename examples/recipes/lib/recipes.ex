@@ -23,5 +23,10 @@ defmodule Recipes do
       define :close_debit_balance, action: :close_debit_balance
       define :reopen, action: :reopen
     end
+
+    resource Recipes.ConditionalPayment do
+      define :pay_from_credit_balance, action: :pay_from_credit_balance
+      define :pay_from_debit_balance, action: :pay_from_debit_balance
+    end
   end
 end
