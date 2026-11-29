@@ -43,10 +43,12 @@ stored), and the spread past the source Account's credits (index 1, chain `0..2`
 * The recipe text says to round in favour of the liquidity Account, but its example rounds
   824213.5 up to 824214, in favour of `A₂`. This is a mismatch in TigerBeetle's docs, not in
   TigerBeetle. The demo rounds down.
-* Tooling, not the extension: in a new Mix project on macOS, the first tigerbeetlex
-  compile failed with undefined symbols, and the next try with `DEVELOPER_DIR=/nonexistent`
-  failed the same way until `_build/test/zig-cache` was deleted. The README of this project
-  says so.
+* Tooling, not the extension: in this new Mix project on macOS, the first tigerbeetlex
+  compile failed, although it had `DEVELOPER_DIR=/nonexistent` (its error output was not
+  kept). A later compile without the variable failed with undefined symbols, as AGENTS.md
+  says. After `_build/test/zig-cache` and `_build/test/lib/tigerbeetlex` were deleted, the
+  command with the variable passed. The cause of the first failure is not known. The README
+  of this project says so.
 
 **Verdict.** Nothing for the extension. Watch the id columns: if more recipes need many
 id columns, a guide section on "one row, N Transfers" may help (decided after R8).
@@ -276,9 +278,12 @@ The amounts on the row are the user's choice; the recipe needs only the Transfer
   query by `user_data_128`, which comes with S7 (reads). The demo checks the field on each
   Transfer with `assert_transfer/2`.
 
-**Verdict.** A new ticket: a range check in `Type.Amount.cast_atomic/2` (and a look at
-`Type.ID`), so an atomic expression out of range fails as an invalid-input error before the
-write.
+**Verdict.** A new ticket, `research-6je.27` (before X1): an atomic expression out of
+range should fail as an invalid-input error before the write. The remedy is open. Ash's own
+`Integer` type checks its range in the callback `apply_atomic_constraints/2`, with an
+`error(...)` expression that the database evaluates (ash 3.38.1,
+`lib/ash/type/integer.ex:41`); a Postgres check constraint is the other option. The last
+test of `order_test.exs` pins today's error and changes with the fix.
 
 ## Across the recipes
 
@@ -289,11 +294,12 @@ for 0.17.9 held: the stored balancing amounts, the failing index and status of e
 
 The findings, by verdict:
 
-* **New ticket (defect):** the range check for atomic expressions on `Type.Amount` (R8).
-* **Guide changes**, one ticket: the recipe's balancing-plus-closing chain in
+* **New ticket (defect):** the range check for atomic expressions on `Type.Amount` (R8),
+  `research-6je.27`, placed before X1.
+* **Guide changes**, one ticket (`research-6je.28`): the recipe's balancing-plus-closing chain in
   ledger-patterns.md (R3); the generic action for a single event on a hot path, and the
   expiry margin when a test waits for a `timeout` (R7).
-* **Input to X1:** a library test for a post or void of a pending Transfer from the same
+* **Input to X1** (a comment on `research-6je.7`): a library test for a post or void of a pending Transfer from the same
   request (R4); today only this project tests it.
 * **Nothing, for now:**
   * The id columns. A chain of N Transfers on one row needs N id columns (R1: 2 or 3,
@@ -311,3 +317,5 @@ The findings, by verdict:
 * **Reads (S7)** would help three recipes: the stored amount of a balancing Transfer (R2),
   the history of an order by `user_data_128` (R8), and the balance checks, which the demos
   do with the test helpers.
+* **Corpus:** the new facts about Ash, TigerBeetle 0.17.9 and its docs are in the
+  corpus-update ticket `research-wtn`.

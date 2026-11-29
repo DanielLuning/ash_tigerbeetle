@@ -21,6 +21,7 @@ mix test
 The tests use the same replica port as the library tests (`TIGERBEETLE_TEST_PORT`,
 default 3001), so one running test replica serves both.
 
-On macOS, when the tigerbeetlex compile fails once with undefined symbols, a second try
-can fail with the same symbols even with `DEVELOPER_DIR=/nonexistent`. Delete
-`_build/test/zig-cache` and `_build/test/lib/tigerbeetlex`, and compile again.
+On macOS, the first tigerbeetlex compile in this project failed once, also with
+`DEVELOPER_DIR=/nonexistent` (the cause is not known). After `_build/test/zig-cache` and
+`_build/test/lib/tigerbeetlex` were deleted, the same command passed. Try that when the
+compile fails.

@@ -5,10 +5,13 @@ defmodule Recipes.RateLimitTest do
   alias AshTigerBeetle.Error
   alias Recipes.RateLimit
 
-  # The recipe's windows are 60 seconds and one day; the tests use 1 second, and wait for
-  # the expiry as the library's own timeout test does.
-  @window 1
-  @past_window 2_500
+  # The recipe's windows are 60 seconds and one day. The refused-request tests use 60
+  # seconds, so no hold can expire during the test on a slow runner. The refill tests use a
+  # 1-second window with one call before the wait, and wait 2.5 seconds, as the library's
+  # own timeout test does.
+  @window 60
+  @short_window 1
+  @past_short_window 2_500
 
   defp rate_limited(transfers), do: Recipes.rate_limit_transfers(transfers)
 
@@ -21,23 +24,29 @@ defmodule Recipes.RateLimitTest do
       %{ledger: ledger, operator: operator, user: user}
     end
 
-    test "ten requests in the window, the eleventh is refused, and the window refills", ctx do
-      request = fn ->
-        rate_limited(RateLimit.request(ctx.user, ctx.operator, ctx.ledger, 1, @window))
-      end
+    defp request(ctx, units, window) do
+      rate_limited(RateLimit.request(ctx.user, ctx.operator, ctx.ledger, units, window))
+    end
 
+    test "ten requests in the window, the eleventh is refused", ctx do
       assert {:ok, [%{status: :created}]} =
-               assert_tigerbeetle_calls([create_transfers: 1], request)
+               assert_tigerbeetle_calls([create_transfers: 1], fn -> request(ctx, 1, @window) end)
 
-      for _ <- 2..10, do: assert({:ok, _} = request.())
+      for _ <- 2..10, do: assert({:ok, _} = request(ctx, 1, @window))
 
-      assert {:error, %Ash.Error.Invalid{errors: [error]}} = request.()
+      assert {:error, %Ash.Error.Invalid{errors: [error]}} = request(ctx, 1, @window)
       assert %Error.CreateTransfer{status: :exceeds_credits, index: 0} = error
       assert_account(ctx.user, credits_posted: 10, debits_pending: 10, debits_posted: 0)
+    end
 
-      Process.sleep(@past_window)
+    test "the window refills when the holds expire", ctx do
+      # One call takes all ten units, so the expiry cannot start before the last hold.
+      assert {:ok, _} = request(ctx, 10, @short_window)
+      assert {:error, _} = request(ctx, 1, @window)
+
+      Process.sleep(@past_short_window)
       assert_account(ctx.user, debits_pending: 0, debits_posted: 0)
-      assert {:ok, _} = request.()
+      assert {:ok, _} = request(ctx, 1, @window)
     end
   end
 
@@ -117,10 +126,10 @@ defmodule Recipes.RateLimitTest do
     end
 
     test "the limit refills when the window ends; the payments stay", ctx do
-      assert {{:ok, _}, _} = pay(ctx, 1_000, %{window_seconds: @window})
-      assert {{:error, _}, _} = pay(ctx, 1, %{window_seconds: @window})
-      Process.sleep(@past_window)
-      assert {{:ok, _}, _} = pay(ctx, 1_000, %{window_seconds: @window})
+      assert {{:ok, _}, _} = pay(ctx, 1_000, %{window_seconds: @short_window})
+      assert {{:error, _}, _} = pay(ctx, 1)
+      Process.sleep(@past_short_window)
+      assert {{:ok, _}, _} = pay(ctx, 1_000)
       assert_account(ctx.destination, credits_posted: 2_000)
     end
   end
