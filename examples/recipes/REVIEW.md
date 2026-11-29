@@ -243,3 +243,71 @@ window and the payments stay.
 **Verdict.** Candidates, decided after R8: static specs with argument sources for the
 generic actions (a new ticket, if wanted), and two guide lines: the generic action for a
 single event on a hot path, and the expiry margin in tests.
+
+## R8 Correcting transfers (`research-6je.24`)
+
+Outcome: **done.** Every feature it needs is built.
+
+**Code written.** `Recipes.Order`: one row for each order. `:place` sends the payment
+(code 600) and the fee (code 9000), linked, both with the order's id in `user_data_128`.
+The update action `:correct` sends the two corrections back (code 10000, same
+`user_data_128`), linked, and lowers the stored amounts with `atomic_update`; it can run
+again to correct a correction. Tests: the codes and `user_data_128` of the order's
+Transfers; a 10% correction adds two Transfers and leaves the originals as they were; a
+correction of the correction; a correction that TigerBeetle refuses (the fee Account
+spent part of its money: `exceeds_credits` at index 1, chain `0..1`) stores no Transfer
+and leaves the row unchanged; a correction larger than the stored fee (see Friction).
+
+**By hand.** The correction's Transfer ids come from arguments, as the update guide says.
+The amounts on the row are the user's choice; the recipe needs only the Transfers.
+
+**Friction.**
+
+* **A defect in `AshTigerBeetle.Type.Amount`.** A correction of 51 on a stored fee of 50
+  makes `atomic_update(:fee, expr(fee - ^arg(:fee_correction)))` give -1. The type's
+  `cast_atomic/2` passes the expression through with no range check, and the column is a
+  plain `numeric` with no check constraint, so Postgres writes -1. Ash fails only when it
+  reads the value back: `Ash.Error.Unknown` with `InvalidStoredValue` ("must be from 0 to
+  2^128 - 1"), class `unknown`, no field, no path. The action's transaction rolls back, so
+  the row stays at 50 and no TigerBeetle request is sent; the money is safe. But the user
+  gets an unknown error where an invalid-input error on `fee` is expected. `Type.ID` has
+  the same pass-through `cast_atomic/2`. The demo's last test records the behaviour.
+* The recipe's second advice (one `user_data_128` for the whole history) pays off with a
+  query by `user_data_128`, which comes with S7 (reads). The demo checks the field on each
+  Transfer with `assert_transfer/2`.
+
+**Verdict.** A new ticket: a range check in `Type.Amount.cast_atomic/2` (and a look at
+`Type.ID`), so an atomic expression out of range fails as an invalid-input error before the
+write.
+
+## Across the recipes
+
+All eight recipes are possible with the extension after S5, with the public API only. No
+recipe ticket closes as "not yet possible". The void of a pending Transfer from the same
+request (R4, R5, R6), the plan's one open question, works. Every number the recipes state
+for 0.17.9 held: the stored balancing amounts, the failing index and status of each chain.
+
+The findings, by verdict:
+
+* **New ticket (defect):** the range check for atomic expressions on `Type.Amount` (R8).
+* **Guide changes**, one ticket: the recipe's balancing-plus-closing chain in
+  ledger-patterns.md (R3); the generic action for a single event on a hot path, and the
+  expiry margin when a test waits for a `timeout` (R7).
+* **Input to X1:** a library test for a post or void of a pending Transfer from the same
+  request (R4); today only this project tests it.
+* **Nothing, for now:**
+  * The id columns. A chain of N Transfers on one row needs N id columns (R1: 2 or 3,
+    R5: 5), each with a default and accepted as input. They are what makes a retry with
+    the same ids possible, so they stay the user's.
+  * The length of static spec lists. A 30-line helper of the user's own (`Recipes.Spec`)
+    made R5 and R6 read like the recipe tables. A helper in the extension is possible
+    later; it is not needed.
+  * `linked` by hand (R1, R2): every chain sets it the same way, on every event except the
+    last. A public `link/1` helper would save three lines in a chain builder. Not now
+    (explicit building blocks first).
+  * Static specs for the generic actions (R7): a user builds the list in the caller.
+* **Outside the extension:** the rounding example of TigerBeetle's currency-exchange
+  recipe contradicts its own advice (R1); the stale Zig cache on macOS (R1, README).
+* **Reads (S7)** would help three recipes: the stored amount of a balancing Transfer (R2),
+  the history of an order by `user_data_128` (R8), and the balance checks, which the demos
+  do with the test helpers.

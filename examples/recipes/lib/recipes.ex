@@ -46,5 +46,10 @@ defmodule Recipes do
     resource Recipes.LimitedPayment do
       define :limited_pay, action: :pay
     end
+
+    resource Recipes.Order do
+      define :place_order, action: :place
+      define :correct_order, action: :correct
+    end
   end
 end
