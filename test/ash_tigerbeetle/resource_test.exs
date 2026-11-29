@@ -196,19 +196,27 @@ defmodule AshTigerBeetle.ResourceTest do
     assert_raise Spark.Error.DslError, ~r/inside a create action/, fn -> compile(body) end
   end
 
-  test "an AshTigerBeetle change on an update action does not compile, so far" do
-    body =
-      postgres_resource(
-        quote do
-          defaults [:read]
+  for type <- [:update, :destroy], atomic <- [true, false] do
+    test "an AshTigerBeetle change on a #{type} action with require_atomic? #{atomic} compiles" do
+      type = unquote(type)
+      atomic = unquote(atomic)
 
-          update :u do
-            change {AshTigerBeetle.Changes.CreateTransfers, transfers: [[id: {:attribute, :id}]]}
+      body =
+        postgres_resource(
+          quote do
+            defaults [:read]
+
+            unquote(type)(:u) do
+              require_atomic? unquote(atomic)
+
+              change {AshTigerBeetle.Changes.CreateTransfers,
+                      transfers: [[id: {:attribute, :id}, amount: 1]]}
+            end
           end
-        end
-      )
+        )
 
-    assert_raise Spark.Error.DslError, ~r/create actions only/, fn -> compile(body) end
+      assert {{:module, _, _, _}, _} = compile(body)
+    end
   end
 
   test "a static flag list that TigerBeetle must refuse gives a warning" do

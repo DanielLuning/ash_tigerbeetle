@@ -68,7 +68,15 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   `manage_relationship` paths that Ash runs as a bulk create (for example new related
   records in one batch). Use `Ash.create` for each record.
 
-  Only create actions are supported so far.
+  ## Update and destroy actions
+
+  The change also works in update and destroy actions, which stay atomic (Ash's default
+  `require_atomic? true`). It implements `atomic/3`, which adds the same `after_action`
+  hook; a bulk update or destroy is refused (see above). An `atomic_update` expression in
+  the same action runs in the database first, and an `{:attribute, name}` source reads
+  the row after the write. In a destroy action, it reads
+  the row as it was before the delete. Give each new event a new id, for example from an
+  argument: the row's own id is usually taken by the event of its create action.
   """
 
   use Ash.Resource.Change
@@ -82,12 +90,21 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
     plan = Run.plan!(opts, changeset, :transfer)
 
     changeset
-    |> Ash.Changeset.before_transaction(&no_op/1)
+    |> deferred_filter_guard()
     |> Ash.Changeset.after_action(fn changeset, record ->
       Run.after_action(plan, changeset, record)
     end)
   end
 
-  # ADR 0005: the hook's presence makes Ash refuse a deferred filter check on this action.
+  @impl true
+  def atomic(changeset, opts, _context), do: Run.atomic(changeset, opts, :transfer, __MODULE__)
+
+  # ADR 0005: on a create action, the hook's presence makes Ash refuse a deferred filter
+  # check. Create only: on an update it would make the action non-atomic (research-6je.4).
+  defp deferred_filter_guard(%{action_type: :create} = changeset),
+    do: Ash.Changeset.before_transaction(changeset, &no_op/1)
+
+  defp deferred_filter_guard(changeset), do: changeset
+
   defp no_op(changeset), do: changeset
 end

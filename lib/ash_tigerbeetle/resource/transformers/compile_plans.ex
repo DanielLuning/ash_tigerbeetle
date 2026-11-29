@@ -109,9 +109,13 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
       not Enum.any?(changes, &ours?/1) ->
         {:ok, action}
 
-      action.type != :create ->
+      action.type not in [:create, :update, :destroy] ->
         {:error,
-         error(resource, action, "AshTigerBeetle changes support create actions only, so far")}
+         error(
+           resource,
+           action,
+           "AshTigerBeetle changes go in create, update and destroy actions, not in #{action.type} actions"
+         )}
 
       true ->
         changes

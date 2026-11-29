@@ -24,6 +24,7 @@ defmodule Bench.Cases do
   def all(_ctx) do
     List.flatten([
       single_create(1_001),
+      single_update(1_002),
       for({n, i} <- Enum.with_index(@sizes), do: list_argument(n, 1_100 + i)),
       for({n, i} <- Enum.with_index(@sizes), do: generic(n, 1_200 + i)),
       for({n, i} <- Enum.with_index([1, 8189]), do: generic_policy(n, 1_300 + i)),
@@ -52,6 +53,31 @@ defmodule Bench.Cases do
       variants: %{
         with: &create(:pay, &1),
         without: &create(:pay_without, &1),
+        raw: &Client.create_transfers/1
+      },
+      round_teardown: &truncate/0
+    }
+  end
+
+  defp single_update(ledger) do
+    {a, b} = accounts!(ledger)
+    params = %{amount: 1, ledger: ledger, debit_account_id: a, credit_account_id: b}
+
+    %Case{
+      name: "single update",
+      n: 1,
+      notes: ["S4 update case; no target"],
+      setup: fn
+        :raw ->
+          raw_structs(1, ledger, b, a)
+
+        _ ->
+          {:ok, payment} = create(:pay_without, params)
+          {payment, %{transfer_id: ID.generate()}}
+      end,
+      variants: %{
+        with: fn {payment, args} -> update(payment, :repay, args) end,
+        without: fn {payment, args} -> update(payment, :repay_without, args) end,
         raw: &Client.create_transfers/1
       },
       round_teardown: &truncate/0
@@ -162,6 +188,10 @@ defmodule Bench.Cases do
 
   defp create(action, params) do
     Payment |> Ash.Changeset.for_create(action, params) |> Ash.create()
+  end
+
+  defp update(record, action, args) do
+    record |> Ash.Changeset.for_update(action, args) |> Ash.update()
   end
 
   defp run_action(resource, action, args, opts \\ []) do

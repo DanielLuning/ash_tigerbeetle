@@ -9,7 +9,8 @@ defmodule AshTigerBeetle do
 
     * `AshTigerBeetle.Resource` - the extension a resource lists;
     * `AshTigerBeetle.Changes.CreateAccounts` and `AshTigerBeetle.Changes.CreateTransfers` -
-      create Accounts and Transfers in a create action, inside its database transaction;
+      create Accounts and Transfers in a create, update or destroy action, inside its
+      database transaction;
     * `AshTigerBeetle.Actions.CreateAccounts` and `AshTigerBeetle.Actions.CreateTransfers` -
       generic actions that create Accounts and Transfers from a list, with no row;
     * `AshTigerBeetle.Account` and `AshTigerBeetle.Transfer` - typed structs for list

@@ -52,7 +52,15 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   `manage_relationship` paths that Ash runs as a bulk create (for example new related
   records in one batch). Use `Ash.create` for each record.
 
-  Only create actions are supported so far.
+  ## Update and destroy actions
+
+  The change also works in update and destroy actions, which stay atomic (Ash's default
+  `require_atomic? true`). It implements `atomic/3`, which adds the same `after_action`
+  hook; a bulk update or destroy is refused (see above). An `atomic_update` expression in
+  the same action runs in the database first, and an `{:attribute, name}` source reads
+  the row after the write. In a destroy action, it reads
+  the row as it was before the delete. Give each new event a new id, for example from an
+  argument: the row's own id is usually taken by the event of its create action.
   """
 
   use Ash.Resource.Change
@@ -69,4 +77,7 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
       Run.after_action(plan, changeset, record)
     end)
   end
+
+  @impl true
+  def atomic(changeset, opts, _context), do: Run.atomic(changeset, opts, :account, __MODULE__)
 end
