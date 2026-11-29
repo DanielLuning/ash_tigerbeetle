@@ -17,6 +17,7 @@ defmodule Bench.Session do
 
     try do
       start_client!(replica)
+      start_repo!()
 
       replica =
         Replica.check_batch_size(replica, &AshTigerBeetle.Client.create_accounts/1)
@@ -40,6 +41,30 @@ defmodule Bench.Session do
       Busy.stop(busy)
       Replica.stop(replica)
     end
+  end
+
+  # The bench database: created when missing, migrated, then the repo with pool size 10.
+  defp start_repo! do
+    config = Bench.Repo.config()
+
+    case Bench.Repo.__adapter__().storage_up(config) do
+      :ok -> :ok
+      {:error, :already_up} -> :ok
+      {:error, reason} -> raise "cannot create the bench database: #{inspect(reason)}"
+    end
+
+    {:ok, _, _} =
+      Ecto.Migrator.with_repo(Bench.Repo, &Ecto.Migrator.run(&1, :up, all: true, log: false))
+
+    restart_repo!(pool_size: 10)
+  end
+
+  @doc "Starts the repo with the given pool size, stopping a running one first."
+  def restart_repo!(opts) do
+    if pid = Process.whereis(Bench.Repo), do: Supervisor.stop(pid)
+    {:ok, pid} = Bench.Repo.start_link(opts)
+    Process.unlink(pid)
+    :ok
   end
 
   defp start_client!(replica) do

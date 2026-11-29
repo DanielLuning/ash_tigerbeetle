@@ -21,6 +21,7 @@ defmodule Bench.Runner do
 
   def run_case(%Case{} = c, opts) do
     variants = variant_order(c)
+    if c.prepare, do: c.prepare.()
 
     # Warm-up: one call of each variant, not recorded.
     Enum.each(variants, &time_call(c, &1))
@@ -133,7 +134,8 @@ defmodule Bench.Runner do
       with: median_of(rounds, :with),
       without: median_of(rounds, :without),
       raw: %{median: median_raw, spread: Stats.spread(raw)},
-      k: if(median_added && median_raw && median_raw > 0, do: median_added / median_raw)
+      k: if(median_added && median_raw && median_raw > 0, do: median_added / median_raw),
+      extra: if(c.extra, do: c.extra.(), else: %{})
     }
   end
 

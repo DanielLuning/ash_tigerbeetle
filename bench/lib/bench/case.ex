@@ -10,6 +10,8 @@ defmodule Bench.Case do
   #   * `teardown`: `fn variant, input -> any end`, outside the timed region.
   #   * `round_teardown`: `fn -> any end`, after each round (for example a truncate).
   #   * `concurrency`: 1, or C concurrent calls that are timed together (item 6).
+  #   * `prepare`: `fn -> any end`, once before the warm-up (for example the pool size).
+  #   * `extra`: `fn -> map end`, once after the rounds; its map goes into the result.
 
   @enforce_keys [:name, :n, :variants, :setup]
   defstruct [
@@ -21,6 +23,8 @@ defmodule Bench.Case do
     concurrency: 1,
     teardown: nil,
     round_teardown: nil,
+    prepare: nil,
+    extra: nil,
     notes: []
   ]
 end
