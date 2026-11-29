@@ -246,6 +246,9 @@ defmodule AshTigerBeetle.Plan do
   def build_list(kind, name, items) do
     known = fields(kind)
     struct_type = struct_type(kind)
+    # The same for every element: built once, shared by all events (S3.5: one map per
+    # event was garbage at large N).
+    sources = Map.new(known, fn {field, _type} -> {field, field} end)
 
     {events, errors} =
       (items || [])
@@ -258,7 +261,6 @@ defmodule AshTigerBeetle.Plan do
             do: convert_item(kind, known, item, path),
             else: {%{}, [not_a_struct_error(struct_type, item, path)]}
 
-        sources = Map.new(known, fn {field, _type} -> {field, field} end)
         event = {struct!(struct_module(kind), values), sources, path}
         {[event | events], Enum.reverse(errs) ++ errors}
       end)

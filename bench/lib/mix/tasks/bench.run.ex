@@ -6,6 +6,7 @@ defmodule Mix.Tasks.Bench.Run do
 
       mix bench.run            # every case
       mix bench.run --smoke    # one smoke case, to check the setup
+      mix bench.run --only "N=8189"   # only the cases whose name contains the text
       mix bench.run --rounds 5 --calls 5
 
   Report only, no gate (design.md section 8, item 4).
@@ -15,11 +16,24 @@ defmodule Mix.Tasks.Bench.Run do
   @impl true
   def run(args) do
     {opts, _, _} =
-      OptionParser.parse(args, strict: [smoke: :boolean, rounds: :integer, calls: :integer])
+      OptionParser.parse(args,
+        strict: [smoke: :boolean, rounds: :integer, calls: :integer, only: :string]
+      )
 
     Mix.Task.run("app.start")
 
-    cases_fun = if opts[:smoke], do: &Bench.Cases.smoke/1, else: &Bench.Cases.all/1
+    cases_fun =
+      cond do
+        opts[:smoke] ->
+          &Bench.Cases.smoke/1
+
+        only = opts[:only] ->
+          fn ctx -> ctx |> Bench.Cases.all() |> Enum.filter(&String.contains?(&1.name, only)) end
+
+        true ->
+          &Bench.Cases.all/1
+      end
+
     runner_opts = Keyword.take(opts, [:rounds, :calls])
 
     {result, {json, md}} = Bench.Session.run!(cases_fun, runner_opts)
