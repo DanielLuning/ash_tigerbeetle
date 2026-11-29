@@ -296,11 +296,11 @@ The findings, by verdict:
 
 * **New ticket (defect):** the range check for atomic expressions on `Type.Amount` (R8),
   `research-6je.27`, placed before X1.
-* **Guide changes**, one ticket (`research-6je.28`): the recipe's balancing-plus-closing chain in
-  ledger-patterns.md (R3); the generic action for a single event on a hot path, and the
-  expiry margin when a test waits for a `timeout` (R7).
-* **Input to X1** (a comment on `research-6je.7`): a library test for a post or void of a pending Transfer from the same
-  request (R4); today only this project tests it.
+* **Guide changes**, one ticket (`research-6je.28`): the recipe's balancing-plus-closing
+  chain in ledger-patterns.md (R3); the generic action for a single event on a hot path,
+  and the expiry margin when a test waits for a `timeout` (R7).
+* **Input to X1** (a comment on `research-6je.7`): a library test for a post or void of a
+  pending Transfer from the same request (R4); today only this project tests it.
 * **Nothing, for now:**
   * The id columns. A chain of N Transfers on one row needs N id columns (R1: 2 or 3,
     R5: 5), each with a default and accepted as input. They are what makes a retry with
