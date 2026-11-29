@@ -1,0 +1,84 @@
+# Ledger patterns
+
+This guide shows three patterns built from TigerBeetle features: reserve an amount and
+post or void it later, close an Account, and migrate existing balances with `imported`.
+The extension adds no mode for them; each is an ordinary list of events.
+
+## Reserve, then post or void
+
+A pending Transfer reserves an amount: it counts in `debits_pending` and
+`credits_pending`, and the Accounts' limits see it. Later a post moves it, or a void
+releases it.
+
+```elixir
+create :hold do
+  accept [:ledger, :amount, :debit_account_id, :credit_account_id]
+
+  change {AshTigerBeetle.Changes.CreateTransfers,
+          transfers: [
+            [id: {:attribute, :id}, debit_account_id: {:attribute, :debit_account_id},
+             credit_account_id: {:attribute, :credit_account_id}, amount: {:attribute, :amount},
+             ledger: {:attribute, :ledger}, code: 2, flags: [:pending], timeout: 3600]
+          ]}
+end
+
+update :capture do
+  argument :post_id, AshTigerBeetle.Type.ID, allow_nil?: false
+  argument :amount, AshTigerBeetle.Type.Amount, allow_nil?: false
+
+  change {AshTigerBeetle.Changes.CreateTransfers,
+          transfers: [
+            [id: {:argument, :post_id}, pending_id: {:attribute, :id},
+             amount: {:argument, :amount}, flags: [:post_pending_transfer]]
+          ]}
+end
+```
+
+* A post or void can leave the accounts, `ledger` and `code` at 0: TigerBeetle takes them
+  from the pending Transfer.
+* To post the whole amount, send `amount: TigerBeetlex.Transfer.amount_max()`. An amount of
+  0 posts 0 and still resolves the hold. A void with amount 0 voids the whole amount.
+* **The timeout is the backstop.** The hold is stored when the action that wrote it
+  commits; if the row rolls back after TigerBeetle stored the hold (ADR 0002), nothing
+  posts or voids it. A `timeout` (in seconds) releases it then. Choose it longer than your
+  slowest normal capture. A post after the timeout gets `pending_transfer_expired`.
+* A second post or void of the same hold gets `pending_transfer_already_posted` or
+  `pending_transfer_already_voided`.
+
+## Close an Account
+
+A pending Transfer with `closing_debit` or `closing_credit` closes its debit or credit
+Account. Afterwards TigerBeetle refuses new Transfers on it with
+`debit_account_already_closed` or `credit_account_already_closed`.
+
+```elixir
+[id: closing_id, debit_account_id: account_id, credit_account_id: other_id,
+ amount: 0, ledger: 1, code: 9, flags: [:pending, :closing_debit]]
+```
+
+* The closing Transfer must be pending. It can move an amount too, for example the last
+  balance, or 0.
+* To open the Account again, void the closing Transfer:
+  `[id: new_id, pending_id: closing_id, amount: 0, flags: [:void_pending_transfer]]`.
+* Give the closing Transfer no `timeout` unless the Account should open again by itself.
+* A retry of the identical Account create after the close gets
+  `exists_with_different_flags`: the stored Account has the `closed` flag.
+
+## Migrate balances with `imported`
+
+`imported` events keep the `timestamp` you give them, so a migration can keep the history
+of another system. Send them through the generic actions
+(`AshTigerBeetle.Actions.CreateAccounts`, `AshTigerBeetle.Actions.CreateTransfers`): Ash
+bulk actions are not supported yet.
+
+* Every event of one request must be imported, or none:
+  `imported_event_not_expected` or `imported_event_expected` otherwise.
+* A timestamp must be in the past, and **must not go back** before the newest Account (for
+  Accounts) or Transfer (for Transfers) on the cluster:
+  `imported_event_timestamp_must_not_regress`. So import in time order, before the cluster
+  takes new events, or with timestamps after its newest event.
+* A Transfer's timestamp must be after both of its Accounts' timestamps.
+* An imported Transfer cannot have a `timeout`.
+* Each request holds at most the replica's batch size (8189 events; 253 with
+  `--development`). Split a migration into requests in time order, and keep each event's
+  id, so a retry with the same ids is safe.
