@@ -28,5 +28,10 @@ defmodule Recipes do
       define :pay_from_credit_balance, action: :pay_from_credit_balance
       define :pay_from_debit_balance, action: :pay_from_debit_balance
     end
+
+    resource Recipes.BoundedPayment do
+      define :pay_to_credit_balance, action: :pay_to_credit_balance
+      define :pay_to_debit_balance, action: :pay_to_debit_balance
+    end
   end
 end

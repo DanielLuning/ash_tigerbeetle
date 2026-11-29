@@ -152,3 +152,36 @@ accepted as input; the two mirror-image actions, as in R3.
 **Verdict.** Nothing for the extension. Candidate for X1: a library test for a post or
 void of a pending Transfer from the same request, so the path does not depend on the
 examples project.
+
+## R5 Balance bounds (`research-6je.21`)
+
+Outcome: **done.** Every feature it needs is built.
+
+**Code written.** `Recipes.BoundedPayment`: one row for each payment, two create actions
+(credit-balance and debit-balance destination), each a list of five specs: the payment,
+the limit to the operator, the pending balancing check with `AMOUNT_MAX`, its void, and
+the limit back. `Recipes.Spec` holds two small functions that build a Transfer spec and a
+void spec. Tests, for both sides: a payment that brings the balance to the limit goes
+through, the voided check took the whole balance (100), and the control and operator
+Accounts end at zero; one unit more stores nothing (`exceeds_debits` or `exceeds_credits`
+at index 2, chain `0..4`, all five ids not stored).
+
+**By hand.**
+
+* Five id columns on the row. A `for` over the names inside `attributes` keeps them short;
+  each is accepted as input.
+* `Recipes.Spec`: the five-spec lists are long in plain keyword form. A helper function
+  works in a module attribute, but only from another module. A private macro or function
+  of the resource itself cannot run in its own module body (a compile error, "undefined
+  function spec/5").
+
+**Friction.**
+
+* The spec lists are the hardest part to read in all recipes so far. In the source the
+  recipe's table is clearer than the code: the names of the attributes hide the shape
+  "debit, credit, amount, flags".
+* No friction in the extension: the balancing pending check, the void in the same chain
+  and the error index all behaved as the recipe says.
+
+**Verdict.** Nothing for the extension. The length of static spec lists is now the main
+friction (R1, R4, R5); decided after R8, with the id-column note of R1.
