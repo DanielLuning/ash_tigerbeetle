@@ -106,4 +106,43 @@ defmodule Recipes.CurrencyExchangeTest do
     assert_account(ctx.l2, debits_posted: 0)
     assert_account(ctx.a2, credits_posted: 0)
   end
+
+  describe "a retry with the same ids after the row was saved" do
+    # The first try stored everything, but the caller did not get the answer.
+    setup ctx do
+      ids = %{
+        id: AshTigerBeetle.ID.generate(),
+        destination_transfer_id: AshTigerBeetle.ID.generate()
+      }
+
+      assert {:ok, _} = Recipes.exchange(input(ctx, ids))
+      %{retry: input(ctx, ids)}
+    end
+
+    test "a plain create fails on the row key and sends no request", ctx do
+      assert {:error,
+              %Ash.Error.Invalid{errors: [%Ash.Error.Changes.InvalidAttribute{field: :id}]}} =
+               assert_tigerbeetle_calls([], fn -> Recipes.exchange(ctx.retry) end)
+    end
+
+    test "an upsert reaches TigerBeetle, which answers exists: a success", ctx do
+      assert {:ok, exchange} =
+               assert_tigerbeetle_calls([create_transfers: 1, lookup_transfers: 1], fn ->
+                 Recipes.exchange(ctx.retry, upsert?: true)
+               end)
+
+      assert [%{status: :exists}, %{status: :exists}] =
+               exchange.__metadata__.tigerbeetle_transfers
+
+      assert_account(ctx.a1, debits_posted: 10_000)
+    end
+
+    test "an upsert with changed input is refused, and the row keeps its values", ctx do
+      assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+               Recipes.exchange(%{ctx.retry | source_amount: 10_001}, upsert?: true)
+
+      assert %Error.CreateTransfer{status: :exists_with_different_amount, index: 0} = error
+      assert %{source_amount: 10_000} = Ash.get!(Recipes.CurrencyExchange, ctx.retry.id)
+    end
+  end
 end

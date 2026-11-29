@@ -25,7 +25,8 @@ destination Transfer in one chain. Each action is a static list of Transfer spec
 computes the destination amount: the source amount times the rate, rounded down. Tests:
 both chains with balances on all four Accounts, one `create_transfers` call each, and two
 failures: no liquidity on the destination ledger (index 1, chain `0..1`, both ids not
-stored), and the spread past the source Account's credits (index 1, chain `0..2`).
+stored), and the spread past the source Account's credits (index 1, chain `0..2`). Three
+more tests retry an exchange whose row was saved (added after the review; see Friction).
 
 **By hand.**
 
@@ -38,8 +39,21 @@ stored), and the spread past the source Account's credits (index 1, chain `0..2`
 
 **Friction.**
 
-* The id columns are the main cost. They are also the right design for a retry with the
-  same ids (ids.md), so the extension should not generate the ids itself.
+* The id columns are the main cost. A retry with the same ids needs them (ids.md), so the
+  extension should not generate the ids itself. But the ids alone are not enough. The
+  first version of this note called them "the right design for a retry"; a later check
+  (a side-agent note, confirmed with tests) found the gap:
+  * When the first try stored the row and the Transfers and only the answer was lost, a
+    plain retry fails on the row key (`Ash.Error.Changes.InvalidAttribute` on `:id`, "has
+    already been taken") and sends no request. The caller sees an error, although the
+    exchange is stored.
+  * With `upsert?: true` the retry reaches TigerBeetle. The same input answers `exists`
+    and succeeds (one `create_transfers` and one lookup). Changed input is refused
+    (`exists_with_different_amount`), and the row keeps its stored values.
+  * In the other cases the row rolls back with the action, so a plain retry works: after a
+    refusal (with new ids for a state refusal), after an unknown outcome, and after the
+    commit gap of ADR 0002, which the retry repairs.
+  * No guide says to use `upsert?: true`, and the library does not test it.
 * The recipe text says to round in favour of the liquidity Account, but its example rounds
   824213.5 up to 824214, in favour of `A₂`. This is a mismatch in TigerBeetle's docs, not in
   TigerBeetle. The demo rounds down.
@@ -50,8 +64,10 @@ stored), and the spread past the source Account's credits (index 1, chain `0..2`
   command with the variable passed. The cause of the first failure is not known. The README
   of this project says so.
 
-**Verdict.** Nothing for the extension. Watch the id columns: if more recipes need many
-id columns, a guide section on "one row, N Transfers" may help (decided after R8).
+**Verdict.** A new ticket for the retry, `research-6je.29` (before X1): library tests for
+an upsert retry through the changes, and a section in ids.md. Watch the id columns: if
+more recipes need many id columns, a guide section on "one row, N Transfers" may help
+(decided after R8).
 
 ## R2 Multi-debit/credit transfers (`research-6je.18`)
 
@@ -296,6 +312,10 @@ The findings, by verdict:
 
 * **New ticket (defect):** the range check for atomic expressions on `Type.Amount` (R8),
   `research-6je.27`, placed before X1.
+* **New ticket (retry gap):** a retry with the same ids of a create whose row was saved
+  fails on the row key and never reaches TigerBeetle; `upsert?: true` makes it reach
+  TigerBeetle, which answers `exists` (R1, added after the review). `research-6je.29`,
+  placed before X1: library tests and a section in ids.md.
 * **Guide changes**, one ticket (`research-6je.28`): the recipe's balancing-plus-closing
   chain in ledger-patterns.md (R3); the generic action for a single event on a hot path,
   and the expiry margin when a test waits for a `timeout` (R7).
@@ -303,8 +323,8 @@ The findings, by verdict:
   pending Transfer from the same request (R4); today only this project tests it.
 * **Nothing, for now:**
   * The id columns. A chain of N Transfers on one row needs N id columns (R1: 2 or 3,
-    R5: 5), each with a default and accepted as input. They are what makes a retry with
-    the same ids possible, so they stay the user's.
+    R5: 5), each with a default and accepted as input. A retry with the same ids needs
+    them, together with `upsert?: true` (see above), so they stay the user's.
   * The length of static spec lists. A 30-line helper of the user's own (`Recipes.Spec`)
     made R5 and R6 read like the recipe tables. A helper in the extension is possible
     later; it is not needed.
