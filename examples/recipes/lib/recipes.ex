@@ -17,5 +17,11 @@ defmodule Recipes do
     resource Recipes.JournalEntry do
       define :record_entry, action: :record
     end
+
+    resource Recipes.AccountClosing do
+      define :close_credit_balance, action: :close_credit_balance
+      define :close_debit_balance, action: :close_debit_balance
+      define :reopen, action: :reopen
+    end
   end
 end

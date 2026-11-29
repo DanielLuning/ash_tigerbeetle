@@ -90,3 +90,36 @@ Accounts at zero; with too little money the last Transfer fails the chain with
 **Verdict.** Nothing now. Two candidates, decided after R8 with the other recipes: a
 public helper that sets `linked` on every event except the last, and a guide section on
 chains built in the caller.
+
+## R3 Close account (`research-6je.19`)
+
+Outcome: **done.** Every feature it needs is built.
+
+**Code written.** `Recipes.AccountClosing`: one row for each closing, whose id is the id of
+the pending closing Transfer. Two create actions, one for each side of the recipe: a
+linked balancing Transfer with `AMOUNT_MAX`, then a pending closing Transfer of 0. An
+update action `:reopen` voids the closing Transfer through `pending_id: {:attribute, :id}`.
+Tests: the recipe's balances before and after (A and B at net zero with the `closed`
+flag, C at 25 debits and 10 credits), the stored balancing amounts 10 and 25, a payment to
+the closed Account refused with `credit_account_already_closed`, the reopen of both, and a
+second close of a closed Account refused as one chain (`debit_account_already_closed` at
+index 0, chain `0..1`, neither id stored, no second row).
+
+**By hand.** The two create actions are mirror images: debit and credit swap, and so do
+`balancing_debit`/`balancing_credit` and `closing_debit`/`closing_credit`. A static spec
+list has no parameter for the side, so the user writes both.
+
+**Friction.**
+
+* None in the extension. The row id as the closing Transfer's id made `:reopen` one line
+  of specs, and the S4 update path worked as the guide says.
+* `assert_account/2` with `flags:` compares the full flag list, so the test lists the
+  limit flag next to `closed`. That is what "only the given fields" means; it reads well.
+* ledger-patterns.md, "Close an Account", says the closing Transfer "can move an amount
+  too, for example the last balance". The recipe's way is different: a linked balancing
+  Transfer with `AMOUNT_MAX` moves the balance, so the user needs no lookup first, and the
+  closing Transfer moves 0. The guide does not show this form.
+
+**Verdict.** A guide change: show the recipe's balancing-plus-closing chain in
+ledger-patterns.md, "Close an Account". Small; collected with the other guide candidates
+after R8.
