@@ -85,40 +85,69 @@ defmodule AshTigerBeetle.Type.ID do
 
   @doc "The tigerbeetlex 16-byte little-endian binary of an id. `nil` is 0."
   def to_wire(nil), do: <<0::128>>
-  def to_wire(id) when is_binary(id), do: <<to_integer(id)::unsigned-little-128>>
+
+  def to_wire(id) when is_binary(id) do
+    case decode(id) do
+      {:ok, <<int::unsigned-big-128>>} -> <<int::unsigned-little-128>>
+      :error -> raise ArgumentError, "not a TigerBeetle id: #{inspect(id)}"
+    end
+  end
+
+  @doc false
+  # {:ok, wire} for an 8-4-4-4-12 string in either case, :error otherwise.
+  def string_to_wire(string) do
+    case decode(string) do
+      {:ok, <<int::unsigned-big-128>>} -> {:ok, <<int::unsigned-little-128>>}
+      :error -> :error
+    end
+  end
 
   @doc "The id of a u128."
-  def from_integer(int) when is_integer(int) and int >= 0 and int <= @max do
-    <<a::binary-8, b::binary-4, c::binary-4, d::binary-4, e::binary-12>> =
-      int |> Integer.to_string(16) |> String.downcase() |> String.pad_leading(32, "0")
-
-    a <> "-" <> b <> "-" <> c <> "-" <> d <> "-" <> e
-  end
+  def from_integer(int) when is_integer(int) and int >= 0 and int <= @max,
+    do: format(<<int::unsigned-big-128>>)
 
   @doc "The u128 of an id string. Raises `ArgumentError` for a string that is not an id."
   def to_integer(id) do
-    case parse(id) do
-      {:ok, <<a::binary-8, ?-, b::binary-4, ?-, c::binary-4, ?-, d::binary-4, ?-, e::binary-12>>} ->
-        String.to_integer(a <> b <> c <> d <> e, 16)
-
-      _ ->
-        raise ArgumentError, "not a TigerBeetle id: #{inspect(id)}"
+    case decode(id) do
+      {:ok, <<int::unsigned-big-128>>} -> int
+      :error -> raise ArgumentError, "not a TigerBeetle id: #{inspect(id)}"
     end
   end
 
   # Exactly 8-4-4-4-12 hex digits with dashes; returns the lower-case form.
-  defp parse(
-         <<a::binary-8, ?-, b::binary-4, ?-, c::binary-4, ?-, d::binary-4, ?-, e::binary-12>> =
-           string
-       ) do
-    if hex?(a) and hex?(b) and hex?(c) and hex?(d) and hex?(e),
-      do: {:ok, String.downcase(string)},
-      else: {:error, message: "not a UUID string"}
+  # The canonical string: a lower-case one is returned as it is; an upper- or mixed-case one
+  # is lower-cased. Base.decode16 checks the hex digits and decodes in one step (S3.5: the
+  # character-by-character check and a Unicode downcase were most of the per-event cost).
+  defp parse(string) do
+    case decode_lower(string) do
+      {:ok, _} ->
+        {:ok, string}
+
+      :error ->
+        case decode(string) do
+          {:ok, bytes} -> {:ok, format(bytes)}
+          :error -> {:error, message: "not a UUID string"}
+        end
+    end
   end
 
-  defp parse(_), do: {:error, message: "not a UUID string"}
+  # The 16 big-endian bytes of an 8-4-4-4-12 string, digits in either case.
+  defp decode(
+         <<a::binary-8, ?-, b::binary-4, ?-, c::binary-4, ?-, d::binary-4, ?-, e::binary-12>>
+       ),
+       do: Base.decode16(a <> b <> c <> d <> e, case: :mixed)
 
-  defp hex?(digits), do: digits |> :binary.bin_to_list() |> Enum.all?(&hex_digit?/1)
+  defp decode(_), do: :error
 
-  defp hex_digit?(c), do: c in ?0..?9 or c in ?a..?f or c in ?A..?F
+  defp decode_lower(
+         <<a::binary-8, ?-, b::binary-4, ?-, c::binary-4, ?-, d::binary-4, ?-, e::binary-12>>
+       ),
+       do: Base.decode16(a <> b <> c <> d <> e, case: :lower)
+
+  defp decode_lower(_), do: :error
+
+  defp format(<<a::binary-4, b::binary-2, c::binary-2, d::binary-2, e::binary-6>>) do
+    hex = &Base.encode16(&1, case: :lower)
+    hex.(a) <> "-" <> hex.(b) <> "-" <> hex.(c) <> "-" <> hex.(d) <> "-" <> hex.(e)
+  end
 end

@@ -33,7 +33,11 @@ defmodule Bench.Runner do
           for i <- 0..(opts[:calls] - 1), variant <- rotate(variants, i), reduce: %{} do
             acc ->
               micros = time_call(c, variant)
-              Map.update(acc, variant, [micros], &[micros | &1])
+              reds = Process.get(:bench_last_reductions)
+
+              acc
+              |> Map.update(variant, [micros], &[micros | &1])
+              |> Map.update({:reductions, variant}, [reds], &[reds | &1])
           end
 
         if c.round_teardown, do: c.round_teardown.()
@@ -84,10 +88,16 @@ defmodule Bench.Runner do
     micros
   end
 
+  # The reductions of the calling process (the BEAM's count of work done) are kept next to
+  # the time: the same work in more time points at a slower host CPU, more work at a
+  # change in the BEAM state (S3.5).
   defp timed(fun) do
+    {:reductions, r0} = Process.info(self(), :reductions)
     t0 = System.monotonic_time(:microsecond)
     result = fun.()
     t1 = System.monotonic_time(:microsecond)
+    {:reductions, r1} = Process.info(self(), :reductions)
+    Process.put(:bench_reductions, r1 - r0)
     {t1 - t0, result}
   end
 
@@ -98,21 +108,35 @@ defmodule Bench.Runner do
   defp checked({micros, _result}), do: micros
 
   defp in_fresh_process(fun) do
-    {pid, ref} = spawn_monitor(fn -> exit({:bench_result, fun.()}) end)
+    {pid, ref} =
+      spawn_monitor(fn ->
+        timed = fun.()
+        exit({:bench_result, timed, Process.get(:bench_reductions)})
+      end)
 
     receive do
-      {:DOWN, ^ref, :process, ^pid, {:bench_result, timed}} -> timed
-      {:DOWN, ^ref, :process, ^pid, reason} -> raise "a bench call crashed: #{inspect(reason)}"
+      {:DOWN, ^ref, :process, ^pid, {:bench_result, timed, reds}} ->
+        Process.put(:bench_last_reductions, reds)
+        timed
+
+      {:DOWN, ^ref, :process, ^pid, reason} ->
+        raise "a bench call crashed: #{inspect(reason)}"
     end
   end
 
-  defp round_result(round, times) do
+  defp round_result(round, all) do
+    {reds, times} = Map.split_with(all, fn {key, _} -> match?({:reductions, _}, key) end)
     medians = Map.new(times, fn {variant, values} -> {variant, Stats.median(values)} end)
+
+    reductions =
+      Map.new(reds, fn {{:reductions, v}, values} ->
+        {v, values |> Enum.reject(&is_nil/1) |> Stats.median()}
+      end)
 
     added =
       if medians[:with] && medians[:without], do: medians[:with] - medians[:without]
 
-    %{round: round, times: times, medians: medians, added: added}
+    %{round: round, times: times, medians: medians, added: added, reductions: reductions}
   end
 
   @doc "Median and spread of the paired added cost over the rounds, and k against raw."
@@ -134,6 +158,14 @@ defmodule Bench.Runner do
       with: median_of(rounds, :with),
       without: median_of(rounds, :without),
       raw: %{median: median_raw, spread: Stats.spread(raw)},
+      reductions:
+        Map.new([:with, :without, :raw], fn v ->
+          {v,
+           rounds
+           |> Enum.map(&get_in(&1, [:reductions, v]))
+           |> Enum.reject(&is_nil/1)
+           |> Stats.median()}
+        end),
       k: if(median_added && median_raw && median_raw > 0, do: median_added / median_raw),
       extra: if(c.extra, do: c.extra.(), else: %{})
     }
