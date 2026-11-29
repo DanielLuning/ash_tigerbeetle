@@ -12,7 +12,10 @@ defmodule AshTigerBeetle.Error.CreateTransfer do
       fields). Empty when a constant or a function supplied them, or when the status names
       no field. For an element of a list argument, `fields` holds the struct field names
       and the error's `path` is `[argument, index]`.
-    * `:chain` - the index range of the linked chain the event belongs to, or `nil`.
+    * `:chain` - the index range (`first..last`) of the linked chain the event belongs to,
+      or `nil` for an event that is not linked. A failed chain gives one error, on its
+      cause; a chain whose cause is `exists` is checked with one lookup, and then gives one
+      error for each event that does not match.
 
   The message is the status as text; `vars` hold the status, the index and the operation,
   for translation with Gettext. The error class is `:invalid`.
