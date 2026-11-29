@@ -208,3 +208,38 @@ as the recipe says); a plain Transfer to the destination is not checked.
   existed, the recipe's table maps one row to one line.
 
 **Verdict.** Nothing.
+
+## R7 Rate limiting (`research-6je.23`)
+
+Outcome: **done.** Every feature it needs is built.
+
+**Code written.** Two resources. `Recipes.RateLimit` has no data layer and one generic
+action, `AshTigerBeetle.Actions.CreateTransfers`, plus two builder functions: the
+once-only grant and one request (a pending Transfer with the window as `timeout`). It
+covers the request-rate and the bandwidth variants. `Recipes.LimitedPayment` is a row for
+each payment, with two linked specs: the pending limit Transfer on the rate-limit ledger
+(`timeout: {:attribute, :window_seconds}`, default one day) and the payment on the money
+ledger. Tests: ten requests pass and the eleventh gets `exceeds_credits`, and after the
+window the user can send again; 6 MB and 4 MB of a 10 MB window pass, 5 MB in between is
+refused; 600 and 400 of a 1000 limit pass, 500 in between is refused with its limit
+Transfer (index 0, chain `0..1`, neither id stored); the amount limit refills after the
+window and the payments stay.
+
+**By hand.** The two builder functions; the choice between a row and the generic action.
+
+**Friction.**
+
+* The generic action takes only a list argument. A user who wants
+  `take(user, units)` as an Ash action with scalar arguments must build the list in the
+  caller (as here) or write an action implementation of their own around it. The changes
+  have static specs with `{:argument, name}` sources; the generic actions do not.
+* The generic action was the right tool for the hot path: no row, no transaction, so no
+  database connection waits for TigerBeetle (creating-events.md, "Throughput"). The guide
+  presents the generic actions for "many events without a row"; a single event on a hot
+  path is the other use, and the guide does not name it.
+* Expiry is not exact: with a 1-second timeout the tests wait 2.5 seconds, as the library's
+  timeout test does. A user who tests a window needs the same margin; no guide says so.
+
+**Verdict.** Candidates, decided after R8: static specs with argument sources for the
+generic actions (a new ticket, if wanted), and two guide lines: the generic action for a
+single event on a hot path, and the expiry margin in tests.

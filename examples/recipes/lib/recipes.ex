@@ -38,5 +38,13 @@ defmodule Recipes do
       define :credit_with_check, action: :credit_with_check
       define :debit_with_check, action: :debit_with_check
     end
+
+    resource Recipes.RateLimit do
+      define :rate_limit_transfers, action: :create_transfers, args: [:transfers]
+    end
+
+    resource Recipes.LimitedPayment do
+      define :limited_pay, action: :pay
+    end
   end
 end
