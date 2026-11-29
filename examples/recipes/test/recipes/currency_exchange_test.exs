@@ -1,0 +1,148 @@
+defmodule Recipes.CurrencyExchangeTest do
+  # R1 (research-6je.17): https://docs.tigerbeetle.com/coding/recipes/currency-exchange/
+  use Recipes.DataCase, async: true
+
+  alias AshTigerBeetle.Error
+
+  # The recipe's example: 100.00 USD at 1.00 USD = 82.42135 INR, both at asset scale 2.
+  @rate Decimal.new("82.42135")
+
+  setup do
+    usd = fresh_ledger()
+    inr = fresh_ledger()
+    usd_bank = open!(usd)
+    inr_bank = open!(inr)
+
+    ctx = %{
+      usd: usd,
+      inr: inr,
+      a1: open!(usd, [:debits_must_not_exceed_credits]),
+      l1: open!(usd),
+      l2: open!(inr, [:debits_must_not_exceed_credits]),
+      a2: open!(inr)
+    }
+
+    fund!(usd_bank, ctx.a1, usd, 20_000)
+    fund!(inr_bank, ctx.l2, inr, 1_000_000)
+    ctx
+  end
+
+  defp input(ctx, extra \\ %{}) do
+    Map.merge(
+      %{
+        source_account_id: ctx.a1,
+        source_liquidity_account_id: ctx.l1,
+        destination_liquidity_account_id: ctx.l2,
+        destination_account_id: ctx.a2,
+        source_ledger: ctx.usd,
+        destination_ledger: ctx.inr,
+        source_amount: 10_000,
+        rate: @rate
+      },
+      extra
+    )
+  end
+
+  test "two linked Transfers on two ledgers, in one request", ctx do
+    exchange =
+      assert_tigerbeetle_calls([create_transfers: 1], fn ->
+        Recipes.exchange!(input(ctx))
+      end)
+
+    # 10000 * 82.42135 = 824213.5, rounded down in favour of the liquidity provider.
+    assert exchange.destination_amount == 824_213
+
+    assert_account(ctx.a1, debits_posted: 10_000, credits_posted: 20_000)
+    assert_account(ctx.l1, credits_posted: 10_000)
+    assert_account(ctx.l2, debits_posted: 824_213, credits_posted: 1_000_000)
+    assert_account(ctx.a2, credits_posted: 824_213)
+
+    assert_transfer(exchange.id, ledger: ctx.usd, amount: 10_000, flags: [:linked])
+    assert_transfer(exchange.destination_transfer_id, ledger: ctx.inr, amount: 824_213, flags: [])
+  end
+
+  test "the spread is a third Transfer in the same chain", ctx do
+    exchange =
+      assert_tigerbeetle_calls([create_transfers: 1], fn ->
+        Recipes.exchange_with_spread!(input(ctx, %{spread: 10}))
+      end)
+
+    assert_transfer(exchange.spread_transfer_id, amount: 10, code: 2, flags: [:linked])
+    assert_account(ctx.a1, debits_posted: 10_010)
+    assert_account(ctx.l1, credits_posted: 10_010)
+    assert_account(ctx.a2, credits_posted: 824_213)
+  end
+
+  test "not enough liquidity on the destination ledger: the source Transfer is not stored",
+       ctx do
+    # L2 holds 1_000_000; 20_000 USD would need 1_648_427 INR.
+    fund!(open!(ctx.usd), ctx.a1, ctx.usd, 20_000)
+
+    ids = %{
+      id: AshTigerBeetle.ID.generate(),
+      destination_transfer_id: AshTigerBeetle.ID.generate()
+    }
+
+    assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+             Recipes.exchange(input(ctx, Map.put(ids, :source_amount, 20_000)))
+
+    assert %Error.CreateTransfer{status: :exceeds_credits, index: 1, chain: 0..1} = error
+
+    # Both or neither.
+    refute_transfer(ids.id)
+    refute_transfer(ids.destination_transfer_id)
+    assert_account(ctx.a1, debits_posted: 0)
+    assert_account(ctx.l1, credits_posted: 0)
+    assert Ash.read!(Recipes.CurrencyExchange) == []
+  end
+
+  test "not enough money on the source Account: the destination Transfer is not stored",
+       ctx do
+    assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+             Recipes.exchange_with_spread(input(ctx, %{source_amount: 19_995, spread: 10}))
+
+    # The spread (index 1) takes A1 past its credits.
+    assert %Error.CreateTransfer{status: :exceeds_credits, index: 1, chain: 0..2} = error
+    assert_account(ctx.l2, debits_posted: 0)
+    assert_account(ctx.a2, credits_posted: 0)
+  end
+
+  describe "a retry with the same ids after the row was saved" do
+    # The first try stored everything, but the caller did not get the answer.
+    setup ctx do
+      ids = %{
+        id: AshTigerBeetle.ID.generate(),
+        destination_transfer_id: AshTigerBeetle.ID.generate()
+      }
+
+      assert {:ok, _} = Recipes.exchange(input(ctx, ids))
+      %{retry: input(ctx, ids)}
+    end
+
+    test "a plain create fails on the row key and sends no request", ctx do
+      assert {:error,
+              %Ash.Error.Invalid{errors: [%Ash.Error.Changes.InvalidAttribute{field: :id}]}} =
+               assert_tigerbeetle_calls([], fn -> Recipes.exchange(ctx.retry) end)
+    end
+
+    test "an upsert reaches TigerBeetle, which answers exists: a success", ctx do
+      assert {:ok, exchange} =
+               assert_tigerbeetle_calls([create_transfers: 1, lookup_transfers: 1], fn ->
+                 Recipes.exchange(ctx.retry, upsert?: true)
+               end)
+
+      assert [%{status: :exists}, %{status: :exists}] =
+               exchange.__metadata__.tigerbeetle_transfers
+
+      assert_account(ctx.a1, debits_posted: 10_000)
+    end
+
+    test "an upsert with changed input is refused, and the row keeps its values", ctx do
+      assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+               Recipes.exchange(%{ctx.retry | source_amount: 10_001}, upsert?: true)
+
+      assert %Error.CreateTransfer{status: :exists_with_different_amount, index: 0} = error
+      assert %{source_amount: 10_000} = Ash.get!(Recipes.CurrencyExchange, ctx.retry.id)
+    end
+  end
+end

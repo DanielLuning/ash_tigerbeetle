@@ -70,3 +70,43 @@ jobs:
       - name: TigerBeetle log on failure
         if: failure()
         run: cat _build/tigerbeetle/test/tigerbeetle.log || true
+
+  recipes:
+    # The recipe demos (build plan, section 5): a separate project on the public API, with
+    # its own replica, so a later slice cannot break a finished recipe.
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: test
+    defaults:
+      run:
+        working-directory: examples/recipes
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+      - uses: actions/cache@v6
+        with:
+          path: |
+            examples/recipes/deps
+            examples/recipes/_build
+          key: recipes-${{ runner.os }}-${{ hashFiles('examples/recipes/mix.lock', '.tool-versions') }}
+          restore-keys: recipes-${{ runner.os }}-
+      - run: mix deps.get
+      - run: mix format --check-formatted
+      - run: mix compile --warnings-as-errors
+      - run: mix ash_tigerbeetle.start --detach
+      - run: mix test
+      - name: TigerBeetle log on failure
+        if: failure()
+        run: cat _build/tigerbeetle/test/tigerbeetle.log || true
