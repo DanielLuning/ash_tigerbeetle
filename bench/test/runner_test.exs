@@ -92,15 +92,26 @@ defmodule Bench.RunnerTest do
     assert result.with.median < 100_000
   end
 
-  test "compare_runs checks the order of the cases by median added cost" do
-    run = fn added ->
-      for {name, a} <- added, do: %{name: name, added: %{median: a}}
-    end
+  # Each case: {name, median, min, max} of the added cost.
+  defp run_of(cases) do
+    for {name, m, lo, hi} <- cases,
+        do: %{name: name, added: %{median: m, spread: %{min: lo, max: hi}}}
+  end
 
-    assert Runner.compare_runs(run.([{"a", 1}, {"b", 5}]), run.([{"a", 2}, {"b", 9}])) == :agree
+  test "compare_runs: the order of untied cases must agree" do
+    a = run_of([{"a", 1, 1, 2}, {"b", 5, 4, 6}])
+    b = run_of([{"a", 2, 1, 3}, {"b", 9, 8, 10}])
+    assert Runner.compare_runs(a, b) == :agree
 
-    assert {:disagree, ["a", "b"], ["b", "a"]} =
-             Runner.compare_runs(run.([{"a", 1}, {"b", 5}]), run.([{"a", 9}, {"b", 2}]))
+    swapped = run_of([{"a", 9, 8, 10}, {"b", 2, 1, 3}])
+    assert {:disagree, [{"a", "b"}]} = Runner.compare_runs(a, swapped)
+  end
+
+  test "compare_runs: cases whose spreads overlap in a run count as tied" do
+    # a and b overlap in run 1, so their swap in run 2 is no disagreement.
+    a = run_of([{"a", 1.0, 0.8, 1.2}, {"b", 1.1, 0.9, 1.3}, {"c", 9, 8, 10}])
+    b = run_of([{"a", 1.2, 1.0, 1.4}, {"b", 0.9, 0.8, 1.0}, {"c", 8, 7, 9}])
+    assert Runner.compare_runs(a, b) == :agree
   end
 
   test "stats: median and spread" do
