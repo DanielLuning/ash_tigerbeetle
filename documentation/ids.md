@@ -64,6 +64,26 @@ an argument or an accepted attribute, for example from an idempotency key of the
 The same holds for the elements of a list argument: give each element its id before the
 call, and send the same ids again.
 
+## Retries
+
+When you do not know whether a request was stored, retry with the same ids, never with new
+ones. TigerBeetle answers `exists` for an event it stored, and `exists` is a success. A
+retry with new ids stores the events a second time.
+
+* `AshTigerBeetle.Error.Client` with `:not_running`, `:too_much_data`, `:invalid_operation`,
+  `:invalid_data_size` or a release status: nothing was stored.
+* `AshTigerBeetle.Error.Client` with `:connection_stopped`, `:client_evicted`,
+  `:client_closed`, `:client_shutdown` or `:out_of_memory`: the request may be stored. Retry
+  with the same ids.
+* A refusal that depends on the state (for example `exceeds_credits` or
+  `debit_account_not_found`) burns the event's id: a retry with the same id gets
+  `id_already_failed`. Fix the cause, then send a new id. A refusal of the input itself (for
+  example `ledger_must_not_be_zero`) burns no id.
+* A linked chain sent again unchanged is a success, also when the state has changed since
+  (a closed Account, a changed balance, a posted pending Transfer): the extension checks the
+  stored events with one lookup. A chain sent again with other events is not a retry; each
+  event that does not match gets its own error.
+
 ## Several Accounts
 
 Use one id attribute for each Account of a row, or a related resource with one row for
