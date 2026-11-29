@@ -48,8 +48,19 @@ more tests retry an exchange whose row was saved (added after the review; see Fr
     already been taken") and sends no request. The caller sees an error, although the
     exchange is stored.
   * With `upsert?: true` the retry reaches TigerBeetle. The same input answers `exists`
-    and succeeds (one `create_transfers` and one lookup). Changed input is refused
-    (`exists_with_different_amount`), and the row keeps its stored values.
+    and succeeds (one `create_transfers` and one lookup). A change that reaches a
+    Transfer field is refused (`exists_with_different_amount`), and the row rolls back.
+  * But neither upsert form is safe alone (a second side-agent note, checked by probe):
+    * The default upsert writes all given fields onto the saved row. A change that
+      TigerBeetle cannot see is written without an error: a rate of 82.421351 instead of
+      82.42135 rounds to the same destination amount, TigerBeetle answers `exists`, and
+      the row now holds the new rate.
+    * With `upsert_fields: []` the row keeps its values, and the request still goes out.
+      But the `{:attribute, name}` sources then read the stored row, not the input, so a
+      retry with a changed amount also succeeds: TigerBeetle sees the stored values and
+      answers `exists`. The changed input is lost without an error.
+    * The usual rule for a retry with the same key is: the same input gets the stored
+      result, other input gets an error. Neither form gives that.
   * In the other cases the row rolls back with the action, so a plain retry works: after a
     refusal (with new ids for a state refusal), after an unknown outcome, and after the
     commit gap of ADR 0002, which the retry repairs.
@@ -313,9 +324,11 @@ The findings, by verdict:
 * **New ticket (defect):** the range check for atomic expressions on `Type.Amount` (R8),
   `research-6je.27`, placed before X1.
 * **New ticket (retry gap):** a retry with the same ids of a create whose row was saved
-  fails on the row key and never reaches TigerBeetle; `upsert?: true` makes it reach
-  TigerBeetle, which answers `exists` (R1, added after the review). `research-6je.29`,
-  placed before X1: library tests and a section in ids.md.
+  fails on the row key and never reaches TigerBeetle (R1, added after the review).
+  `upsert?: true` makes it reach TigerBeetle, which answers `exists`, but the default form
+  can overwrite row fields that TigerBeetle cannot see, and `upsert_fields: []` drops a
+  changed input without an error. `research-6je.29`, placed before X1: the retry design
+  (with Daniel), library tests and a section in ids.md.
 * **Guide changes**, one ticket (`research-6je.28`): the recipe's balancing-plus-closing
   chain in ledger-patterns.md (R3); the generic action for a single event on a hot path,
   and the expiry margin when a test waits for a `timeout` (R7).
