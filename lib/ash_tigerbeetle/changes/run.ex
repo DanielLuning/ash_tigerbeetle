@@ -63,6 +63,12 @@ defmodule AshTigerBeetle.Changes.Run do
          :ok <- AshTigerBeetle.Chain.check_built(kind, events),
          {:ok, entries} <- send_events(kind, events) do
       {:ok, Ash.Resource.put_metadata(record, metadata_key(kind), entries)}
+    else
+      # One error class, not a bare list: Ash adds each element of a list to the front of
+      # changeset.errors (Ash.Changeset.add_error/2), which would reverse the index order
+      # (design.md section 6, item 7; research-6je.48).
+      {:error, errors} when is_list(errors) -> {:error, Ash.Error.to_error_class(errors)}
+      {:error, error} -> {:error, error}
     end
   end
 
