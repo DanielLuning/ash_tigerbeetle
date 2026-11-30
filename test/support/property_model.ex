@@ -26,9 +26,10 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   #   * Generic actions: the events that no error covers were stored (design.md section 6,
   #     item 7). Row actions: a failed action stored no new Transfer (research-6je.43; an
   #     Account left by a rolled-back row is allowed, design.md section 4.4, item 2).
-  #   * A row action sends one business transaction: one Transfer or one linked chain
-  #     (Daniel, 2026-11-30; research-6je.43, research-6je.44). An unlinked list on a row
-  #     action is refused before any request.
+  #   * No hidden partial state (Daniel, 2026-11-30; research-6je.43): a row action sends
+  #     several Transfers only as one linked chain, so an unlinked list on a row action is
+  #     refused before any request. This is the extension's own requirement; what the app
+  #     builds is not modelled.
   #   * A stored record never changes; a refused new event is not stored.
   #   * A Postgres row exists, with its deposit, only when its action succeeded.
   #   * Commands whose input is valid by construction succeed; refusals that the model
@@ -1365,8 +1366,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     {a, b}
   end
 
-  # A row action (:fund_many) may send only one business transaction: one Transfer or one
-  # linked chain (research-6je.43). Any other list is refused before a request.
+  # A row action (:fund_many) sends several Transfers only as one linked chain (no hidden
+  # partial state, research-6je.43). Any other list is refused before a request.
   defp send_transfers(path, events, prediction \\ []) do
     case path do
       :generic ->
