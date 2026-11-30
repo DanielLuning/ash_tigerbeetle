@@ -4,7 +4,10 @@ defmodule Bench.Cases do
   # refused, ADR 0008) and decided for S3 (Daniel, 2026-11-29):
   #
   #   * single create, N = 1 (target);
-  #   * one record with a list argument, N = 1, 100, 1000, 8189 (targets at 1 and 8189);
+  #   * (removed 2026-11-30, research-6je.43: one record with a list argument of N unlinked
+  #     Transfers. A row action now sends several Transfers only as one linked chain; Daniel:
+  #     "remove it until we have a clear reason to have it". Independent Transfers go
+  #     through the generic action below.)
   #   * the generic action CreateTransfers, N = 1, 100, 1000, 8189 (targets at 1 and 8189);
   #   * the generic action behind Ash.Policy.Authorizer and one simple check (no target);
   #   * C = 10 and 100 concurrent single creates at pool sizes 10, 50 and 100 (no target),
@@ -25,7 +28,6 @@ defmodule Bench.Cases do
     List.flatten([
       single_create(1_001),
       single_update(1_002),
-      for({n, i} <- Enum.with_index(@sizes), do: list_argument(n, 1_100 + i)),
       for({n, i} <- Enum.with_index(@sizes), do: generic(n, 1_200 + i)),
       for({n, i} <- Enum.with_index([1, 8189]), do: generic_policy(n, 1_300 + i)),
       for(
@@ -78,35 +80,6 @@ defmodule Bench.Cases do
       variants: %{
         with: fn {payment, args} -> update(payment, :repay, args) end,
         without: fn {payment, args} -> update(payment, :repay_without, args) end,
-        raw: &Client.create_transfers/1
-      },
-      round_teardown: &truncate/0
-    }
-  end
-
-  defp list_argument(n, ledger) do
-    {a, b} = accounts!(ledger)
-
-    %Case{
-      name: "list argument, N=#{n}",
-      n: n,
-      target?: n in @targets,
-      setup: fn
-        :raw ->
-          raw_structs(n, ledger, a, b)
-
-        _ ->
-          %{
-            amount: n,
-            ledger: ledger,
-            debit_account_id: a,
-            credit_account_id: b,
-            transfers: transfer_maps(n, ledger, a, b)
-          }
-      end,
-      variants: %{
-        with: &create(:pay_list, &1),
-        without: &create(:pay_list_without, &1),
         raw: &Client.create_transfers/1
       },
       round_teardown: &truncate/0
