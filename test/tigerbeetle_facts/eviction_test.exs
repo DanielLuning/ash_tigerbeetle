@@ -1,10 +1,14 @@
 defmodule AshTigerBeetle.Facts.EvictionTest do
   # Fact: design.md section 7, item 6 (parked D30, checked again here). TigerBeetle keeps at
   # most 64 client sessions and evicts the least recently used one. tigerbeetlex keeps an
-  # evicted client: its next request answers :client_evicted, every later one
-  # :client_closed. Last checked on 0.17.9.
+  # evicted client: a request in flight when the eviction arrives answers :client_evicted,
+  # every later one :client_closed, with nothing sent. An idle client learns of its
+  # eviction from its own ping (every 30 s; the replica answers a ping from an unknown
+  # session with an eviction since 0.17.6), so no request gets :client_evicted and its
+  # first request answers :client_closed (research-6je.30). Last checked on 0.17.9.
   #
-  # async: false, so it runs after every async test and evicts no session in use.
+  # async: false, so it runs after every async test. The eviction run keeps the shared
+  # default client alive (test/support/eviction.ex), so it evicts no session in use.
   use ExUnit.Case, async: false
 
   alias AshTigerBeetle.Test.Facts

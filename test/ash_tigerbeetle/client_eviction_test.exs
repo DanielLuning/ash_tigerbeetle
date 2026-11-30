@@ -1,7 +1,8 @@
 defmodule AshTigerBeetle.ClientEvictionTest do
   # The eviction test of design.md section 13, item 16: after an eviction, the client stops
   # the connection that answered, its supervisor starts a new session, and the next call
-  # works. async: false, so it runs after the async tests and evicts no session in use.
+  # works. async: false, so it runs after the async tests. The eviction run keeps the shared
+  # default client alive (test/support/eviction.ex), so it evicts no session in use.
   use ExUnit.Case, async: false
 
   alias AshTigerBeetle.Client
