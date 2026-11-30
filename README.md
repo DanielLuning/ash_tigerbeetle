@@ -63,3 +63,17 @@ config :ash_tigerbeetle, cluster_id: 0, addresses: ["127.0.0.1:3000"]
 
 For development, `mix ash_tigerbeetle.start` runs a local replica. See the guides for
 tests, ids and error messages.
+
+## Developing the package
+
+The package's own test suite includes a model-based property suite
+(`test/property/`), written with [PropCheck](https://hex.pm/packages/propcheck) and
+[PropEr](https://hex.pm/packages/proper). Both are licensed GPL-3.0. They are
+`only: :test` dependencies of this repository: Hex does not ship a test-only dependency,
+so an application that depends on `ash_tigerbeetle` does not get them.
+
+    mix test --only property                 # PROPERTY_RUNS=500 for a longer run
+
+After a change to the property suite, or to the lookup and `exists` rules, run
+`test/property/break_check.sh`. It plants known breaks in `lib/` one at a time and checks
+that the suite fails for each; it restores the files afterwards. It is not part of CI.
