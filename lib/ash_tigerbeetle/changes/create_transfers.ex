@@ -36,9 +36,13 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
       not mix with static specs. A `nil` or empty list sends no request. An error on an
       element has the path `[name, index]` and the struct field in `fields`.
 
-      You set `linked` yourself. When TigerBeetle refuses a later Transfer of a record,
-      the earlier Transfers that are not linked stay stored, and the row rolls back. For
-      all-or-nothing, set `linked` on every Transfer except the last.
+      You set `linked` yourself, and several Transfers must be one linked chain: `linked`
+      on every Transfer except the last, so TigerBeetle stores them all or none. A failed
+      row action must not leave a stored Transfer behind its rolled-back row, so the change
+      refuses another shape before any request (a compile error for literal flags,
+      `Ash.Error.Changes.InvalidArgument` for a list argument, `InvalidChanges` for flags
+      from a source). An action takes one Transfer change. For independent Transfers, use
+      `AshTigerBeetle.Actions.CreateTransfers`, which writes no row.
 
   ## Behaviour
 
@@ -89,11 +93,19 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   def change(changeset, opts, _context) do
     plan = Run.plan!(opts, changeset, :transfer)
 
-    changeset
-    |> deferred_filter_guard()
-    |> Ash.Changeset.after_action(fn changeset, record ->
-      Run.after_action(plan, changeset, record)
-    end)
+    # No hidden partial state: several Transfers only as one linked chain, refused here
+    # before the row is written when the flags are already known (AshTigerBeetle.Chain).
+    case AshTigerBeetle.Chain.check_early(plan, changeset) do
+      :ok ->
+        changeset
+        |> deferred_filter_guard()
+        |> Ash.Changeset.after_action(fn changeset, record ->
+          Run.after_action(plan, changeset, record)
+        end)
+
+      {:error, error} ->
+        Ash.Changeset.add_error(changeset, error)
+    end
   end
 
   @impl true

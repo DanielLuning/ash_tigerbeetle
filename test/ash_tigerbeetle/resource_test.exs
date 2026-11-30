@@ -219,6 +219,75 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
+  describe "one linked chain for each row action (research-6je.43)" do
+    for {name, transfers} <- [
+          {"an unlinked static list",
+           quote(do: [[id: {:attribute, :id}, amount: 1], [id: {:attribute, :id}, amount: 1]])},
+          {"a static chain whose last spec is linked",
+           quote(
+             do: [
+               [id: {:attribute, :id}, amount: 1, flags: [:linked]],
+               [id: {:attribute, :id}, amount: 1, flags: [:linked]]
+             ]
+           )},
+          {"one static spec with linked",
+           quote(do: [[id: {:attribute, :id}, amount: 1, flags: [:linked]]])}
+        ] do
+      test "#{name} is a compile error" do
+        transfers = unquote(Macro.escape(transfers))
+
+        body =
+          postgres_resource(
+            quote do
+              create :c do
+                change {AshTigerBeetle.Changes.CreateTransfers, transfers: unquote(transfers)}
+              end
+            end
+          )
+
+        assert_raise Spark.Error.DslError, ~r/must be one linked chain/, fn -> compile(body) end
+      end
+    end
+
+    test "two Transfer changes in one action are a compile error" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              change {AshTigerBeetle.Changes.CreateTransfers,
+                      transfers: [[id: {:attribute, :id}, amount: 1]]}
+
+              change {AshTigerBeetle.Changes.CreateTransfers,
+                      transfers: [[id: {:attribute, :id}, amount: 2]]}
+            end
+          end
+        )
+
+      assert_raise Spark.Error.DslError,
+                   ~r/takes one AshTigerBeetle.Changes.CreateTransfers change/,
+                   fn ->
+                     compile(body)
+                   end
+    end
+
+    test "a linked static chain compiles" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              change {AshTigerBeetle.Changes.CreateTransfers,
+                      transfers: [
+                        [id: {:attribute, :id}, amount: 1, flags: [:linked]],
+                        [id: {:attribute, :id}, amount: 1]
+                      ]}
+            end
+          end
+        )
+
+      assert {{:module, _, _, _}, _} = compile(body)
+    end
+  end
+
   test "a static flag list that TigerBeetle must refuse gives a warning" do
     body =
       postgres_resource(
@@ -229,7 +298,7 @@ defmodule AshTigerBeetle.ResourceTest do
                       [
                         id: {:attribute, :id},
                         amount: 0,
-                        flags: [:post_pending_transfer, :balancing_debit]
+                        flags: [:linked, :post_pending_transfer, :balancing_debit]
                       ],
                       [id: {:attribute, :id}, amount: 0, flags: [:closing_debit]]
                     ]}

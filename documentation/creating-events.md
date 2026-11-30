@@ -29,13 +29,13 @@ same works for Accounts with `AshTigerBeetle.Account` and
 An error on an element has the path `[:transfers, index]` and the struct field in
 `fields`, so a nested form can show it on the right row.
 
-## All-or-nothing: link the events
+## Several Transfers on a row action: one linked chain
 
 TigerBeetle processes each event on its own, unless the events are linked. Without links,
-a refused second Transfer leaves the first one stored, and the row rolls back.
-
-For all-or-nothing, set `linked` on every event except the last. A linked chain succeeds
-or fails as one unit:
+a refused second Transfer would leave the first one stored while the row rolls back. The
+extension does not allow that state: a row action (create or update) sends several
+Transfers only as one linked chain, which TigerBeetle stores all or nothing. Set `linked`
+on every event except the last:
 
 ```elixir
 Payout
@@ -51,12 +51,25 @@ Payout
 |> Ash.create()
 ```
 
-The extension does not set `linked` for you. A chain whose last event has `linked` gets
-`linked_event_chain_open` from TigerBeetle.
+The extension does not set `linked` for you; it refuses a list that is not one chain,
+before any request:
+
+* a list argument: `Ash.Error.Changes.InvalidArgument` on the argument, before the row is
+  written;
+* static specs with literal flags: a compile error;
+* static specs whose flags come from an argument or a template: `Ash.Error.Changes.InvalidChanges`
+  before the row is written; from an attribute or a function: the same error after the
+  write and before the request, so the row rolls back and nothing reaches TigerBeetle.
+
+One event without `linked`, and an empty or `nil` list, are allowed. An action takes one
+Transfer change: two changes would send two requests, which cannot be one chain (a compile
+error). Independent Transfers, where each may succeed or fail on its own, go through the
+generic action `AshTigerBeetle.Actions.CreateTransfers`, which writes no row.
 
 ## Patterns that are not all-or-nothing
 
-These patterns can leave stored events without a row. The extension cannot detect them.
+These patterns can still leave stored events without a row. The extension cannot detect
+them.
 
 * **Several creates in one transaction.** `Ash.create` calls inside `Ash.transaction/3`
   or `Repo.transaction/2` share one database transaction. When a later call fails, every

@@ -33,7 +33,7 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
   test "every element becomes a Transfer, in one request, in list order" do
     ledger = fresh_ledger()
     [a, b, c] = for _ <- 1..3, do: account!(ledger)
-    t1 = transfer(ledger, a, b, 5, user_data_64: 9)
+    t1 = transfer(ledger, a, b, 5, user_data_64: 9, flags: [:linked])
     t2 = AshTigerBeetle.Transfer.new!(transfer(ledger, b, c, 2))
 
     result =
@@ -52,7 +52,8 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
   test "a refused element names its index and path, and the row rolls back" do
     ledger = fresh_ledger()
     [a, b] = for _ <- 1..2, do: account!(ledger)
-    good = transfer(ledger, a, b, 1)
+    # A row action sends several Transfers only as one linked chain (research-6je.43).
+    good = transfer(ledger, a, b, 1, flags: [:linked])
     bad = transfer(ledger, ID.generate(), b, 1)
 
     assert {:error, %Ash.Error.Invalid{errors: [error]}} = fund_many(ledger, [good, bad])
@@ -61,12 +62,13 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
              status: :debit_account_not_found,
              index: 1,
              fields: [:debit_account_id],
-             path: [:transfers, 1]
+             path: [:transfers, 1],
+             chain: 0..1
            } = error
 
     assert Ash.read!(Wallet) == []
-    # Not linked: the first Transfer stays stored (the implementer sets linked).
-    assert lookup(:transfer, good.id).amount == 1
+    # One chain: nothing of it is stored, so nothing stays behind the rolled-back row.
+    refute_transfer(good.id)
   end
 
   test "linked elements are all-or-nothing" do
@@ -160,7 +162,10 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
     ledger = fresh_ledger()
     [a, b] = for _ <- 1..2, do: account!(ledger)
     # 254 is over the batch size of the test replica (--development).
-    transfers = for _ <- 1..254, do: transfer(ledger, a, b, 1)
+    # One linked chain, so the list passes the one-chain rule (research-6je.43).
+    transfers =
+      for i <- 1..254,
+          do: transfer(ledger, a, b, 1, flags: if(i < 254, do: [:linked], else: []))
 
     result =
       assert_tigerbeetle_calls([create_transfers: 1], fn -> fund_many(ledger, transfers) end)
