@@ -90,6 +90,21 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     :credit_account_already_closed
   ]
 
+  # Statuses that depend only on the event itself, not on the state: the identical event
+  # fails the same way again (no id is burned).
+  @input_only [
+    :accounts_must_be_different,
+    :ledger_must_not_be_zero,
+    :code_must_not_be_zero,
+    :id_must_not_be_zero,
+    :pending_id_must_be_zero,
+    :pending_id_must_not_be_zero,
+    :pending_id_must_be_different,
+    :timeout_reserved_for_pending_transfer,
+    :closing_transfer_must_be_pending,
+    :flags_are_mutually_exclusive
+  ]
+
   # The outcomes that must each occur in some run, so no rule goes untested. Each is
   # counted only after the reply confirmed it.
   @required [
@@ -228,7 +243,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
        {:call, __MODULE__, :failed_retry, [oneof([:transient, :validation]), boolean(), path()]}},
       {2, {:call, __MODULE__, :invalid_input, [oneof([:nil_amount, :out_of_range]), path()]}},
       {1, {:call, __MODULE__, :empty_list, [path()]}},
-      {2, {:call, __MODULE__, :bulk, [oneof([:create, :update, :destroy]), nat()]}}
+      {4, {:call, __MODULE__, :bulk, [oneof([:create, :update, :destroy]), nat()]}}
     ])
   end
 
@@ -1832,7 +1847,14 @@ defmodule AshTigerBeetle.Test.PropertyModel do
               else: absent(kind, e.id)
 
             if error.status != :linked_event_failed,
-              do: update(&put_in(&1, [:failures, {kind, ID.to_wire(e.id)}], error.status))
+              do:
+                update(
+                  &put_in(
+                    &1,
+                    [:failures, {kind, ID.to_wire(e.id)}],
+                    {error.status, to_raw(kind, e)}
+                  )
+                )
 
           entry ->
             check_entries(kind, [e], [entry], before)
@@ -2050,9 +2072,16 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       end
     end
 
-    # A failed transient cause burns its id: remember it for the retry prediction.
+    # Remember each failed cause with the event as sent, for the retry prediction.
     for err <- tb, err.status != :linked_event_failed do
-      update(&put_in(&1, [:failures, {error_kind(err), ID.to_wire(err.id)}], err.status))
+      kind = error_kind(err)
+      {_, events} = Enum.find(requests, fn {k, _} -> k == kind end)
+
+      if e = Enum.at(events, err.index),
+        do:
+          update(
+            &put_in(&1, [:failures, {kind, ID.to_wire(e.id)}], {err.status, to_raw(kind, e)})
+          )
     end
   end
 
@@ -2336,11 +2365,19 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
       true ->
         {cause, cause_i} = Enum.at(group, cause_at)
-        first = failures[{kind, ID.to_wire(cause.id)}]
-        status = if first in @transient, do: :id_already_failed, else: first
+        {first, raw} = failures[{kind, ID.to_wire(cause.id)}]
         chain = if base.chain?, do: base.range, else: nil
 
-        if first == :linked_event_chain_open do
+        # A transient status burns the id, whatever the content; an input-only status comes
+        # again only for the identical event. Others depend on the state: no prediction.
+        status =
+          cond do
+            first in @transient -> :id_already_failed
+            first in @input_only and to_raw(kind, cause) == raw -> first
+            true -> nil
+          end
+
+        if status == nil or (base[:open?] and cause_i == base.range.last) do
           Map.merge(base, %{expect: :unknown, cause: nil, cause_status: nil})
         else
           Map.merge(base, %{
