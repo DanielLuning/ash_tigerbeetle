@@ -1806,7 +1806,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # event and nil otherwise; a list source gives the path [source, index]; a group of new
   # events gives at most one error; linked_event_chain_open sits on the last event of the
   # group, field flags.
-  defp check_error_shape(shape, requests, source, error) do
+  defp check_error_shape(_shape, requests, source, error) do
     tb = Enum.filter(flatten(error), &tb_error?/1)
 
     if tb != [] do
@@ -1824,7 +1824,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
       if Enum.map(tb, & &1.index) != Enum.sort(Enum.map(tb, & &1.index)) do
         text = "errors not in index order: #{inspect(Enum.map(tb, & &1.index))}"
-        if shape == :row, do: gap("research-6je.48", text), else: problem(text)
+        problem(text)
       end
 
       for {kind, events} <- requests, events != [] do
