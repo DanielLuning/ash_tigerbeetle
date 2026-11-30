@@ -1,3 +1,78 @@
+defmodule AshTigerBeetle.Changes.OneChainTest.TemplateDomain do
+  @moduledoc false
+  use Ash.Domain, validate_config_inclusion?: false
+
+  resources do
+    resource AshTigerBeetle.Changes.OneChainTest.TemplateWallet
+  end
+end
+
+defmodule AshTigerBeetle.Changes.OneChainTest.TemplateWallet do
+  @moduledoc false
+  # Flags from an Ash template (arg/1). The extension warns about a template at compile
+  # time (bulk runs such a change once for each record), so this resource lives here and
+  # not in test/support, which CI compiles with --warnings-as-errors. Same table as Wallet.
+  use Ash.Resource,
+    domain: AshTigerBeetle.Changes.OneChainTest.TemplateDomain,
+    data_layer: AshPostgres.DataLayer,
+    extensions: [AshTigerBeetle.Resource]
+
+  postgres do
+    table "wallets"
+    repo AshTigerBeetle.Test.Repo
+    migrate? false
+  end
+
+  attributes do
+    attribute :id, AshTigerBeetle.Type.ID,
+      primary_key?: true,
+      allow_nil?: false,
+      default: &AshTigerBeetle.ID.generate/0,
+      public?: true
+
+    attribute :account_id, AshTigerBeetle.Type.ID,
+      allow_nil?: false,
+      default: &AshTigerBeetle.ID.generate/0,
+      public?: true
+
+    attribute :ledger, :integer, allow_nil?: false, public?: true
+    attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
+  end
+
+  actions do
+    defaults [:read]
+
+    create :pair_with_flag_template do
+      accept [:ledger, :deposit]
+      argument :first_flags, {:array, :atom}, default: []
+      argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: &AshTigerBeetle.Test.Ledger.Wallet.first_id/2,
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:argument, :to_account_id},
+                  amount: 1,
+                  ledger: {:attribute, :ledger},
+                  code: 1,
+                  flags: arg(:first_flags)
+                ],
+                [
+                  id: &AshTigerBeetle.Test.Ledger.Wallet.second_id/2,
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:argument, :to_account_id},
+                  amount: 1,
+                  ledger: {:attribute, :ledger},
+                  code: 1
+                ]
+              ]}
+    end
+  end
+end
+
 defmodule AshTigerBeetle.Changes.OneChainTest do
   # research-6je.43: no hidden partial state. A row action sends several Transfers only as
   # one linked chain (design.md section 4.1, item 4), so a failed row action leaves no
@@ -148,8 +223,13 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
     defp pair(action, ctx, first_flags) do
       ids = [ID.generate(), ID.generate()]
 
+      resource =
+        if action == :pair_with_flag_template,
+          do: AshTigerBeetle.Changes.OneChainTest.TemplateWallet,
+          else: Wallet
+
       result =
-        Wallet
+        resource
         |> Ash.Changeset.for_create(action, %{
           ledger: ctx.ledger,
           deposit: 0,
@@ -177,6 +257,22 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
 
     test "flags from an argument that make one chain: sent", ctx do
       assert {{:ok, _}, _ids} = pair(:pair_with_flag_argument, ctx, [:linked])
+    end
+
+    test "flags from a template: refused before the row is written", ctx do
+      {result, ids} =
+        assert_tigerbeetle_calls([], fn -> pair(:pair_with_flag_template, ctx, []) end)
+
+      assert {:error,
+              %Ash.Error.Invalid{errors: [%Ash.Error.Changes.InvalidChanges{fields: [:flags]}]}} =
+               result
+
+      assert Ash.read!(Wallet) == []
+      Enum.each(ids, &refute_transfer/1)
+    end
+
+    test "flags from a template that make one chain: sent", ctx do
+      assert {{:ok, _}, _ids} = pair(:pair_with_flag_template, ctx, [:linked])
     end
 
     test "flags from a function: refused in the after_action hook, before the request", ctx do

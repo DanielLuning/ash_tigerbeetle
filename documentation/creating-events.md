@@ -10,7 +10,8 @@ below keep that case rare.
 ## Several Transfers from a list argument
 
 An action can take its Transfers from a list argument of `AshTigerBeetle.Transfer`
-structs. Each element is one Transfer, in list order, in one request:
+structs. Each element is one Transfer, in list order, in one request. On a row action,
+several elements must form one linked chain (see the next section):
 
 ```elixir
 create :pay_out do
