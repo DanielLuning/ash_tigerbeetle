@@ -1,7 +1,8 @@
 defmodule AshTigerBeetle.ClientEvictionTest do
   # The eviction test of design.md section 13, item 16: after an eviction, the client stops
   # the connection that answered, its supervisor starts a new session, and the next call
-  # works. async: false, so it runs after the async tests and evicts no session in use.
+  # works. async: false, so it runs after the async tests. The eviction run keeps the shared
+  # default client alive (test/support/eviction.ex), so it evicts no session in use.
   use ExUnit.Case, async: false
 
   alias AshTigerBeetle.Client
@@ -20,8 +21,12 @@ defmodule AshTigerBeetle.ClientEvictionTest do
 
     account = %Account{id: ID.generate(), ledger: 1, code: 1}
 
-    assert {:error, %Error.Client{operation: :create_accounts, reason: :client_evicted}} =
+    # :client_evicted, or :client_closed when the client's own ping learned of the eviction
+    # first (see the facts test, research-6je.30). The client restarts on both.
+    assert {:error, %Error.Client{operation: :create_accounts, reason: reason}} =
              Client.create_accounts([account], name: name)
+
+    assert reason in [:client_evicted, :client_closed]
 
     new = await_new_connection(name, old)
     assert new != old
