@@ -242,6 +242,73 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
               ]}
     end
 
+    # research-6je.43: the one-chain rule on every path. A list argument on an update action
+    # (the atomic path), and two static Transfers whose flags come from an argument or from
+    # a function (known before the write, or only in the after_action hook).
+    update :fund_more do
+      argument :transfers, {:array, AshTigerBeetle.Transfer}
+
+      change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
+    end
+
+    create :pair_with_flag_argument do
+      accept [:ledger, :deposit]
+      argument :first_flags, {:array, :atom}, default: []
+      argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: &__MODULE__.first_id/2,
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:argument, :to_account_id},
+                  amount: 1,
+                  ledger: {:attribute, :ledger},
+                  code: 1,
+                  flags: {:argument, :first_flags}
+                ],
+                [
+                  id: &__MODULE__.second_id/2,
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:argument, :to_account_id},
+                  amount: 1,
+                  ledger: {:attribute, :ledger},
+                  code: 1
+                ]
+              ]}
+    end
+
+    create :pair_with_flag_function do
+      accept [:ledger, :deposit]
+      argument :first_flags, {:array, :atom}, default: []
+      argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+      change {AshTigerBeetle.Changes.CreateTransfers,
+              transfers: [
+                [
+                  id: &__MODULE__.first_id/2,
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:argument, :to_account_id},
+                  amount: 1,
+                  ledger: {:attribute, :ledger},
+                  code: 1,
+                  flags: &__MODULE__.first_flags/2
+                ],
+                [
+                  id: &__MODULE__.second_id/2,
+                  debit_account_id: {:argument, :from_account_id},
+                  credit_account_id: {:argument, :to_account_id},
+                  amount: 1,
+                  ledger: {:attribute, :ledger},
+                  code: 1
+                ]
+              ]}
+    end
+
     # S2.1: the Accounts come from a list argument of typed structs.
     create :open_accounts do
       accept [:ledger, :deposit]
@@ -252,4 +319,8 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
   end
 
   def deposit_times_two(_changeset, record), do: record.deposit * 2
+
+  def first_id(changeset, _record), do: Enum.at(Ash.Changeset.get_argument(changeset, :ids), 0)
+  def second_id(changeset, _record), do: Enum.at(Ash.Changeset.get_argument(changeset, :ids), 1)
+  def first_flags(changeset, _record), do: Ash.Changeset.get_argument(changeset, :first_flags)
 end

@@ -147,7 +147,6 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # Outcomes that need an open ticket: excluded from the coverage check only when gaps are
   # reported (PROPERTY_GAPS=report).
   @gap_outcomes %{
-    row_list_refused: "research-6je.43",
     retry_exists: "research-6je.46"
   }
 
@@ -1439,7 +1438,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
               :transfer,
               events,
               fn -> Ash.create(changeset) end,
-              "research-6je.43",
+              nil,
               :row_list_refused
             )
           end
@@ -1947,10 +1946,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
           shape == :row and kind == :transfer ->
             if raw_lookup(:transfer, e.id) != nil do
-              gap(
-                "research-6je.43",
-                "the row rolled back, but its new Transfer #{inspect(e.id)} is stored"
-              )
+              problem("the row rolled back, but its new Transfer #{inspect(e.id)} is stored")
 
               learn(kind, e, nil)
             end

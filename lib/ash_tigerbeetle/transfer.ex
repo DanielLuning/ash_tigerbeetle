@@ -22,7 +22,8 @@ defmodule AshTigerBeetle.Transfer do
 
   On a request, any other `nil` field is 0 (no flags for `flags`), as TigerBeetle reads a missing
   field. A map with a key that is not a field is refused, so a misspelled key cannot
-  send its field as 0. You set `linked` yourself.
+  send its field as 0. You set `linked` yourself; on a row action several Transfers must
+  be one linked chain (`AshTigerBeetle.Changes.CreateTransfers`).
   """
 
   use Ash.TypedStruct

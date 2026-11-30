@@ -139,7 +139,7 @@ defmodule AshTigerBeetle.Plan do
       match?({:argument, _}, spec) ->
         {:error,
          "a list argument is the whole option (#{option(kind)}: {:argument, name}); " <>
-           "it does not mix with static specs. Use a second change for the static events."}
+           "it does not mix with static specs, and an action takes one Transfer change. Put the static events in the list, or send them from another action."}
 
       not Keyword.keyword?(spec) ->
         {:error, "expected a keyword list of #{kind} fields, got: #{inspect(spec)}"}

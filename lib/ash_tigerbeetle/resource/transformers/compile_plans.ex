@@ -5,7 +5,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
 
   use Spark.Dsl.Transformer
 
-  alias AshTigerBeetle.{Changes, Plan}
+  alias AshTigerBeetle.{Chain, Changes, Plan}
   alias Spark.Dsl.Transformer
   alias Spark.Error.DslError
 
@@ -126,11 +126,49 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
           end
         end)
         |> case do
-          {:ok, compiled} -> {:ok, %{action | changes: Enum.reverse(compiled)}}
+          {:ok, compiled} -> check_transfer_changes(resource, action, Enum.reverse(compiled))
           error -> error
         end
     end
   end
+
+  # No hidden partial state (AshTigerBeetle.Chain): one Transfer change for each action,
+  # because two changes send two requests, which cannot be one linked chain; and a static
+  # list whose flags are literal must already be one chain.
+  defp check_transfer_changes(resource, action, changes) do
+    plans =
+      for %Ash.Resource.Change{change: {Changes.CreateTransfers, opts}} <- changes,
+          do: opts[:__plan__]
+
+    cond do
+      length(plans) > 1 ->
+        {:error,
+         error(
+           resource,
+           action,
+           "an action takes one AshTigerBeetle.Changes.CreateTransfers change: two changes send " <>
+             "two requests, and two requests cannot be one linked chain, so a refusal of the " <>
+             "second would leave the first stored behind a rolled-back row. Put all " <>
+             "Transfers in one change as one linked chain"
+         )}
+
+      Enum.any?(plans, &static_not_one_chain?/1) ->
+        {:error,
+         error(resource, action, "AshTigerBeetle.Changes.CreateTransfers: " <> Chain.message())}
+
+      true ->
+        {:ok, %{action | changes: changes}}
+    end
+  end
+
+  defp static_not_one_chain?(kind: :transfer, events: events) do
+    case Chain.static_links(events) do
+      {:ok, links} -> not Chain.one_chain?(links)
+      :unknown -> false
+    end
+  end
+
+  defp static_not_one_chain?(_list_plan), do: false
 
   defp ours?(%Ash.Resource.Change{change: {module, _opts}}), do: Map.has_key?(@changes, module)
   defp ours?(_), do: false

@@ -73,18 +73,6 @@ defmodule Bench.Ledger.Payment do
       change atomic_update(:amount, expr(amount + 1))
     end
 
-    # One record with a list argument of N Transfers.
-    create :pay_list do
-      accept [:amount, :ledger, :debit_account_id, :credit_account_id]
-      argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
-    end
-
-    create :pay_list_without do
-      accept [:amount, :ledger, :debit_account_id, :credit_account_id]
-      argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
-    end
-
     # The generic action, and a twin that casts the same argument and does nothing.
     action :create_transfers, {:array, :map} do
       argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false

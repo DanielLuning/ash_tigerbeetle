@@ -45,7 +45,10 @@ defmodule AshTigerBeetle.Changes.Run do
 
       _ ->
         plan = plan!(opts, changeset, kind)
-        {:ok, Ash.Changeset.after_action(changeset, &after_action(plan, &1, &2))}
+
+        with :ok <- AshTigerBeetle.Chain.check_early(plan, changeset) do
+          {:ok, Ash.Changeset.after_action(changeset, &after_action(plan, &1, &2))}
+        end
     end
   end
 
@@ -57,6 +60,7 @@ defmodule AshTigerBeetle.Changes.Run do
     kind = plan[:kind]
 
     with {:ok, events} <- Plan.build(plan, changeset, record),
+         :ok <- AshTigerBeetle.Chain.check_built(kind, events),
          {:ok, entries} <- send_events(kind, events) do
       {:ok, Ash.Resource.put_metadata(record, metadata_key(kind), entries)}
     end
