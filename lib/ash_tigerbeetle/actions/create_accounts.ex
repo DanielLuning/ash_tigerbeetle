@@ -18,16 +18,21 @@ defmodule AshTigerBeetle.Actions.CreateAccounts do
   The action sends one `create_accounts` request with the elements in list order, and
   opens no database transaction. A `nil` or empty list sends no request.
 
-  When every Account answers `created` or `exists`, the action returns
-  `%{id: id, timestamp: timestamp, status: status}` for each Account, in list order: the
-  same entries that `AshTigerBeetle.Changes.CreateAccounts` puts in the record metadata.
-  Otherwise it fails with one `AshTigerBeetle.Error.CreateAccount` for each Account that
-  was not created, with `index` and `path: [argument, index]`. The other Accounts are
-  stored, unless they are linked to a failed one, and nothing undoes them. So an error
-  does not mean that nothing happened. Retry with the same ids: a stored Account answers
-  `exists`, which is success. A retry with new ids creates the stored Accounts a second
-  time. The errors name the failed events by `index`; for events that are not linked,
-  every other index was stored.
+  The action returns one result for each Account, in list order (research-6je.46):
+
+    * a stored Account: `%{id: id, timestamp: timestamp, status: status}`, with status
+      `:created` or `:exists`, the same entries that the change puts in the record
+      metadata;
+    * a Account that was not stored: `%{id: id, status: status, error: error}`, where `error`
+      is the `AshTigerBeetle.Error.CreateAccount` that names it (`index`, `chain`,
+      `path: [argument, index]`). Every event of a failed linked chain is refused: the cause
+      with its status, the others with `:linked_event_failed`.
+
+  A refusal is a result, not an action error: independent events may partly succeed, and
+  a stored Account must not hide inside an error. Check each result's `status`. The action
+  returns `{:error, _}` only when nothing was sent or the outcome is unknown (an input
+  error, a client error, a failed lookup); then retry with the same ids: a stored Account
+  answers `exists`, which is success.
 
   Declare `returns` on the action, for example `{:array, :map}`. With the
   `AshTigerBeetle.Resource` extension, the resource checks the argument, its type and the

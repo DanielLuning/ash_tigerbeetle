@@ -60,8 +60,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # skipped (and counted as skipped).
   #
   # Not in the model, by decision: Ash bulk support (bulk is refused, ADR 0008;
-  # research-6je.26), concurrency (research-6je.47), the error of a generic action listing
-  # its stored events (research-6je.46, shape not designed yet), and the statuses of new
+  # research-6je.26), concurrency (research-6je.47), and the statuses of new
   # events (only their consistency with the database is checked).
 
   use PropCheck
@@ -146,9 +145,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   # Outcomes that need an open ticket: excluded from the coverage check only when gaps are
   # reported (PROPERTY_GAPS=report).
-  @gap_outcomes %{
-    retry_exists: "research-6je.46"
-  }
+  @gap_outcomes %{}
 
   def required do
     if report_gaps?(),
@@ -1762,12 +1759,101 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     {result, calls} = count_calls(fun)
 
+    # A generic action gives one result for each event (research-6je.46): each result is
+    # checked on its own, the prediction is compared result by result, and the reply is
+    # then given to the caller as before: {:ok, ...} when every event is stored, else
+    # {:error, refusals}.
+    if shape == :generic and match?({:ok, _}, result) do
+      [{kind, events}] = requests
+      {:ok, results} = result
+      check_results(kind, source, events, results, before)
+      check_prediction(prediction, {:results, results})
+
+      refusals = for %{error: error} <- results, do: error
+      reply = if refusals == [], do: {:ok, %{kind => results}}, else: {:error, refusals}
+      {reply, calls}
+    else
+      send_and_check_reply(shape, source, requests, result, calls, prediction, before)
+    end
+  end
+
+  # One result for each event, in list order: a stored event as an entry (created or
+  # exists), a refused one with its own TigerBeetle error. A group of new events is stored
+  # all or nothing; an open chain is refused on its last event, field flags.
+  defp check_results(kind, source, events, results, before) do
+    if length(results) != length(events) do
+      problem("#{kind}: #{length(events)} events, #{length(results)} results")
+    else
+      indexed = Enum.with_index(events)
+
+      for {{e, i}, r} <- Enum.zip(indexed, results) do
+        case r do
+          %{error: error} ->
+            group = Enum.find(groups_of(indexed), fn g -> Enum.any?(g, &(elem(&1, 1) == i)) end)
+            range = elem(hd(group), 1)..elem(List.last(group), 1)
+            chain? = length(group) > 1 or :linked in flags(elem(hd(group), 0))
+
+            cond do
+              not tb_error?(error) ->
+                problem("result #{i}: error #{inspect(error.__struct__)}")
+
+              r.id != e.id or error.id != e.id ->
+                problem("result #{i} names #{inspect(r.id)}, the event is #{inspect(e.id)}")
+
+              error.index != i ->
+                problem("result #{i}: error index #{error.index}")
+
+              r.status != error.status ->
+                problem("result #{i}: status #{r.status}, error #{error.status}")
+
+              chain? and error.chain != range ->
+                problem(
+                  "result #{i}: chain #{inspect(error.chain)}, the group is #{inspect(range)}"
+                )
+
+              not chain? and error.chain != nil ->
+                problem("result #{i}: chain #{inspect(error.chain)} for an unlinked event")
+
+              source in [:transfers, :accounts] and error.path != [source, i] ->
+                problem("result #{i}: path #{inspect(error.path)}")
+
+              error.status == :linked_event_chain_open and
+                  (i != range.last or error.fields != [:flags]) ->
+                problem(
+                  "result #{i}: linked_event_chain_open with fields #{inspect(error.fields)}"
+                )
+
+              true ->
+                :ok
+            end
+
+            if MapSet.member?(before, {kind, e.id}),
+              do: unchanged(kind, e.id),
+              else: absent(kind, e.id)
+
+            if error.status != :linked_event_failed,
+              do: update(&put_in(&1, [:failures, {kind, ID.to_wire(e.id)}], error.status))
+
+          entry ->
+            check_entries(kind, [e], [entry], before)
+        end
+      end
+
+      # A group of new events: all stored or all refused (a linked chain is one unit).
+      for g <- groups_of(indexed),
+          Enum.all?(g, fn {e, _} -> not MapSet.member?(before, {kind, e.id}) end) do
+        refused = Enum.count(g, fn {_, i} -> match?(%{error: _}, Enum.at(results, i)) end)
+
+        if refused not in [0, length(g)],
+          do:
+            problem("a group of new events was partly stored: #{refused} of #{length(g)} refused")
+      end
+    end
+  end
+
+  defp send_and_check_reply(shape, source, requests, result, calls, prediction, before) do
     reply =
       case {shape, result} do
-        {:generic, {:ok, entries}} ->
-          [{kind, _}] = requests
-          {:ok, %{kind => entries}}
-
         {:row, {:ok, record}} ->
           {:ok,
            %{
@@ -2334,6 +2420,54 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   # Compares the reply with each predicted group; stores the confirmed groups for the
   # caller (outcomes count only after confirmation).
+  # A generic action: compare result by result. A predicted success: every event `exists`
+  # with its stored timestamp. A predicted failure: the predicted errors; in a group settled
+  # by the lookup the other events `exists`; in a chain whose cause is not `exists` the
+  # other events are linked_event_failed.
+  defp check_prediction(prediction, {:results, results}) do
+    confirmed =
+      for %{expect: expect, range: range} = g <- prediction, expect != :unknown do
+        wanted =
+          case expect do
+            {:entries, expected} ->
+              Map.new(expected, fn {i, ts} -> {i, {:exists, ts}} end)
+
+            {:errors, expected} ->
+              by_index = Map.new(expected, &{&1.index, {:refused, &1.status, &1.chain}})
+
+              Map.new(range, fn i ->
+                cond do
+                  Map.has_key?(by_index, i) -> {i, by_index[i]}
+                  g.cause_status == :exists -> {i, :exists}
+                  true -> {i, {:refused, :linked_event_failed, if(g.chain?, do: range)}}
+                end
+              end)
+          end
+
+        ok? =
+          Enum.all?(wanted, fn {i, want} ->
+            got = Enum.at(results, i)
+
+            matches? =
+              case {want, got} do
+                {{:exists, ts}, %{status: :exists, timestamp: ts}} -> true
+                {:exists, %{status: :exists}} -> true
+                {{:refused, status, chain}, %{status: status, error: %{chain: chain}}} -> true
+                _ -> false
+              end
+
+            matches? or
+              problem(
+                "event #{i}: predicted #{inspect(want)}, got #{inspect(summary_result(got))}"
+              )
+          end)
+
+        if ok?, do: g
+      end
+
+    Process.put(:confirmed_groups, Enum.reject(confirmed, &is_nil/1))
+  end
+
   defp check_prediction(prediction, reply) do
     confirmed =
       for %{expect: expect, range: range} = g <- prediction, expect != :unknown do
@@ -2364,11 +2498,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
                   )
 
                 true ->
-                  # Another group failed: the reply is an error, and this group's stored
-                  # result is hidden in it (design: the error lists the stored events).
-                  gap(
-                    "research-6je.46",
-                    "group #{inspect(range)} is a true retry, but the reply is an error for other groups and does not list it"
+                  problem(
+                    "group #{inspect(range)}: predicted a success, but the row action failed for #{inspect(summary_all(errors))}"
                   )
               end
 
@@ -2400,6 +2531,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     Process.put(:confirmed_groups, Enum.reject(confirmed, &is_nil/1))
   end
+
+  defp summary_result(%{error: e} = r), do: %{status: r.status, index: e.index, chain: e.chain}
+  defp summary_result(r), do: r
 
   defp in_range(errors, range), do: Enum.filter(errors, &(tb_error?(&1) and &1.index in range))
 

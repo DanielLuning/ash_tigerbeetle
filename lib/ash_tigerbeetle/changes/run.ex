@@ -96,8 +96,11 @@ defmodule AshTigerBeetle.Changes.Run do
               "name the list argument with the :argument option"
     end
 
-    with {:ok, events} <- Plan.build_list(kind, name, Ash.ActionInput.get_argument(input, name)) do
-      send_events(kind, events)
+    # One result for each event (research-6je.46): independent events may partly succeed,
+    # and a stored success must not hide inside an error.
+    with {:ok, events} <- Plan.build_list(kind, name, Ash.ActionInput.get_argument(input, name)),
+         {:ok, results} <- request_unless_empty(kind, Enum.map(events, &elem(&1, 0))) do
+      AshTigerBeetle.Changes.Results.per_event(kind, events, results)
     end
   end
 

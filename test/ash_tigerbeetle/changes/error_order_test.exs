@@ -54,14 +54,15 @@ defmodule AshTigerBeetle.Changes.ErrorOrderTest do
     assert Enum.map(errors, & &1.index) == [1, 2]
   end
 
-  test "the generic action returns its errors in index order", ctx do
+  test "the generic action returns its refusals in index order", ctx do
     retry = reused_chain(ctx)
 
-    assert {:error, %Ash.Error.Invalid{errors: errors}} =
+    # One result for each event (research-6je.46), in list order.
+    assert {:ok, results} =
              Wallet
              |> Ash.ActionInput.for_action(:create_transfers, %{transfers: retry})
              |> Ash.run_action()
 
-    assert Enum.map(errors, & &1.index) == [1, 2]
+    assert Enum.map(refusals(results), & &1.index) == [1, 2]
   end
 end

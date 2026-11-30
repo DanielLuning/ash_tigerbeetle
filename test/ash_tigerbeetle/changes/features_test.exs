@@ -104,7 +104,7 @@ defmodule AshTigerBeetle.Changes.FeaturesTest do
 
       Process.sleep(2_500)
 
-      assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+      assert {:ok, results} =
                transfers([
                  %{
                    id: ID.generate(),
@@ -113,6 +113,8 @@ defmodule AshTigerBeetle.Changes.FeaturesTest do
                    flags: [:post_pending_transfer]
                  }
                ])
+
+      [error] = refusals(results)
 
       assert %Error.CreateTransfer{status: :pending_transfer_expired, fields: [:pending_id]} =
                error
@@ -176,7 +178,7 @@ defmodule AshTigerBeetle.Changes.FeaturesTest do
 
     assert lookup(:account, closing_account).flags.closed
 
-    assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+    assert {:ok, results} =
              transfers([
                %{
                  id: ID.generate(),
@@ -187,6 +189,8 @@ defmodule AshTigerBeetle.Changes.FeaturesTest do
                  code: 1
                }
              ])
+
+    [error] = refusals(results)
 
     assert %Error.CreateTransfer{
              status: :debit_account_already_closed,

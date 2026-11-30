@@ -1,7 +1,8 @@
 defmodule AshTigerBeetle.Changes.Results do
   @moduledoc false
   # Maps the statuses of one create request to result entries or errors (design.md
-  # section 6, items 3, 6, 7 and 10).
+  # section 6, items 3, 6, 7 and 10): `map/3` for a row action (all or nothing),
+  # `per_event/3` for a generic action (one result for each event, research-6je.46).
   #
   #   * Events are grouped into linked chains by their flags; an event without `linked`
   #     after a non-linked one is a group of its own.
@@ -20,8 +21,42 @@ defmodule AshTigerBeetle.Changes.Results do
   @success [:created, :exists]
   @lookup_max 8189
 
-  @doc "Returns {:ok, entries} or {:error, errors}, with errors in index order."
+  @doc """
+  For a row action: `{:ok, entries}` or `{:error, errors}`, with errors in index order (one
+  for each failed single event or chain; for a chain settled by a lookup, one for each event
+  that does not match).
+  """
   def map(kind, events, results) do
+    with {:ok, outcomes} <- outcomes(kind, events, results) do
+      case Enum.flat_map(outcomes, & &1.reported) do
+        [] -> {:ok, outcomes |> per_item() |> Enum.map(fn {:stored, entry} -> entry end)}
+        errors -> {:error, Enum.sort_by(errors, & &1.index)}
+      end
+    end
+  end
+
+  @doc """
+  For a generic action (research-6je.46): `{:ok, results}` with one result for each event,
+  in list order. A stored event gives `%{id, timestamp, status}` (`created` or `exists`); an
+  event that was not stored gives `%{id, status, error}`, where `error` is the
+  `AshTigerBeetle.Error.CreateTransfer` or `CreateAccount` that names it. `{:error, errors}`
+  only when the outcome is unknown (a failed lookup).
+  """
+  def per_event(kind, events, results) do
+    with {:ok, outcomes} <- outcomes(kind, events, results) do
+      {:ok,
+       outcomes
+       |> per_item()
+       |> Enum.map(fn
+         {:stored, entry} -> entry
+         {:refused, error} -> %{id: error.id, status: error.status, error: error}
+       end)}
+    end
+  end
+
+  # Each group: `items`, one {index, {:stored, entry} | {:refused, error}} for each event,
+  # and `reported`, the errors a row action returns.
+  defp outcomes(kind, events, results) do
     items =
       events
       |> Enum.zip(results)
@@ -34,12 +69,17 @@ defmodule AshTigerBeetle.Changes.Results do
     {settled, to_look_up} = Enum.split_with(groups, &(not exists_caused?(&1)))
 
     with {:ok, looked_up} <- look_up(kind, to_look_up) do
-      outcomes =
-        Enum.map(settled, &outcome(kind, &1)) ++
-          Enum.map(to_look_up, &settle(kind, &1, looked_up))
-
-      collect(outcomes)
+      {:ok,
+       Enum.map(settled, &outcome(kind, &1)) ++
+         Enum.map(to_look_up, &settle(kind, &1, looked_up))}
     end
+  end
+
+  defp per_item(outcomes) do
+    outcomes
+    |> Enum.flat_map(& &1.items)
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.map(&elem(&1, 1))
   end
 
   ## Grouping
@@ -74,15 +114,25 @@ defmodule AshTigerBeetle.Changes.Results do
   defp outcome(kind, group) do
     cond do
       not failed?(group) ->
-        {:entries, Enum.map(group, &entry(&1, &1.result.timestamp, &1.result.status))}
+        %{items: Enum.map(group, &entry(&1, &1.result.timestamp, &1.result.status)), reported: []}
 
       not chain?(group) ->
         [item] = group
-        {:errors, [error(kind, item, item.result.status, nil)]}
+        error = error(kind, item, item.result.status, nil)
+        %{items: [{item.index, {:refused, error}}], reported: [error]}
 
       true ->
+        # Every event of a failed chain gets its own error with TigerBeetle's status; a row
+        # action reports only the cause's.
         cause = cause(group)
-        {:errors, [error(kind, cause, cause.result.status, range(group))]}
+
+        errors =
+          Map.new(group, &{&1.index, error(kind, &1, &1.result.status, range(group))})
+
+        %{
+          items: Enum.map(group, &{&1.index, {:refused, Map.fetch!(errors, &1.index)}}),
+          reported: [Map.fetch!(errors, cause.index)]
+        }
     end
   end
 
@@ -134,21 +184,24 @@ defmodule AshTigerBeetle.Changes.Results do
         end
       end)
 
-    if cause.index == hd(group).index and Enum.all?(verdicts, &(elem(&1, 1) == :exists)) do
-      {:entries,
-       Enum.map(group, fn item ->
-         timestamp =
-           if item.index == cause.index,
-             do: item.result.timestamp,
-             else: Map.fetch!(stored, item.struct.id).timestamp
+    # A matching event is stored: its result is `exists` with the stored timestamp, also when
+    # another event of the chain does not match.
+    timestamp = fn item ->
+      if item.index == cause.index,
+        do: item.result.timestamp,
+        else: Map.fetch!(stored, item.struct.id).timestamp
+    end
 
-         entry(item, timestamp, :exists)
-       end)}
+    items =
+      Enum.map(verdicts, fn
+        {item, :exists} -> entry(item, timestamp.(item), :exists)
+        {item, status} -> {item.index, {:refused, error(kind, item, status, range(group))}}
+      end)
+
+    if cause.index == hd(group).index and Enum.all?(verdicts, &(elem(&1, 1) == :exists)) do
+      %{items: items, reported: []}
     else
-      {:errors,
-       for {item, status} <- verdicts, status != :exists do
-         error(kind, item, status, range(group))
-       end}
+      %{items: items, reported: for({_, {:refused, error}} <- items, do: error)}
     end
   end
 
@@ -176,9 +229,12 @@ defmodule AshTigerBeetle.Changes.Results do
 
   defp range(group), do: hd(group).index..List.last(group).index
 
-  # With the event index, so entries of settled and looked-up groups sort into event order.
+  # With the event index, so the results of settled and looked-up groups sort into event
+  # order.
   defp entry(item, timestamp, status),
-    do: {item.index, %{id: ID.from_wire(item.struct.id), timestamp: timestamp, status: status}}
+    do:
+      {item.index,
+       {:stored, %{id: ID.from_wire(item.struct.id), timestamp: timestamp, status: status}}}
 
   defp error(kind, item, status, chain) do
     {operation, module} =
@@ -201,18 +257,5 @@ defmodule AshTigerBeetle.Changes.Results do
       chain: chain,
       vars: [status: status, index: item.index, operation: operation]
     )
-  end
-
-  defp collect(outcomes) do
-    {entries, errors} =
-      Enum.reduce(outcomes, {[], []}, fn
-        {:entries, e}, {entries, errors} -> {entries ++ e, errors}
-        {:errors, e}, {entries, errors} -> {entries, errors ++ e}
-      end)
-
-    case errors do
-      [] -> {:ok, entries |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1))}
-      errors -> {:error, Enum.sort_by(errors, & &1.index)}
-    end
   end
 end
