@@ -76,6 +76,7 @@ jobs:
         env:
           PROPERTY_RUNS: ${{ github.event_name == 'schedule' && '500' || '50' }}
           PROPERTY_COVERAGE: ${{ github.event_name == 'schedule' && '1' || '0' }}
+          PROPERTY_SHRINKS: "20"
 
       - name: TigerBeetle log on failure
         if: failure()

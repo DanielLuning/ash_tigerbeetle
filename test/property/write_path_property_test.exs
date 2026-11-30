@@ -53,12 +53,13 @@ defmodule AshTigerBeetle.Property.WritePathTest do
       end
 
     # max_shrinks: a long sequence shrinks slowly (PropEr's default is 500 steps; one
-    # failure took 1.7 hours to shrink in the break check).
+    # failure took 1.7 hours to shrink in the break check, and 100 steps up to 29 minutes).
+    # CI sets PROPERTY_SHRINKS lower; shrink a CI counterexample fully on a local run.
     assert PropCheck.quickcheck(property,
              numtests: runs,
              start_size: 20,
              max_size: 50,
-             max_shrinks: 100
+             max_shrinks: String.to_integer(System.get_env("PROPERTY_SHRINKS", "100"))
            ) == true
 
     # The model accepts any refusal of a new event, so a suite whose runs never reach a
