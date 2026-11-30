@@ -44,12 +44,15 @@ defmodule AshTigerBeetle.Property.WritePathTest do
         outcomes = PropertyModel.run_state().outcomes
         for o <- Enum.uniq(outcomes), do: :ets.update_counter(seen, o, 1, {o, 0})
 
+        for {ticket, _} <- Enum.uniq_by(PropertyModel.gaps(), &elem(&1, 0)),
+            do: :ets.update_counter(seen, {:gap, ticket}, 1, {{:gap, ticket}, 0})
+
         (result == :ok and problems == [])
         |> when_fail(report(cmds, history, result, problems))
         |> aggregate(command_names(cmds))
       end
 
-    assert PropCheck.quickcheck(property, numtests: runs, max_size: 40) == true
+    assert PropCheck.quickcheck(property, numtests: runs, start_size: 20, max_size: 50) == true
 
     # The model accepts any refusal of a new event, so a suite whose runs never reach a
     # rule passes without testing it: each outcome must occur in some run.
@@ -57,6 +60,11 @@ defmodule AshTigerBeetle.Property.WritePathTest do
       for o <- PropertyModel.required(),
           do: IO.puts("stat #{inspect(o)} #{:ets.lookup_element(seen, o, 2, 0)}")
     end
+
+    # PROPERTY_GAPS=report: the open tickets that these runs reached.
+    for [{{:gap, ticket}, n}] <-
+          :ets.match(seen, :"$1") |> Enum.filter(&match?([{{:gap, _}, _}], &1)),
+        do: IO.puts("gap #{ticket}: #{n} of #{runs} runs")
 
     never = Enum.reject(PropertyModel.required(), &:ets.member(seen, &1))
     assert never == [], "never reached in #{runs} runs: #{inspect(never)}"
