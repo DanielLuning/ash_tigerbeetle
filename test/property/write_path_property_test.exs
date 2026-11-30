@@ -4,7 +4,10 @@ defmodule AshTigerBeetle.Property.WritePathTest do
   # (test/support/property_model.ex).
   #
   #     mix test --only property                 # PROPERTY_RUNS=500 for a longer run
-  use AshTigerBeetle.Test.DataCase, async: false
+  #
+  # Not DataCase: each property run checks out its own sandbox connection, so no checkout
+  # holds it past the ownership timeout (120 s) in a long property.
+  use ExUnit.Case, async: false
   use PropCheck
   import PropCheck.StateM, only: [commands: 1, run_commands: 2, command_names: 1]
 
@@ -21,10 +24,25 @@ defmodule AshTigerBeetle.Property.WritePathTest do
     property =
       forall cmds <- commands(PropertyModel) do
         PropertyModel.reset(conn)
-        {history, _state, result} = run_commands(PropertyModel, cmds)
-        problems = if result == :ok, do: PropertyModel.check_balances(), else: []
+        # checkin is synchronous, so the next run can check out at once.
+        :ok = Ecto.Adapters.SQL.Sandbox.checkout(AshTigerBeetle.Test.Repo)
+
+        {history, result, problems} =
+          try do
+            {history, _state, result} = run_commands(PropertyModel, cmds)
+
+            problems =
+              if result == :ok,
+                do: PropertyModel.check_balances(),
+                else: PropertyModel.run_state().problems
+
+            {history, result, problems}
+          after
+            Ecto.Adapters.SQL.Sandbox.checkin(AshTigerBeetle.Test.Repo)
+          end
+
         outcomes = PropertyModel.run_state().outcomes
-        for o <- outcomes, do: :ets.insert(seen, {o})
+        for o <- Enum.uniq(outcomes), do: :ets.update_counter(seen, o, 1, {o, 0})
 
         (result == :ok and problems == [])
         |> when_fail(report(cmds, history, result, problems))
@@ -35,6 +53,11 @@ defmodule AshTigerBeetle.Property.WritePathTest do
 
     # The model accepts any refusal of a new event, so a suite whose runs never reach a
     # rule passes without testing it: each outcome must occur in some run.
+    if System.get_env("PROPERTY_STATS") do
+      for o <- PropertyModel.required(),
+          do: IO.puts("stat #{inspect(o)} #{:ets.lookup_element(seen, o, 2, 0)}")
+    end
+
     never = Enum.reject(PropertyModel.required(), &:ets.member(seen, &1))
     assert never == [], "never reached in #{runs} runs: #{inspect(never)}"
   end

@@ -76,6 +76,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     :retry_with_post_max,
     :retry_with_void_zero,
     :retry_after_post,
+    :later_amount_changed,
+    :later_post_max_same,
+    :later_post_max_changed,
+    :later_void_zero_same,
+    :later_void_zero_changed,
     :bulk_create_refused,
     :bulk_update_refused
   ]
@@ -125,14 +130,24 @@ defmodule AshTigerBeetle.Test.PropertyModel do
        {:call, __MODULE__, :open_wallet, [nat(), amount(), frequency([{5, false}, {1, true}])]}},
       {3, {:call, __MODULE__, :hold_wallet, [nat(), amount()]}},
       {3,
-       {:call, __MODULE__, :top_up, [nat(), nat(), amount(), frequency([{4, false}, {1, true}])]}},
+       {:call, __MODULE__, :top_up, [nat(), nat(), amount(), frequency([{1, false}, {1, true}])]}},
       {2, {:call, __MODULE__, :close, [nat(), nat()]}},
       {3, {:call, __MODULE__, :post_hold, [nat(), post_amount()]}},
       {2, {:call, __MODULE__, :void_hold, [nat()]}},
       {6,
        {:call, __MODULE__, :transfers, [path(), groups(), frequency([{6, false}, {1, true}])]}},
+      # A list of plain single events: each one alone, all valid.
+      {2, {:call, __MODULE__, :transfers, [path(), plain_singles(), false]}},
       {6, {:call, __MODULE__, :retry, [nat(), path(), variant(), field()]}},
-      {1, {:call, __MODULE__, :bulk, [oneof([:create, :update]), nat()]}}
+      {6,
+       {:call, __MODULE__, :chain_retry,
+        [
+          oneof([:plain, :post_max, :void_zero, :pending_posted]),
+          frequency([{3, :same}, {3, :change_later}, {1, variant()}]),
+          frequency([{3, :amount}, {1, field()}]),
+          path()
+        ]}},
+      {2, {:call, __MODULE__, :bulk, [oneof([:create, :update]), nat()]}}
     ])
   end
 
@@ -168,6 +183,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   end
 
   defp plain_event, do: {:plain, nat(), nat(), amount(), :plain}
+
+  defp plain_singles, do: let(es <- vector(3, plain_event()), do: Enum.map(es, &[&1]))
 
   defp event do
     frequency([
@@ -387,7 +404,10 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   def top_up(w, from, amount, reuse?) do
     s = run_state()
 
-    with %{} = wallet <- pick_wallet(w, & &1),
+    # A reuse needs a wallet with a top-up to reuse.
+    filter = if reuse?, do: &(&1[:top_ups] not in [nil, []]), else: & &1
+
+    with %{} = wallet <- pick_wallet(w, filter),
          from_id when not is_nil(from_id) <- pick(s.plain, from) do
       {transfer_id, retry?} =
         case {reuse?, wallet[:top_ups]} do
@@ -621,7 +641,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   def retry(i, path, variant, field) do
     s = run_state()
 
-    case pick(s.batches, i) do
+    # Only batches with a stored event: a retry of a batch that stored nothing predicts nothing.
+    stored_batches =
+      Enum.filter(s.batches, fn events -> Enum.any?(events, &stored?(:transfer, &1.id)) end)
+
+    case pick(stored_batches, i) do
       nil ->
         skipped(:retry)
 
@@ -631,6 +655,93 @@ defmodule AshTigerBeetle.Test.PropertyModel do
         send_transfers(path, events, prediction)
         retry_outcomes(events, variant, prediction)
         done()
+    end
+  end
+
+  # A valid two-event chain, sent and then retried at once with a variant. The second event
+  # (after the cause) is a plain Transfer, a post with AMOUNT_MAX or a void with amount 0:
+  # the rules of the lookup apply only after the cause, and a random batch reaches these
+  # cases too rarely (break check, research-6je.6.7).
+  def chain_retry(tail, variant, field, path) do
+    s = run_state()
+
+    with true <- length(s.plain) >= 2,
+         {:ok, last} <- chain_tail(tail, s) do
+      chain = [Map.put(fresh_plain(s), :flags, [:linked]), last]
+
+      case send_transfers(path, chain) do
+        {:ok, _} ->
+          update(&%{&1 | batches: &1.batches ++ [chain]})
+          outcome(:chain_stored)
+          if tail == :pending_posted, do: post_pending(last)
+          events = vary(chain, variant, field, s)
+          prediction = predict(:transfer, events)
+          send_transfers(path, events, prediction)
+          retry_outcomes(events, variant, prediction)
+
+          case {tail, variant, field} do
+            {:plain, :change_later, :amount} -> outcome(:later_amount_changed)
+            {:post_max, :same, _} -> outcome(:later_post_max_same)
+            {:post_max, :change_later, :amount} -> outcome(:later_post_max_changed)
+            {:void_zero, :same, _} -> outcome(:later_void_zero_same)
+            {:void_zero, :change_later, :amount} -> outcome(:later_void_zero_changed)
+            _ -> :ok
+          end
+
+        {:error, _} ->
+          outcome({:skipped, :chain_retry_refused})
+      end
+
+      done()
+    else
+      _ -> skipped(:chain_retry)
+    end
+  end
+
+  defp post_pending(pending) do
+    post = %{
+      id: AshTigerBeetle.ID.generate(),
+      pending_id: pending.id,
+      amount: @amount_max,
+      flags: [:post_pending_transfer]
+    }
+
+    send_transfers(:generic, [post])
+  end
+
+  defp chain_tail(:plain, s), do: {:ok, %{fresh_plain(s) | amount: 5}}
+
+  # A pending Transfer in the chain itself; it is posted before the retry (a retry after
+  # the state changed, design.md section 6, item 10).
+  defp chain_tail(:pending_posted, s),
+    do: {:ok, Map.merge(fresh_plain(s), %{amount: 9, code: 2, flags: [:pending]})}
+
+  # A hold of its own, stored first, so the post or void is valid.
+  defp chain_tail(kind, s) do
+    hold = Map.merge(fresh_plain(s), %{amount: 9, code: 2, flags: [:pending], user_data_64: 11})
+
+    case send_transfers(:generic, [hold]) do
+      {:ok, _} ->
+        update(&%{&1 | holds: &1.holds ++ [hold.id]})
+
+        {:ok,
+         if(kind == :post_max,
+           do: %{
+             id: AshTigerBeetle.ID.generate(),
+             pending_id: hold.id,
+             amount: @amount_max,
+             flags: [:post_pending_transfer]
+           },
+           else: %{
+             id: AshTigerBeetle.ID.generate(),
+             pending_id: hold.id,
+             amount: 0,
+             flags: [:void_pending_transfer]
+           }
+         )}
+
+      {:error, _} ->
+        :error
     end
   end
 
@@ -1042,6 +1153,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
         check_errors(requests, errors, before)
     end
 
+    if shape == :row, do: check_no_orphans(requests, reply, before)
+
     check_prediction(prediction, reply)
 
     case reply do
@@ -1049,6 +1162,24 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       {:error, errors} -> {:error, Enum.filter(errors, &tb_error?/1)}
     end
   end
+
+  # The wanted behaviour (Daniel, 2026-11-30; research-6je.43): a row action never leaves a
+  # stored event without its row. If the action returned an error (its row rolled back), it
+  # stored no new event. Today the extension breaks this for an unlinked list argument with a
+  # refused event, and for two changes on one action where the second is refused.
+  defp check_no_orphans(requests, {:error, _}, before) do
+    orphans =
+      for {kind, events} <- requests,
+          e <- events,
+          not MapSet.member?(before, {kind, e.id}),
+          stored?(kind, e.id),
+          do: {kind, e.id}
+
+    if orphans != [],
+      do: problem("the row rolled back, but these new events are stored: #{inspect(orphans)}")
+  end
+
+  defp check_no_orphans(_requests, {:ok, _}, _before), do: :ok
 
   defp check_entries(kind, events, entries, before) do
     if length(entries) != length(events) do
