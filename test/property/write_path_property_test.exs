@@ -52,7 +52,14 @@ defmodule AshTigerBeetle.Property.WritePathTest do
         |> aggregate(command_names(cmds))
       end
 
-    assert PropCheck.quickcheck(property, numtests: runs, start_size: 20, max_size: 50) == true
+    # max_shrinks: a long sequence shrinks slowly (PropEr's default is 500 steps; one
+    # failure took 1.7 hours to shrink in the break check).
+    assert PropCheck.quickcheck(property,
+             numtests: runs,
+             start_size: 20,
+             max_size: 50,
+             max_shrinks: 100
+           ) == true
 
     # The model accepts any refusal of a new event, so a suite whose runs never reach a
     # rule passes without testing it: each outcome must occur in some run.
@@ -66,8 +73,12 @@ defmodule AshTigerBeetle.Property.WritePathTest do
           :ets.match(seen, :"$1") |> Enum.filter(&match?([{{:gap, _}, _}], &1)),
         do: IO.puts("gap #{ticket}: #{n} of #{runs} runs")
 
-    never = Enum.reject(PropertyModel.required(), &:ets.member(seen, &1))
-    assert never == [], "never reached in #{runs} runs: #{inspect(never)}"
+    # PROPERTY_COVERAGE=0 skips this check (CI on push, 50 runs: the rarest outcomes occur
+    # in about 5 of 100 runs, so 50 runs can miss one with no defect). On by default.
+    if System.get_env("PROPERTY_COVERAGE") != "0" do
+      never = Enum.reject(PropertyModel.required(), &:ets.member(seen, &1))
+      assert never == [], "never reached in #{runs} runs: #{inspect(never)}"
+    end
   end
 
   defp report(cmds, history, result, problems) do

@@ -4,10 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The long property run (build plan S6): 500 runs with the coverage check.
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
 
 jobs:
   bench-compile:
     # Keeps the benchmark project (bench/) compiling; it does not run the benchmark.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -65,7 +70,12 @@ jobs:
       # The test replica (design.md section 13, item 4): started once, before mix test.
       - run: mix ash_tigerbeetle.start --detach
 
+      # The property suite (test/property): 50 runs on each push; 500 runs with the
+      # coverage check each night (the rarest outcomes occur in about 5 of 100 runs).
       - run: mix test
+        env:
+          PROPERTY_RUNS: ${{ github.event_name == 'schedule' && '500' || '50' }}
+          PROPERTY_COVERAGE: ${{ github.event_name == 'schedule' && '1' || '0' }}
 
       - name: TigerBeetle log on failure
         if: failure()
@@ -74,6 +84,7 @@ jobs:
   recipes:
     # The recipe demos (build plan, section 5): a separate project on the public API, with
     # its own replica, so a later slice cannot break a finished recipe.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
