@@ -54,6 +54,8 @@ defmodule AshTigerBeetle.MixProject do
       {:nimble_options, "~> 1.2"},
       {:telemetry, "~> 1.3"},
       {:simple_sat, "~> 0.1", only: :test},
+      # GPL 3.0 (PropCheck and PropEr); test only, so Hex does not ship it (design.md 13, item 15).
+      {:propcheck, "~> 1.5", only: :test},
       {:ex_doc, "~> 0.38", only: :dev, runtime: false}
     ]
   end
