@@ -36,9 +36,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   #     builds on purpose come from TigerBeetle and name the event.
   #   * Input that cannot reach its field (a nil amount, a value out of range) is an error
   #     before any request (design.md section 4.2; section 16).
-  #   * Retries follow the idempotency rule (Daniel, 2026-11-30; research-6je.29): the same
-  #     ids with the same input give the stored result with no second row change; other
-  #     input gives an error and changes nothing. This holds for a create and an update.
+  #   * A resend of a saved row action (its reply was lost) gives TigerBeetle's answer for
+  #     the events it sends: `exists` is a success with the stored result, a different
+  #     field is an error that names the event and rolls the row back. Whether the resend
+  #     is identical, and what it does to the row, is the app's business (Daniel,
+  #     2026-11-30; research-6je.29); the test plays the app with `upsert?: true`.
   #   * Chain retries, id reuse and retries of refused events are predicted exactly
   #     (design.md section 6, item 10; ADR 0007; design.md section 9, item 14). The oracle is
   #     TigerBeetle itself, never AshTigerBeetle.Exists: each stored event of the retry is
@@ -102,8 +104,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     :row_retry_exists,
     :row_retry_changed_refused,
     :topped_up,
-    :top_up_retry_exists,
-    :top_up_retry_changed_refused,
+    :top_up_retry_refused,
     :closed,
     :close_refused,
     :posted_hold,
@@ -146,8 +147,6 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # Outcomes that need an open ticket: excluded from the coverage check only when gaps are
   # reported (PROPERTY_GAPS=report).
   @gap_outcomes %{
-    row_retry_exists: "research-6je.29",
-    top_up_retry_exists: "research-6je.29",
     row_list_refused: "research-6je.43",
     retry_exists: "research-6je.46"
   }
@@ -482,9 +481,13 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     end
   end
 
-  # The idempotency rule for a saved create (research-6je.29): the same ids and the same
-  # input give the stored result (the Account and the Transfer `exists`) with the row
-  # unchanged; other input gives an error and changes nothing.
+  # A resend of a saved create (its first reply was lost). Whether a resend is identical,
+  # and what it does to the row, is the app's business (Daniel, 2026-11-30: the app writes
+  # the comparison; research-6je.29). The test plays the app: it resends with
+  # `upsert?: true`, the form that reaches TigerBeetle (research-6je.29 probe). The
+  # extension's requirement: TigerBeetle's answer for each resent event is the result.
+  # `exists` for both events is a success with the stored timestamps; a different field is
+  # an error that names the event, and the row rolls back to its stored values.
   def retry_row(w, changed?) do
     case pick_wallet(w, &(&1[:input] != nil)) do
       nil ->
@@ -494,24 +497,31 @@ defmodule AshTigerBeetle.Test.PropertyModel do
         input =
           if changed?, do: %{wallet.input | deposit: wallet.input.deposit + 1}, else: wallet.input
 
-        {reply, _calls} =
-          create_wallet(input, %{id: wallet.id, account_id: wallet.account_id}, retry: true)
+        ids = %{id: wallet.id, account_id: wallet.account_id}
+        {account, transfer} = wallet_events(input, ids)
+        verdicts = {oracle(:account, account), oracle(:transfer, transfer)}
+        {reply, _calls} = create_wallet(input, ids, retry: true)
 
-        case {changed?, reply} do
-          {false, {:ok, _}} ->
+        case {verdicts, reply} do
+          {{:exists, :exists}, {:ok, _}} ->
+            # What a successful resend writes to the row is the app's business (here the
+            # default upsert writes the resent input): take the row as it is.
+            [row] = Wallet |> Ash.Query.filter(id == ^wallet.id) |> Ash.read!()
+            update_wallet(wallet.id, &%{&1 | deposit: row.deposit})
             outcome(:row_retry_exists)
 
-          {false, {:error, e}} ->
-            gap(
-              "research-6je.29",
-              "a retry of a saved create with the same input failed: #{inspect(e)}"
+          {{:exists, status}, {:error, _}} when status != :exists ->
+            if refused_by_tigerbeetle?(reply, transfer.id, status: status),
+              do: outcome(:row_retry_changed_refused),
+              else:
+                problem(
+                  "a resend of a saved create: expected #{status} on the Transfer, got #{inspect(reply)}"
+                )
+
+          {verdicts, reply} ->
+            problem(
+              "a resend of a saved create: TigerBeetle answers #{inspect(verdicts)}, the action gave #{inspect(reply)}"
             )
-
-          {true, {:error, _}} ->
-            outcome(:row_retry_changed_refused)
-
-          {true, {:ok, _}} ->
-            problem("a retry of a saved create with other input succeeded")
         end
 
         check_row(wallet.id)
@@ -519,16 +529,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     end
   end
 
-  defp create_wallet(input, ids, opts \\ []) do
-    changeset =
-      Wallet
-      |> Ash.Changeset.for_create(input.action, %{
-        ledger: input.ledger,
-        deposit: input.deposit,
-        from_account_id: input.from_id
-      })
-      |> Ash.Changeset.force_change_attributes(ids)
-
+  # The Account and the Transfer that the :open or :hold action sends.
+  defp wallet_events(input, ids) do
     account = %{id: ids.account_id, ledger: input.ledger, code: 10, flags: []}
 
     transfer =
@@ -559,9 +561,25 @@ defmodule AshTigerBeetle.Test.PropertyModel do
           }
       end
 
+    {account, transfer}
+  end
+
+  defp create_wallet(input, ids, opts \\ []) do
+    changeset =
+      Wallet
+      |> Ash.Changeset.for_create(input.action, %{
+        ledger: input.ledger,
+        deposit: input.deposit,
+        from_account_id: input.from_id
+      })
+      |> Ash.Changeset.force_change_attributes(ids)
+
+    {account, transfer} = wallet_events(input, ids)
+    create_opts = if opts[:retry], do: [upsert?: true], else: []
+
     result =
       send_and_check(:row, :static, [{:account, [account]}, {:transfer, [transfer]}], fn ->
-        Ash.create(changeset)
+        Ash.create(changeset, create_opts)
       end)
 
     {reply, _calls} = result
@@ -593,38 +611,43 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     result
   end
 
-  # mode :new sends a new top-up. :retry_same resends the last top-up with the same ids and
-  # input: the idempotency rule wants the stored result and no second row change
-  # (research-6je.29). :retry_changed resends it with another amount: an error, nothing
-  # changed.
+  # mode :new sends a new top-up. :retry_same and :retry_changed resend the last top-up id
+  # through the action (its first reply was lost), with the same or another amount. The
+  # action builds its event from the row as it is now (user_data_64 is the new deposit),
+  # so a resend can differ from the stored event: that is the app's business
+  # (research-6je.29). The extension's requirement: TigerBeetle's answer for the event the
+  # action sends is the result; on an error the row rolls back.
   def top_up(w, from, amount, mode) do
     s = run_state()
     filter = if mode == :new, do: & &1, else: &(&1[:last_top_up] != nil)
 
     with %{} = wallet <- pick_wallet(w, filter),
          from_id when not is_nil(from_id) <- pick(s.plain, from) do
-      # A retry sends what the first try sent (the same Transfer, as stored), or that with
-      # another amount.
-      event =
+      {id, from_id, amount} =
         case mode do
           :new ->
-            %{
-              id: AshTigerBeetle.ID.generate(),
-              debit_account_id: from_id,
-              credit_account_id: wallet.account_id,
-              amount: amount,
-              ledger: s.ledger,
-              code: 3,
-              user_data_64: wallet.deposit + amount
-            }
+            {AshTigerBeetle.ID.generate(), from_id, amount}
 
           :retry_same ->
-            wallet.last_top_up
+            {wallet.last_top_up.id, wallet.last_top_up.debit_account_id,
+             wallet.last_top_up.amount}
 
           :retry_changed ->
-            %{wallet.last_top_up | amount: wallet.last_top_up.amount + 1}
+            {wallet.last_top_up.id, wallet.last_top_up.debit_account_id,
+             wallet.last_top_up.amount + 1}
         end
 
+      event = %{
+        id: id,
+        debit_account_id: from_id,
+        credit_account_id: wallet.account_id,
+        amount: amount,
+        ledger: s.ledger,
+        code: 3,
+        user_data_64: wallet.deposit + amount
+      }
+
+      expected = if mode == :new, do: :created, else: oracle(:transfer, event)
       record = wallet_record(wallet.id)
 
       {reply, _calls} =
@@ -638,8 +661,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
           |> Ash.update()
         end)
 
-      case {mode, reply} do
-        {:new, {:ok, _}} ->
+      case {expected, reply} do
+        {:created, {:ok, _}} ->
           update_wallet(
             wallet.id,
             &Map.merge(&1, %{deposit: event.user_data_64, last_top_up: event})
@@ -647,26 +670,32 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
           outcome(:topped_up)
 
-        {:new, {:error, e}} ->
+        {:created, {:error, e}} ->
           problem("a valid top-up was refused: #{inspect(summary(e))}")
 
-        {:retry_same, {:ok, _}} ->
+        {:exists, {:ok, _}} ->
+          # The row change of a true resend is the app's business: take the row as it is.
+          update_wallet(wallet.id, &%{&1 | deposit: event.user_data_64})
           outcome(:top_up_retry_exists)
 
-        {:retry_same, {:error, e}} ->
-          gap(
-            "research-6je.29",
-            "a retry of a committed top-up with the same input failed: #{inspect(summary(e))}"
+        {:exists, {:error, e}} ->
+          problem(
+            "a top-up resend that TigerBeetle answers exists failed: #{inspect(summary(e))}"
           )
 
-        {:retry_changed, {:error, _}} ->
-          outcome(:top_up_retry_changed_refused)
+        {status, {:error, _}} ->
+          if refused_by_tigerbeetle?(reply, event.id, status: status),
+            do: outcome(:top_up_retry_refused),
+            else:
+              problem(
+                "a top-up resend: expected #{status} on the Transfer, got #{inspect(reply)}"
+              )
 
-        {:retry_changed, {:ok, _}} ->
-          problem("a retry of a committed top-up with another amount succeeded")
+        {status, {:ok, _}} ->
+          problem("a top-up resend that TigerBeetle answers #{status} succeeded")
       end
 
-      # The row keeps the deposit of the first try in every retry case.
+      # On an error the row rolls back to its stored deposit.
       check_row(wallet.id)
       done()
     else
@@ -2434,12 +2463,17 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   # The reply is an error that holds a TigerBeetle error naming the event (and only
   # TigerBeetle errors), with `fields` when given.
-  defp refused_by_tigerbeetle?({:error, errors}, id, opts \\ []) do
+  defp refused_by_tigerbeetle?(reply, id, opts \\ [])
+
+  defp refused_by_tigerbeetle?({:error, errors}, id, opts) do
     Enum.any?(
       errors,
-      &(tb_error?(&1) and &1.id == id and (opts[:fields] == nil or &1.fields == opts[:fields]))
+      &(tb_error?(&1) and &1.id == id and (opts[:fields] == nil or &1.fields == opts[:fields]) and
+          (opts[:status] == nil or &1.status == opts[:status]))
     )
   end
+
+  defp refused_by_tigerbeetle?({:ok, _}, _id, _opts), do: false
 
   defp expect_ok({:ok, _}, name), do: outcome(name)
 
