@@ -2267,7 +2267,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       range = elem(hd(group), 1)..elem(List.last(group), 1)
       chain? = length(group) > 1 or :linked in flags(elem(hd(group), 0))
       stored_at = Enum.find_index(group, fn {e, _} -> stored?(kind, e.id) end)
-      base = %{range: range, chain?: chain?, kind: :stored}
+      # An open chain: its last event is linked (TigerBeetle answers linked_event_chain_open).
+      open? = :linked in flags(elem(List.last(group), 0))
+      base = %{range: range, chain?: chain?, open?: open?, kind: :stored}
 
       cond do
         stored_at == nil ->
@@ -2437,9 +2439,17 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
               Map.new(range, fn i ->
                 cond do
-                  Map.has_key?(by_index, i) -> {i, by_index[i]}
-                  g.cause_status == :exists -> {i, :exists}
-                  true -> {i, {:refused, :linked_event_failed, if(g.chain?, do: range)}}
+                  Map.has_key?(by_index, i) ->
+                    {i, by_index[i]}
+
+                  g.cause_status == :exists ->
+                    {i, :exists}
+
+                  g[:open?] and i == range.last ->
+                    {i, {:refused, :linked_event_chain_open, range}}
+
+                  true ->
+                    {i, {:refused, :linked_event_failed, if(g.chain?, do: range)}}
                 end
               end)
           end
