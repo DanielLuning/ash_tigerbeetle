@@ -81,6 +81,38 @@ defmodule AshTigerBeetle.Changes.UpdateTest do
       refute_transfer(t)
     end
 
+    # research-6je.27: Type.Amount checks the result of an atomic expression in the
+    # database, before the write. Ash does not set the field on this error (fields: nil),
+    # as for its own types. The recipe Order (R8) tests the other end, below 0.
+    test "an atomic expression above 2^128 - 1 is invalid input, before any TigerBeetle call" do
+      ledger = fresh_ledger()
+      max = AshTigerBeetle.Type.Amount.amount_max()
+      {wallet, from} = wallet!(ledger, max - 1)
+      t = ID.generate()
+
+      result =
+        assert_tigerbeetle_calls([], fn ->
+          top_up(wallet, %{transfer_id: t, from_account_id: from, amount: 5})
+        end)
+
+      assert {:error, %Ash.Error.Invalid{errors: [error]}} = result
+
+      assert %Ash.Error.Changes.InvalidChanges{
+               message: "must be from 0 to 2^128 - 1",
+               fields: nil
+             } = error
+
+      assert Ash.get!(Wallet, wallet.id).deposit == max - 1
+      refute_transfer(t)
+
+      # 2^128 - 1 itself passes the range check; here the u64 field user_data_64, which
+      # the spec fills from the deposit, refuses it.
+      assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.InvalidAttribute{} = e]}} =
+               top_up(wallet, %{transfer_id: t, from_account_id: from, amount: 1})
+
+      assert e.message =~ "user_data_64"
+    end
+
     test "the Account change works on an update action" do
       ledger = fresh_ledger()
       {wallet, _from} = wallet!(ledger)

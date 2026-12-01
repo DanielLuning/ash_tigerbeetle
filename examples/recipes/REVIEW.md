@@ -312,6 +312,16 @@ range should fail as an invalid-input error before the write. The remedy is open
 `lib/ash/type/integer.ex:41`); a Postgres check constraint is the other option. The last
 test of `order_test.exs` pins today's error and changes with the fix.
 
+**Fixed** in `research-6je.27`: `Type.Amount` now has `apply_atomic_constraints/2`, so the
+correction of 51 fails before the write with `Ash.Error.Invalid` and
+`Ash.Error.Changes.InvalidChanges` ("must be from 0 to 2^128 - 1"), class `invalid`. Ash
+does not set the field (`fields` is `nil`), the same as for its own `Integer` type. Ash
+skips the check for `{:atomic, expr}` (`cast_atomic?: false`); the type's moduledoc shows
+an optional check constraint for that path, and the Order resource declares none. The
+check needs AshPostgres's `"ash-functions"`; the constraint `atomic_range_check?: false`
+turns it off for a repo without it.
+`Type.ID` needs nothing: its `uuid` column holds only 128-bit values.
+
 ## Across the recipes
 
 All eight recipes are possible with the extension after S5, with the public API only. No
@@ -322,7 +332,7 @@ for 0.17.9 held: the stored balancing amounts, the failing index and status of e
 The findings, by verdict:
 
 * **New ticket (defect):** the range check for atomic expressions on `Type.Amount` (R8),
-  `research-6je.27`, placed before X1.
+  `research-6je.27`, placed before X1 (fixed).
 * **New ticket (retry gap):** a retry with the same ids of a create whose row was saved
   fails on the row key and never reaches TigerBeetle (R1, added after the review).
   `upsert?: true` makes it reach TigerBeetle, which answers `exists`, but the default form

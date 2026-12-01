@@ -92,10 +92,11 @@ defmodule Recipes.OrderTest do
     assert %{amount: 10_000, fee: 50} = Ash.get!(Recipes.Order, ctx.order.id)
   end
 
-  # Found in R8 (REVIEW.md): an atomic_update that takes an Amount below 0 is written by
-  # Postgres and refused only when Ash reads the value back, as an Unknown error, before
-  # any TigerBeetle request. The row stays as it was. This test records the behaviour.
-  test "a correction larger than the stored fee fails before TigerBeetle, as an Unknown error",
+  # Found in R8 (REVIEW.md), fixed in research-6je.27: Type.Amount checks the result of an
+  # atomic expression in the database, so a fee below 0 is invalid input before the write
+  # and before any TigerBeetle request. Ash does not set the field on this error
+  # (fields: nil), as for its own types. The row stays as it was.
+  test "a correction larger than the stored fee fails before TigerBeetle, as invalid input",
        ctx do
     input = %{
       amount_transfer_id: AshTigerBeetle.ID.generate(),
@@ -104,8 +105,13 @@ defmodule Recipes.OrderTest do
       fee_correction: 51
     }
 
-    assert {:error, %Ash.Error.Unknown{errors: [%Ash.Error.Unknown.InvalidStoredValue{}]}} =
+    assert {:error, %Ash.Error.Invalid{errors: [error]}} =
              assert_tigerbeetle_calls([], fn -> Recipes.correct_order(ctx.order, input) end)
+
+    assert %Ash.Error.Changes.InvalidChanges{
+             message: "must be from 0 to 2^128 - 1",
+             fields: nil
+           } = error
 
     assert %{fee: 50} = Ash.get!(Recipes.Order, ctx.order.id)
     refute_transfer(input.fee_transfer_id)

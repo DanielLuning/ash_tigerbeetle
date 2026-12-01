@@ -122,6 +122,14 @@ not a change that computes the value in Elixir from the row it read. Ash refuses
 change on an atomic action, which protects against two updates at once overwriting each
 other. A bulk update is refused before any request.
 
+An `AshTigerBeetle.Type.Amount` attribute checks the result of an `atomic_update` expression
+in the database: a value below 0 or above 2^128 - 1 fails the action as invalid input
+before the write and before any request. The check needs `"ash-functions"` in the repo's
+`installed_extensions/0` (AshPostgres's installer adds it); without it, set
+`constraints: [atomic_range_check?: false]` on the attribute. Ash skips this check for an
+expression given as `{:atomic, expr}` (`cast_atomic?: false`); the type's moduledoc shows a
+check constraint for that case.
+
 ## No destroy actions
 
 The ledger is immutable: TigerBeetle never deletes an Account or a Transfer. A destroy action
