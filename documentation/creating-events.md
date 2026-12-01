@@ -69,6 +69,49 @@ Transfer change: two changes would send two requests, which cannot be one chain 
 error). Independent Transfers, where each may succeed or fail on its own, go through the
 generic action `AshTigerBeetle.Actions.CreateTransfers`, which writes no row.
 
+## Fields that every Transfer shares: defaults
+
+The Transfers of one chain often share a ledger and a code. The `defaults` option sets
+them once; each static spec takes the fields it does not set itself:
+
+```elixir
+create :pay do
+  accept [:ledger, :amount, :fee]
+  argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+  argument :fee_transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+  change create_transfers(
+           transfers: [
+             [id: {:attribute, :id}, credit_account_id: {:attribute, :seller_account_id},
+              amount: {:attribute, :amount}, flags: [:linked]],
+             [id: {:argument, :fee_transfer_id}, credit_account_id: {:attribute, :fee_account_id},
+              amount: {:attribute, :fee}, code: 2]
+           ],
+           defaults: [
+             debit_account_id: {:argument, :from_account_id},
+             ledger: {:attribute, :ledger},
+             code: 1
+           ]
+         )
+end
+```
+
+The second Transfer sets its own `code`, so it sends code 2. A default takes the same
+sources as a spec field, and the same compile-time checks run on the result.
+
+* Only `debit_account_id`, `credit_account_id`, `ledger`, `code`, `user_data_128`,
+  `user_data_64` and `user_data_32` take a default. `id`, `amount`, `flags`, `pending_id`,
+  `timeout` and `timestamp` stay on each spec: a default for one of them is a compile
+  error.
+* A post or void spec takes the defaults too. Its `ledger`, `code` and account ids must
+  then equal those of the pending Transfer. TigerBeetle 0.17.9 accepts equal values, also
+  in one linked chain with the pending Transfer.
+* A list argument (`transfers: {:argument, name}`) takes no defaults: a compile error. Set
+  the fields on each element. `defaults: []` is the same as no defaults.
+
+`create_accounts/1` takes `defaults` too, for `ledger`, `code` and the three user data
+fields.
+
 ## Patterns that are not all-or-nothing
 
 These patterns can still leave stored events without a row. The extension cannot detect

@@ -26,6 +26,10 @@ defmodule AshTigerBeetle.Resource.Builtins do
   `change create_transfers(opts)` is the same change as
   `change {AshTigerBeetle.Changes.CreateTransfers, opts}`. The tuple form stays valid.
 
+  Both take the `:defaults` option of their change: fields that every static spec takes
+  when it does not set them, for example
+  `create_transfers(transfers: [...], defaults: [ledger: {:attribute, :ledger}, code: 1])`.
+
   ## Import
 
   The `AshTigerBeetle.Resource` extension imports this module into every resource that

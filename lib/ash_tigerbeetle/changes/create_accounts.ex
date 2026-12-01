@@ -37,6 +37,17 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
       not mix with static specs. A `nil` or empty list sends no request. An error on an
       element has the path `[name, index]` and the struct field in `fields`.
 
+    * `:defaults` - fields that every static spec takes when it does not set them itself,
+      with the same sources: `ledger`, `code`, `user_data_128`, `user_data_64` and
+      `user_data_32`. A field a spec sets wins. Any other field cannot have a default (a
+      compile error). A list argument takes no defaults (a compile error);
+      `defaults: []` is no defaults.
+
+          change create_accounts(
+                   accounts: [[id: {:attribute, :cash_id}], [id: {:attribute, :bonus_id}, code: 11]],
+                   defaults: [ledger: {:attribute, :ledger}, code: 10]
+                 )
+
   ## Behaviour
 
   The change sends one `create_accounts` request in an `after_action` hook, inside the

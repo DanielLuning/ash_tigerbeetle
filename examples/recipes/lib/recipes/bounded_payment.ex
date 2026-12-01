@@ -20,7 +20,7 @@ defmodule Recipes.BoundedPayment do
     data_layer: AshPostgres.DataLayer,
     extensions: [AshTigerBeetle.Resource]
 
-  import Recipes.Spec, only: [transfer: 5, void: 3]
+  import Recipes.Spec, only: [void: 3]
 
   postgres do
     table "bounded_payments"
@@ -61,28 +61,71 @@ defmodule Recipes.BoundedPayment do
   @amount {:attribute, :amount}
   @limit {:attribute, :limit}
 
+  # research-6je.33: the five Transfers share ledger and code, so they come from defaults.
+  # The void takes them too: TigerBeetle accepts a void whose ledger and code equal the
+  # pending Transfer's.
+  @defaults [ledger: {:attribute, :ledger}, code: 1]
+
   @credit_side [
-    transfer(:id, :source_account_id, :destination_account_id, @amount, [:linked]),
-    transfer(:limit_transfer_id, :control_account_id, :operator_account_id, @limit, [:linked]),
-    transfer(:check_transfer_id, :destination_account_id, :control_account_id, @amount_max, [
-      :linked,
-      :balancing_debit,
-      :pending
-    ]),
+    [
+      id: {:attribute, :id},
+      debit_account_id: {:attribute, :source_account_id},
+      credit_account_id: {:attribute, :destination_account_id},
+      amount: @amount,
+      flags: [:linked]
+    ],
+    [
+      id: {:attribute, :limit_transfer_id},
+      debit_account_id: {:attribute, :control_account_id},
+      credit_account_id: {:attribute, :operator_account_id},
+      amount: @limit,
+      flags: [:linked]
+    ],
+    [
+      id: {:attribute, :check_transfer_id},
+      debit_account_id: {:attribute, :destination_account_id},
+      credit_account_id: {:attribute, :control_account_id},
+      amount: @amount_max,
+      flags: [:linked, :balancing_debit, :pending]
+    ],
     void(:void_transfer_id, :check_transfer_id, [:linked]),
-    transfer(:reset_transfer_id, :operator_account_id, :control_account_id, @limit, [])
+    [
+      id: {:attribute, :reset_transfer_id},
+      debit_account_id: {:attribute, :operator_account_id},
+      credit_account_id: {:attribute, :control_account_id},
+      amount: @limit
+    ]
   ]
 
   @debit_side [
-    transfer(:id, :destination_account_id, :source_account_id, @amount, [:linked]),
-    transfer(:limit_transfer_id, :operator_account_id, :control_account_id, @limit, [:linked]),
-    transfer(:check_transfer_id, :control_account_id, :destination_account_id, @amount_max, [
-      :linked,
-      :balancing_credit,
-      :pending
-    ]),
+    [
+      id: {:attribute, :id},
+      debit_account_id: {:attribute, :destination_account_id},
+      credit_account_id: {:attribute, :source_account_id},
+      amount: @amount,
+      flags: [:linked]
+    ],
+    [
+      id: {:attribute, :limit_transfer_id},
+      debit_account_id: {:attribute, :operator_account_id},
+      credit_account_id: {:attribute, :control_account_id},
+      amount: @limit,
+      flags: [:linked]
+    ],
+    [
+      id: {:attribute, :check_transfer_id},
+      debit_account_id: {:attribute, :control_account_id},
+      credit_account_id: {:attribute, :destination_account_id},
+      amount: @amount_max,
+      flags: [:linked, :balancing_credit, :pending]
+    ],
     void(:void_transfer_id, :check_transfer_id, [:linked]),
-    transfer(:reset_transfer_id, :control_account_id, :operator_account_id, @limit, [])
+    [
+      id: {:attribute, :reset_transfer_id},
+      debit_account_id: {:attribute, :control_account_id},
+      credit_account_id: {:attribute, :operator_account_id},
+      amount: @limit
+    ]
   ]
 
   actions do
@@ -90,12 +133,12 @@ defmodule Recipes.BoundedPayment do
 
     create :pay_to_credit_balance do
       accept @accept
-      change create_transfers(transfers: @credit_side)
+      change create_transfers(transfers: @credit_side, defaults: @defaults)
     end
 
     create :pay_to_debit_balance do
       accept @accept
-      change create_transfers(transfers: @debit_side)
+      change create_transfers(transfers: @debit_side, defaults: @defaults)
     end
   end
 end
