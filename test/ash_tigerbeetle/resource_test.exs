@@ -484,4 +484,271 @@ defmodule AshTigerBeetle.ResourceTest do
                    fn -> compile(body) end
     end
   end
+
+  describe "the defaults option (research-6je.33)" do
+    for {label, change, pattern} <- [
+          {"a default id",
+           quote(
+             do: create_transfers(transfers: [[amount: 1]], defaults: [id: {:attribute, :id}])
+           ), ~r/defaults: id cannot have a default; set it on each spec/},
+          {"a default amount",
+           quote(
+             do: create_transfers(transfers: [[id: {:attribute, :id}]], defaults: [amount: 1])
+           ), ~r/defaults: amount cannot have a default/},
+          {"default flags",
+           quote(
+             do:
+               create_transfers(
+                 transfers: [[id: {:attribute, :id}, amount: 1]],
+                 defaults: [flags: [:linked]]
+               )
+           ), ~r/defaults: flags cannot have a default/},
+          {"a default pending_id",
+           quote(
+             do:
+               create_transfers(
+                 transfers: [[id: {:attribute, :id}, amount: 1]],
+                 defaults: [pending_id: {:attribute, :id}]
+               )
+           ), ~r/defaults: pending_id cannot have a default/},
+          {"a default timeout",
+           quote(
+             do:
+               create_transfers(
+                 transfers: [[id: {:attribute, :id}, amount: 1]],
+                 defaults: [timeout: 10]
+               )
+           ), ~r/defaults: timeout cannot have a default/},
+          {"a default timestamp",
+           quote(
+             do:
+               create_transfers(
+                 transfers: [[id: {:attribute, :id}, amount: 1]],
+                 defaults: [timestamp: 1]
+               )
+           ), ~r/defaults: timestamp cannot have a default/},
+          {"a default Account id",
+           quote(do: create_accounts(accounts: [[ledger: 1]], defaults: [id: {:attribute, :id}])),
+           ~r/defaults: id cannot have a default/},
+          {"default Account flags",
+           quote(
+             do:
+               create_accounts(
+                 accounts: [[id: {:attribute, :id}]],
+                 defaults: [flags: [:history]]
+               )
+           ), ~r/defaults: flags cannot have a default/},
+          {"a default Account balance",
+           quote(
+             do:
+               create_accounts(
+                 accounts: [[id: {:attribute, :id}]],
+                 defaults: [debits_posted: 0]
+               )
+           ), ~r/defaults: debits_posted cannot have a default/},
+          {"an Account field in Transfer defaults",
+           quote(
+             do:
+               create_transfers(
+                 transfers: [[id: {:attribute, :id}, amount: 1]],
+                 defaults: [debits_posted: 0]
+               )
+           ), ~r/defaults: unknown transfer field\(s\) \[:debits_posted\]/},
+          {"defaults that are not a keyword list",
+           quote(
+             do:
+               create_transfers(
+                 transfers: [[id: {:attribute, :id}, amount: 1]],
+                 defaults: :ledger
+               )
+           ), ~r/defaults: expected a keyword list of transfer fields/},
+          {"a field twice in defaults",
+           quote(
+             do:
+               create_transfers(
+                 transfers: [[id: {:attribute, :id}, amount: 1]],
+                 defaults: [ledger: 1, ledger: 2]
+               )
+           ), ~r/defaults: ledger is given more than once/},
+          {"a default from an unknown attribute",
+           quote(
+             do:
+               create_transfers(
+                 transfers: [[id: {:attribute, :id}, amount: 1]],
+                 defaults: [ledger: {:attribute, :nope}]
+               )
+           ), ~r/defaults: ledger: the resource has no attribute :nope/},
+          {"a default account id from an attribute without the id type",
+           quote(
+             do:
+               create_transfers(
+                 transfers: [[id: {:attribute, :id}, amount: 1]],
+                 defaults: [debit_account_id: {:attribute, :name}]
+               )
+           ), ~r/defaults: debit_account_id: attribute :name must have the type/},
+          {"a default constant out of range",
+           quote(
+             do:
+               create_transfers(
+                 transfers: [[id: {:attribute, :id}, amount: 1]],
+                 defaults: [code: 70_000]
+               )
+           ), ~r/defaults: code: expected an integer from 0 to 65535/},
+          {"defaults with a list argument",
+           quote(
+             do:
+               create_transfers(
+                 transfers: {:argument, :transfers},
+                 defaults: [ledger: 1, code: 1]
+               )
+           ), ~r/defaults: a list argument \(transfers: \{:argument, name\}\) takes no defaults/},
+          {"the tuple form with a default amount",
+           quote(
+             do:
+               {AshTigerBeetle.Changes.CreateTransfers,
+                transfers: [[id: {:attribute, :id}]], defaults: [amount: 1]}
+           ), ~r/defaults: amount cannot have a default/}
+        ] do
+      test "#{label} does not compile" do
+        change = unquote(Macro.escape(change))
+
+        body =
+          postgres_resource(
+            quote do
+              create :c do
+                argument :transfers, {:array, AshTigerBeetle.Transfer}
+                change unquote(change)
+              end
+            end
+          )
+
+        assert_raise Spark.Error.DslError, unquote(Macro.escape(pattern)), fn ->
+          compile(body)
+        end
+      end
+    end
+
+    defp compiled_events(body) do
+      {{:module, module, _, _}, _} = compile(body)
+
+      for action <- Ash.Resource.Info.actions(module),
+          %Ash.Resource.Change{change: {_, opts}} <- Map.get(action, :changes, []),
+          plan = opts[:__plan__],
+          plan != nil,
+          into: %{},
+          do: {action.name, plan}
+    end
+
+    test "each static spec takes the fields it does not set; a field a spec sets wins" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              argument :from, AshTigerBeetle.Type.ID
+
+              change create_transfers(
+                       transfers: [
+                         [id: {:attribute, :id}, amount: 1, flags: [:linked]],
+                         [id: {:attribute, :id}, amount: 2, code: 9, user_data_32: 3]
+                       ],
+                       defaults: [ledger: 7, code: 1, debit_account_id: {:argument, :from}]
+                     )
+            end
+          end
+        )
+
+      assert %{c: [kind: :transfer, events: [first, second]]} = compiled_events(body)
+
+      assert first == [
+               id: {:attribute, :id},
+               amount: {:constant, 1},
+               flags: {:constant, [:linked]},
+               ledger: {:constant, 7},
+               code: {:constant, 1},
+               debit_account_id: {:argument, :from}
+             ]
+
+      assert second == [
+               id: {:attribute, :id},
+               amount: {:constant, 2},
+               code: {:constant, 9},
+               user_data_32: {:constant, 3},
+               ledger: {:constant, 7},
+               debit_account_id: {:argument, :from}
+             ]
+    end
+
+    test "Account defaults compile into each Account spec" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              change create_accounts(
+                       accounts: [[id: {:attribute, :id}], [id: {:attribute, :id}, code: 2]],
+                       defaults: [ledger: 1, code: 10, user_data_64: 4]
+                     )
+            end
+          end
+        )
+
+      assert %{c: [kind: :account, events: [first, second]]} = compiled_events(body)
+
+      assert first == [
+               id: {:attribute, :id},
+               ledger: {:constant, 1},
+               code: {:constant, 10},
+               user_data_64: {:constant, 4}
+             ]
+
+      assert second == [
+               id: {:attribute, :id},
+               code: {:constant, 2},
+               ledger: {:constant, 1},
+               user_data_64: {:constant, 4}
+             ]
+    end
+
+    test "defaults: [] is no defaults, also with a list argument" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              change create_transfers(
+                       transfers: [[id: {:attribute, :id}, amount: 1]],
+                       defaults: []
+                     )
+            end
+
+            create :l do
+              argument :transfers, {:array, AshTigerBeetle.Transfer}
+              change create_transfers(transfers: {:argument, :transfers}, defaults: [])
+            end
+          end
+        )
+
+      assert %{
+               c: [kind: :transfer, events: [[id: {:attribute, :id}, amount: {:constant, 1}]]],
+               l: [kind: :transfer, list: :transfers]
+             } = compiled_events(body)
+    end
+
+    test "the compile-time warnings see the fields from defaults" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              argument :led, :integer
+
+              change create_transfers(
+                       transfers: [[id: {:attribute, :id}, amount: 1]],
+                       defaults: [ledger: arg(:led)]
+                     )
+            end
+          end
+        )
+
+      warnings = ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
+      assert warnings =~ "transfers[0]: ledger uses an Ash template"
+    end
+  end
 end

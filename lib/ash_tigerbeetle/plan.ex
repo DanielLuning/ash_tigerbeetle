@@ -128,6 +128,94 @@ defmodule AshTigerBeetle.Plan do
        "#{inspect(option(kind))} must be a non-empty list of #{kind} specs, or " <>
          "{:argument, name} for an argument of type {:array, #{inspect(struct_type(kind))}}"}
 
+  # The fields a `defaults` option may set (research-6je.33, Daniel 2026-12-01): ledger,
+  # code, the two account ids and the user data. id, amount, flags, pending_id and timeout
+  # stay on each spec. Fields named in neither list (timestamp, the Account balances) are
+  # refused too: a later change can allow them, a later refusal would break resources.
+  @default_fields [
+    account: [:ledger, :code, :user_data_128, :user_data_64, :user_data_32],
+    transfer: [
+      :debit_account_id,
+      :credit_account_id,
+      :ledger,
+      :code,
+      :user_data_128,
+      :user_data_64,
+      :user_data_32
+    ]
+  ]
+
+  @doc "The fields a `defaults` option may set."
+  def default_fields(kind), do: Keyword.fetch!(@default_fields, kind)
+
+  @doc """
+  Applies the `defaults` option of a change to its static specs, before `compile/3`
+  (research-6je.33). Each spec keeps its own fields, in its order, and takes the defaults it
+  does not set. `nil` and `[]` are no defaults. Returns `{:ok, specs}` or
+  `{:error, message}`. A spec that is not a keyword list stays as it is, for `compile/3` to
+  refuse.
+  """
+  def apply_defaults(_kind, specs, defaults, _lookup) when defaults in [nil, []],
+    do: {:ok, specs}
+
+  def apply_defaults(kind, {:argument, _name}, _defaults, _lookup),
+    do:
+      {:error,
+       "defaults: a list argument (#{option(kind)}: {:argument, name}) takes no defaults; " <>
+         "set the fields on each element of the list"}
+
+  def apply_defaults(kind, specs, defaults, lookup) do
+    with :ok <- check_defaults(kind, defaults),
+         :ok <- check_default_sources(kind, defaults, lookup) do
+      {:ok, if(is_list(specs), do: Enum.map(specs, &merge_defaults(&1, defaults)), else: specs)}
+    end
+  end
+
+  defp check_defaults(kind, defaults) do
+    known = Keyword.keys(fields(kind))
+    allowed = default_fields(kind)
+
+    cond do
+      not Keyword.keyword?(defaults) ->
+        {:error, "defaults: expected a keyword list of #{kind} fields, got: #{inspect(defaults)}"}
+
+      (unknown = defaults |> Keyword.keys() |> Enum.reject(&(&1 in known))) != [] ->
+        {:error,
+         "defaults: unknown #{kind} field(s) #{inspect(unknown)}; the fields that take a " <>
+           "default are #{inspect(allowed)}"}
+
+      (refused = Enum.find(Keyword.keys(defaults), &(&1 not in allowed))) != nil ->
+        {:error,
+         "defaults: #{refused} cannot have a default; set it on each spec. The fields that " <>
+           "take a default are #{inspect(allowed)}"}
+
+      (twice = Keyword.keys(defaults) -- Enum.uniq(Keyword.keys(defaults))) != [] ->
+        {:error, "defaults: #{hd(twice)} is given more than once"}
+
+      true ->
+        :ok
+    end
+  end
+
+  # The same source checks as a spec's fields, with errors that name defaults, not the
+  # first spec that takes the value.
+  defp check_default_sources(kind, defaults, lookup) do
+    known = fields(kind)
+
+    Enum.reduce_while(defaults, :ok, fn {field, value}, :ok ->
+      case compile_source(kind, field, known[field], value, lookup) do
+        {:ok, _source} -> {:cont, :ok}
+        {:error, message} -> {:halt, {:error, "defaults: #{field}: #{message}"}}
+      end
+    end)
+  end
+
+  defp merge_defaults(spec, defaults) do
+    if Keyword.keyword?(spec),
+      do: spec ++ Keyword.drop(defaults, Keyword.keys(spec)),
+      else: spec
+  end
+
   @doc "The typed struct of a kind."
   def struct_type(:account), do: AshTigerBeetle.Account
   def struct_type(:transfer), do: AshTigerBeetle.Transfer
