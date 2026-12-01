@@ -74,20 +74,9 @@ defmodule AshTigerBeetle.Changes.TracerTest do
     assert lookup(:transfer, error.id) == nil
   end
 
-  test "the after_action hooks run in change order: a Transfer before its Account fails" do
-    ledger = fresh_ledger()
-    from = account!(ledger)
-
-    assert {:error,
-            %Ash.Error.Invalid{
-              errors: [
-                %Error.CreateTransfer{status: :credit_account_not_found, fields: [:account_id]}
-              ]
-            }} =
-             open(:open_transfer_first, %{ledger: ledger, deposit: 5, from_account_id: from})
-
-    assert Ash.read!(Wallet) == []
-  end
+  # research-6je.34: a Transfer change before an Account change does not compile any more
+  # (AshTigerBeetle.ResourceTest, "the Transfer change runs last"). The order of the
+  # after_action hooks is pinned in AshTigerBeetle.Changes.EmitOrderTest.
 
   test "every field source reaches TigerBeetle: attribute, argument, constant, function, flags" do
     ledger = fresh_ledger()

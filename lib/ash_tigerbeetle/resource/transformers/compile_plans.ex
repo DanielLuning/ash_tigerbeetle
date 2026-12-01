@@ -160,6 +160,9 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
       for %Ash.Resource.Change{change: {Changes.CreateTransfers, opts}} <- changes,
           do: opts[:__plan__]
 
+    account_changes =
+      Enum.count(changes, &match?(%Ash.Resource.Change{change: {Changes.CreateAccounts, _}}, &1))
+
     cond do
       length(plans) > 1 ->
         {:error,
@@ -171,6 +174,20 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
              "second would leave the first stored behind a rolled-back row. Put all " <>
              "Transfers in one change as one linked chain"
          )}
+
+      # research-6je.34, item 2 (Daniel, 2026-12-01): one Account change for each action,
+      # as for Transfers.
+      account_changes > 1 ->
+        {:error,
+         error(
+           resource,
+           action,
+           "an action takes one AshTigerBeetle.Changes.CreateAccounts change: two changes send " <>
+             "two requests. Put all Accounts in one change"
+         )}
+
+      (later = change_after_transfers(changes)) != nil ->
+        {:error, error(resource, action, after_transfers_message(later))}
 
       Enum.any?(plans, &static_not_one_chain?/1) ->
         {:error,
@@ -185,6 +202,28 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
       true ->
         {:ok, %{action | changes: changes}}
     end
+  end
+
+  # research-6je.34, item 1 (Daniel, 2026-12-01): the Transfer change runs last. A change
+  # after it adds its after_action hook after the Transfer change's hook, so it runs after
+  # TigerBeetle stored the Transfers, and when it fails the row rolls back while the
+  # Transfers stay (ADR 0002, a step after the Transfer change). No exemptions: a reorder
+  # always works. A validation after it is allowed. An Account change is not checked: an
+  # unreferenced Account is normal.
+  defp change_after_transfers(changes) do
+    changes
+    |> Enum.drop_while(
+      &(not match?(%Ash.Resource.Change{change: {Changes.CreateTransfers, _}}, &1))
+    )
+    |> Enum.drop(1)
+    |> Enum.find(&match?(%Ash.Resource.Change{}, &1))
+  end
+
+  defp after_transfers_message(%Ash.Resource.Change{change: {module, _opts}}) do
+    "AshTigerBeetle.Changes.CreateTransfers must be the last change of the action, but " <>
+      "#{inspect(module)} comes after it. A later change runs after TigerBeetle stored the " <>
+      "Transfers, and when it fails, the row rolls back while the Transfers stay (ADR 0002). " <>
+      "Move #{inspect(module)} before the Transfer change; a validation may stay after it"
   end
 
   defp static_not_one_chain?(kind: :transfer, events: events) do

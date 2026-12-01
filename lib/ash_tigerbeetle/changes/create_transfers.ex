@@ -76,6 +76,12 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   the record's metadata `:tigerbeetle_transfers` holds `%{id: id, timestamp: timestamp,
   status: status}` for each Transfer, in list order. There is no timeout.
 
+  The change must be the last change of the action, because a change after it runs after
+  TigerBeetle stored the Transfers and, when it fails, rolls back the row while the
+  Transfers stay (ADR 0002). A change after it does not compile; a validation after it is
+  allowed. An `emit` is a change. A resource-level change whose `on` covers the action runs
+  after it too, and gives a compile warning.
+
   Documented gap (ADR 0002): the database commit can fail after TigerBeetle stored the
   Transfer.
 
