@@ -25,7 +25,7 @@ destination Transfer in one chain. Each action is a static list of Transfer spec
 computes the destination amount: the source amount times the rate, rounded down. Tests:
 both chains with balances on all four Accounts, one `create_transfers` call each, and two
 failures: no liquidity on the destination ledger (index 1, chain `0..1`, both ids not
-stored), and the spread past the source Account's credits (index 1, chain `0..2`). Three
+stored), and the spread past the source Account's credits (index 1, chain `0..2`). Four
 more tests retry an exchange whose row was saved (added after the review; see Friction).
 
 **By hand.**
@@ -65,6 +65,11 @@ more tests retry an exchange whose row was saved (added after the review; see Fr
     refusal (with new ids for a state refusal), after an unknown outcome, and after the
     commit gap of ADR 0002, which the retry repairs.
   * No guide says to use `upsert?: true`, and the library does not test it.
+  * Fixed by `research-6je.29`: ids.md, "Retries", gives the pattern (`upsert? true`,
+    `upsert_fields []`, and an `upsert_condition` the app writes over every stored input),
+    and the library tests pin it. The fourth retry test here uses it on the call: the same
+    input answers `exists`; the rate 82.421351 gives `StaleRecord`, and the row keeps its
+    rate.
 * The recipe text says to round in favour of the liquidity Account, but its example rounds
   824213.5 up to 824214, in favour of `A₂`. This is a mismatch in TigerBeetle's docs, not in
   TigerBeetle. The demo rounds down.

@@ -2,6 +2,8 @@ defmodule Recipes.CurrencyExchangeTest do
   # R1 (research-6je.17): https://docs.tigerbeetle.com/coding/recipes/currency-exchange/
   use Recipes.DataCase, async: true
 
+  require Ash.Expr
+
   alias AshTigerBeetle.Error
 
   # The recipe's example: 100.00 USD at 1.00 USD = 82.42135 INR, both at asset scale 2.
@@ -143,6 +145,46 @@ defmodule Recipes.CurrencyExchangeTest do
 
       assert %Error.CreateTransfer{status: :exists_with_different_amount, index: 0} = error
       assert %{source_amount: 10_000} = Ash.get!(Recipes.CurrencyExchange, ctx.retry.id)
+    end
+
+    # research-6je.29: the retry pattern of ids.md ("Retries"), passed on the call. The row
+    # keeps its values, and the app's comparison refuses any changed stored input.
+    test "the documented pattern: the same input gives exists, other input an error", ctx do
+      condition =
+        Ash.Expr.expr(
+          id == upsert_conflict(:id) and
+            destination_transfer_id == upsert_conflict(:destination_transfer_id) and
+            source_account_id == upsert_conflict(:source_account_id) and
+            source_liquidity_account_id == upsert_conflict(:source_liquidity_account_id) and
+            destination_liquidity_account_id ==
+              upsert_conflict(:destination_liquidity_account_id) and
+            destination_account_id == upsert_conflict(:destination_account_id) and
+            source_ledger == upsert_conflict(:source_ledger) and
+            destination_ledger == upsert_conflict(:destination_ledger) and
+            source_amount == upsert_conflict(:source_amount) and
+            rate == upsert_conflict(:rate)
+        )
+
+      opts = [upsert?: true, upsert_fields: [], upsert_condition: condition]
+
+      assert {:ok, exchange} =
+               assert_tigerbeetle_calls([create_transfers: 1, lookup_transfers: 1], fn ->
+                 Recipes.exchange(ctx.retry, opts)
+               end)
+
+      assert [%{status: :exists}, %{status: :exists}] =
+               exchange.__metadata__.tigerbeetle_transfers
+
+      # A rate that rounds to the same destination amount: TigerBeetle would answer exists,
+      # so only the comparison refuses it.
+      assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} =
+               assert_tigerbeetle_calls([], fn ->
+                 Recipes.exchange(%{ctx.retry | rate: Decimal.new("82.421351")}, opts)
+               end)
+
+      assert %{rate: rate} = Ash.get!(Recipes.CurrencyExchange, ctx.retry.id)
+      assert Decimal.equal?(rate, @rate)
+      assert_account(ctx.a1, debits_posted: 10_000)
     end
   end
 end

@@ -57,17 +57,22 @@ outcome (for example `AshTigerBeetle.Error.Client` with `:connection_stopped`), 
 the same id is safe: TigerBeetle answers `exists`, which is a success, and stores nothing
 twice.
 
-The failed action rolls back its row, so the row cannot hold the id for the retry (ADR
-0004). Keep the id where the retry can find it: generate it in the caller and pass it as
-an argument or an accepted attribute, for example from an idempotency key of the request.
-The same holds for the elements of a list argument: give each element its id before the
-call, and send the same ids again.
+A failed action rolls back its row, so the row cannot hold the id for the retry (ADR
+0004). And when the reply was lost after the commit, the caller does not have the row. So
+keep the id where the retry can find it: generate it in the caller and pass it as an
+argument or an accepted attribute, for example from an idempotency key of the request. A
+retry passes every id again, never through the default: a default makes a new id, and a
+new id is a new event. The same holds for the elements of a list argument: give each
+element its id before the call, and send the same ids again.
 
 ## Retries
 
-When you do not know whether a request was stored, retry with the same ids, never with new
-ones. TigerBeetle answers `exists` for an event it stored, and `exists` is a success. A
-retry with new ids stores the events a second time.
+When you do not know whether a request was stored, retry with the same ids and the same
+input, never with new ids. TigerBeetle answers `exists` for an event it stored, and
+`exists` is a success. A retry with new ids stores the events a second time.
+
+The rule for a retry: the same ids and the same input give the stored result. Other input
+gives an error and changes nothing.
 
 * `AshTigerBeetle.Error.Client` with `:not_running`, `:too_much_data`, `:invalid_operation`,
   `:invalid_data_size` or a release status: nothing was stored.
@@ -82,6 +87,117 @@ retry with new ids stores the events a second time.
   (a closed Account, a changed balance, a posted pending Transfer): the extension checks the
   stored events with one lookup. A chain sent again with other events is not a retry; each
   event that does not match gets its own error.
+* An Account that `exists` together with a Transfer that is `created` or `exists` is a
+  success. This happens when the first try stored the Account, TigerBeetle refused the
+  Transfer, and the row rolled back.
+
+### A create whose row may be saved
+
+The first try may have saved its row and its events, and only the reply was lost. Then a
+plain retry fails on the row key (`Ash.Error.Changes.InvalidAttribute`, "has already been
+taken"), and no request goes to TigerBeetle. The caller sees an error, although the events
+are stored.
+
+The extension has no retry code. The app writes the retry as an upsert with its own
+comparison:
+
+```elixir
+create :open do
+  accept [:id, :account_id, :ledger, :amount, :note]
+  argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+
+  upsert? true
+  upsert_fields []
+
+  upsert_condition expr(
+                     id == upsert_conflict(:id) and
+                       account_id == upsert_conflict(:account_id) and
+                       ledger == upsert_conflict(:ledger) and
+                       amount == upsert_conflict(:amount) and
+                       note == upsert_conflict(:note)
+                   )
+
+  change {AshTigerBeetle.Changes.CreateAccounts, accounts: [...]}
+  change {AshTigerBeetle.Changes.CreateTransfers, transfers: [...]}
+end
+```
+
+* `upsert_fields []` keeps the stored values, also the update timestamp. Postgres still
+  writes a new version of the row.
+* The `upsert_condition` compares every stored input: the stored row on the left,
+  `upsert_conflict(:field)` (the retry's value) on the right. `upsert_conflict` takes an
+  atom.
+* The same input: the changes run, and TigerBeetle answers `exists` for each event. The
+  action succeeds.
+* Other stored input: Ash refuses the upsert with `Ash.Error.Changes.StaleRecord`, before
+  any request. The error names no field. The row keeps its values.
+* A field missing from the condition is not checked: with `upsert_fields []` the retry
+  keeps the stored value and drops the new one without an error.
+* A nullable field needs the nil-safe form, because `nil == nil` is not true in the
+  database:
+
+  ```elixir
+  ((is_nil(owner_id) and is_nil(upsert_conflict(:owner_id))) or
+     owner_id == upsert_conflict(:owner_id))
+  ```
+
+* An argument that the row does not store is not in the condition. TigerBeetle checks it:
+  a Transfer field gives an `exists_with_different_*` refusal, and the row rolls back. A
+  linked chain is checked by the lookup.
+* The same options work on the call, without an action of its own:
+  `Ash.create(changeset, upsert?: true, upsert_fields: [], upsert_condition: condition)`
+  (with `require Ash.Expr`).
+
+Do not combine the comparison with `return_skipped_upsert?`. With it, Ash returns the
+stored row instead of `StaleRecord`: the changes build their requests from the stored row,
+TigerBeetle answers `exists`, and the changed input is dropped without an error.
+
+A plain `upsert? true` with no comparison writes every given field onto the saved row. A
+field that TigerBeetle never sees is overwritten, and the action succeeds.
+
+#### By another identity
+
+With `upsert_identity` (for example an app key `:ref`), compare the id attributes as well.
+Without that comparison, a retry with the same key and a new id rewrites the row's primary
+key, TigerBeetle creates a second Transfer under the new id, and the action succeeds. The
+money moves twice. TigerBeetle deduplicates by id only; it cannot see the app's key.
+
+### An update
+
+Ash has no upsert for an update. A retry of a committed update runs the update again:
+TigerBeetle answers `exists`, but an expression such as `amount + ^arg(:by)` changes the
+row a second time. Then the row and the ledger disagree.
+
+So keep one row for each Transfer that moves money: a money move that changes row values is
+a create of its own row, and the create pattern above covers its retry. Use an update only
+for a row change that gives the same result when it runs twice.
+
+When an update must move money, the app can keep the last Transfer id on the row and skip
+the change when the update repeats it:
+
+```elixir
+change atomic_update(
+         :amount,
+         expr(
+           if is_nil(last_transfer_id) or last_transfer_id != ^arg(:transfer_id) do
+             amount + ^arg(:by)
+           else
+             amount
+           end
+         )
+       )
+
+change set_attribute(:last_transfer_id, arg(:transfer_id))
+```
+
+A field that TigerBeetle never sees needs an `error/2` expression for a repeat with other
+input. This guard covers only the immediate retry: after a later update with another
+Transfer id, a retry of the first update changes the row again.
+
+### Policies
+
+A simple policy check works on the retry, and a refused actor sends no request. A filter
+check that needs the row is refused before any write, as on a plain create (ADR 0005).
 
 ## Several Accounts
 
