@@ -154,8 +154,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     :input_out_of_range_refused,
     :empty_list,
     :bulk_create_refused,
-    :bulk_update_refused,
-    :bulk_destroy_refused
+    :bulk_update_refused
   ]
 
   # Outcomes that need an open ticket: excluded from the coverage check only when gaps are
@@ -243,7 +242,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
        {:call, __MODULE__, :failed_retry, [oneof([:transient, :validation]), boolean(), path()]}},
       {2, {:call, __MODULE__, :invalid_input, [oneof([:nil_amount, :out_of_range]), path()]}},
       {1, {:call, __MODULE__, :empty_list, [path()]}},
-      {4, {:call, __MODULE__, :bulk, [oneof([:create, :update, :destroy]), nat()]}}
+      {4, {:call, __MODULE__, :bulk, [oneof([:create, :update]), nat()]}}
     ])
   end
 
@@ -448,7 +447,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       else: %{a | flags: a.flags ++ [:credits_must_not_exceed_debits]}
   end
 
-  ## Commands: Wallet rows (the changes on create, update and destroy actions)
+  ## Commands: Wallet rows (the changes on create and update actions)
 
   def open_wallet(from, deposit, missing_from?) do
     case pick(run_state().plain, from) do
@@ -736,8 +735,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       {reply, _calls} =
         send_and_check(:row, :static, [{:transfer, [transfer]}], fn ->
           record
-          |> Ash.Changeset.for_destroy(:close, %{transfer_id: transfer_id, to_account_id: to_id})
-          |> Ash.destroy(return_destroyed?: true)
+          |> Ash.Changeset.for_update(:close, %{transfer_id: transfer_id, to_account_id: to_id})
+          |> Ash.update()
         end)
 
       cond do
@@ -750,14 +749,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
           )
 
         match?({:ok, _}, reply) ->
-          update(fn st ->
-            %{
-              st
-              | wallets: Map.delete(st.wallets, wallet.id),
-                wallet_order: st.wallet_order -- [wallet.id]
-            }
-          end)
-
+          # research-6je.49: a close is an update; the row stays, marked closed.
+          update(fn st -> put_in(st.wallets[wallet.id][:closed], true) end)
           outcome(:closed)
 
         true ->
@@ -1693,7 +1686,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     end
   end
 
-  def bulk(kind, w) when kind in [:update, :destroy] do
+  def bulk(:update, w) do
     s = run_state()
 
     with %{} = wallet <- pick_wallet(w, &(not &1.hold)),
@@ -1704,42 +1697,30 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       results =
         for strategy <- [[:atomic], [:stream], [:atomic, :stream]] do
           count_calls(fn ->
-            case kind do
-              :update ->
-                Ash.bulk_update(
-                  query,
-                  :top_up,
-                  %{transfer_id: transfer_id, from_account_id: from_id, amount: 1},
-                  return_errors?: true,
-                  strategy: strategy
-                )
-
-              :destroy ->
-                Ash.bulk_destroy(
-                  query,
-                  :close,
-                  %{transfer_id: transfer_id, to_account_id: from_id},
-                  return_errors?: true,
-                  strategy: strategy
-                )
-            end
+            Ash.bulk_update(
+              query,
+              :top_up,
+              %{transfer_id: transfer_id, from_account_id: from_id, amount: 1},
+              return_errors?: true,
+              strategy: strategy
+            )
           end)
         end
 
       cond do
         not Enum.all?(results, fn {r, _} -> bulk_refused?(r) end) ->
           problem(
-            "bulk #{kind} was not refused for every strategy: #{inspect(Enum.map(results, &elem(&1, 0)))}"
+            "bulk update was not refused for every strategy: #{inspect(Enum.map(results, &elem(&1, 0)))}"
           )
 
         not Enum.all?(results, fn {_, c} -> c == %{} end) ->
-          problem("a refused bulk #{kind} made requests")
+          problem("a refused bulk update made requests")
 
         raw_lookup(:transfer, transfer_id) != nil ->
-          problem("a refused bulk #{kind} stored its Transfer")
+          problem("a refused bulk update stored its Transfer")
 
         true ->
-          outcome(if kind == :update, do: :bulk_update_refused, else: :bulk_destroy_refused)
+          outcome(:bulk_update_refused)
       end
 
       check_row(wallet.id)
@@ -2603,8 +2584,10 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       {[], nil} ->
         :ok
 
-      {[row], %{deposit: d}} when row.deposit == d ->
-        :ok
+      {[row], %{deposit: d} = exp} when row.deposit == d ->
+        if row.closed == Map.get(exp, :closed, false),
+          do: :ok,
+          else: problem("row #{inspect(id)}: expected closed #{Map.get(exp, :closed, false)}")
 
       {rows, exp} ->
         problem(

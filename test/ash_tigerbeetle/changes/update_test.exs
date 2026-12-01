@@ -1,6 +1,7 @@
-defmodule AshTigerBeetle.Changes.UpdateDestroyTest do
-  # S4: the changes on update and destroy actions. Atomic (research-6je.4): atomic/3 adds
-  # the hook, and refuses the bulk marker Ash passes in a bulk update or destroy.
+defmodule AshTigerBeetle.Changes.UpdateTest do
+  # S4: the changes on update actions. Atomic (research-6je.4): atomic/3 adds the hook, and
+  # refuses the bulk marker Ash passes in a bulk update. A destroy action cannot hold the
+  # changes (research-6je.49): a close is an update that marks the row closed.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test,
@@ -113,8 +114,9 @@ defmodule AshTigerBeetle.Changes.UpdateDestroyTest do
     end
   end
 
-  describe "destroy" do
-    test "creates the Transfer from the row as it was before the delete" do
+  # research-6je.49: the ledger is immutable, so a row is closed, not deleted.
+  describe "close (an update that marks the row closed)" do
+    test "creates the Transfer and keeps the row, marked closed" do
       ledger = fresh_ledger()
       {wallet, from} = wallet!(ledger, 12)
       t = ID.generate()
@@ -122,49 +124,33 @@ defmodule AshTigerBeetle.Changes.UpdateDestroyTest do
       result =
         assert_tigerbeetle_calls([create_transfers: 1], fn ->
           wallet
-          |> Ash.Changeset.for_destroy(:close, %{transfer_id: t, to_account_id: from})
-          |> Ash.destroy(return_destroyed?: true)
+          |> Ash.Changeset.for_update(:close, %{transfer_id: t, to_account_id: from})
+          |> Ash.update()
         end)
 
-      assert {:ok, destroyed} = result
-      assert [%{id: ^t, status: :created}] = destroyed.__metadata__.tigerbeetle_transfers
+      assert {:ok, closed} = result
+      assert closed.closed
+      assert [%{id: ^t, status: :created}] = closed.__metadata__.tigerbeetle_transfers
       assert lookup(:transfer, t).amount == 12
       assert lookup(:account, wallet.account_id).debits_posted == 12
-      assert Ash.read!(Wallet) == []
+      assert Ash.get!(Wallet, wallet.id).closed
     end
 
-    test "a refused Transfer keeps the row" do
+    test "a refused Transfer leaves the row open" do
       ledger = fresh_ledger()
       {wallet, _from} = wallet!(ledger, 12)
+      t = ID.generate()
 
       assert {:error, %Ash.Error.Invalid{}} =
                wallet
-               |> Ash.Changeset.for_destroy(:close, %{
-                 transfer_id: ID.generate(),
+               |> Ash.Changeset.for_update(:close, %{
+                 transfer_id: t,
                  to_account_id: ID.generate()
                })
-               |> Ash.destroy()
+               |> Ash.update()
 
-      assert [%{id: id}] = Ash.read!(Wallet)
-      assert id == wallet.id
-    end
-
-    test "a bulk destroy is refused before any TigerBeetle call" do
-      ledger = fresh_ledger()
-      {wallet, from} = wallet!(ledger, 12)
-      args = %{transfer_id: ID.generate(), to_account_id: from}
-
-      for strategy <- [[:atomic], [:atomic_batches], [:stream]] do
-        result =
-          assert_tigerbeetle_calls([], fn ->
-            Ash.bulk_destroy(Wallet, :close, args, return_errors?: true, strategy: strategy)
-          end)
-
-        assert refused?(result), "not refused with strategy #{inspect(strategy)}"
-      end
-
-      assert [%{id: id}] = Ash.read!(Wallet)
-      assert id == wallet.id
+      refute Ash.get!(Wallet, wallet.id).closed
+      refute_transfer(t)
     end
   end
 

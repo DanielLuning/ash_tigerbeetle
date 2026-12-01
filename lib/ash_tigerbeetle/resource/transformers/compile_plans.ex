@@ -15,6 +15,15 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     AshTigerBeetle.Actions.CreateTransfers => :transfer
   }
 
+  # research-6je.49: the ledger is immutable, and a destroy action deletes the row that holds
+  # the ids of its events. A soft destroy (soft?: true) keeps the row, but is refused too: one
+  # rule (Daniel, 2026-12-01).
+  @destroy_message """
+  AshTigerBeetle changes go in create and update actions, not in destroy actions. The ledger \
+  is immutable, and a destroy action deletes the row that holds the ids of its events. To \
+  close a row, use an update action that marks it closed.\
+  """
+
   @impl true
   def after?(module), do: String.starts_with?(inspect(module), "Ash.Resource.Transformers.")
 
@@ -109,12 +118,15 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
       not Enum.any?(changes, &ours?/1) ->
         {:ok, action}
 
-      action.type not in [:create, :update, :destroy] ->
+      action.type == :destroy ->
+        {:error, error(resource, action, @destroy_message)}
+
+      action.type not in [:create, :update] ->
         {:error,
          error(
            resource,
            action,
-           "AshTigerBeetle changes go in create, update and destroy actions, not in #{action.type} actions"
+           "AshTigerBeetle changes go in create and update actions, not in #{action.type} actions"
          )}
 
       true ->
