@@ -45,7 +45,8 @@ defmodule AshTigerBeetle.Changes.DefaultsTest do
       defaults [:read]
 
       # A pending Transfer and its void in one linked chain. The void sets neither ledger
-      # nor code: it takes both from defaults, equal to the pending Transfer's.
+      # nor code nor the account ids: it takes them from defaults, equal to the pending
+      # Transfer's.
       create :hold_and_void do
         accept [:ledger, :deposit]
         argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
@@ -60,8 +61,6 @@ defmodule AshTigerBeetle.Changes.DefaultsTest do
                  transfers: [
                    [
                      id: {:attribute, :id},
-                     debit_account_id: {:argument, :from_account_id},
-                     credit_account_id: {:attribute, :account_id},
                      amount: {:attribute, :deposit},
                      flags: [:linked, :pending]
                    ],
@@ -72,13 +71,18 @@ defmodule AshTigerBeetle.Changes.DefaultsTest do
                      flags: [:void_pending_transfer]
                    ]
                  ],
-                 defaults: [ledger: {:attribute, :ledger}, code: 2]
+                 defaults: [
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   ledger: {:attribute, :ledger},
+                   code: 2
+                 ]
                )
       end
     end
   end
 
-  test "a pending Transfer and its void take ledger and code from defaults" do
+  test "a pending Transfer and its void take ledger, code and the account ids from defaults" do
     ledger = fresh_ledger()
     from = account!(ledger)
     void_id = AshTigerBeetle.ID.generate()
@@ -101,6 +105,8 @@ defmodule AshTigerBeetle.Changes.DefaultsTest do
     assert_transfer(void_id,
       ledger: ledger,
       code: 2,
+      debit_account_id: from,
+      credit_account_id: hold.account_id,
       pending_id: hold.id,
       flags: [:void_pending_transfer]
     )

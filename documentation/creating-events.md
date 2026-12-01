@@ -76,7 +76,7 @@ them once; each static spec takes the fields it does not set itself:
 
 ```elixir
 create :pay do
-  accept [:ledger, :amount, :fee]
+  accept [:ledger, :amount, :fee, :seller_account_id, :fee_account_id]
   argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
   argument :fee_transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
