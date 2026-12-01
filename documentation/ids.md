@@ -117,8 +117,8 @@ create :open do
                        note == upsert_conflict(:note)
                    )
 
-  change {AshTigerBeetle.Changes.CreateAccounts, accounts: [...]}
-  change {AshTigerBeetle.Changes.CreateTransfers, transfers: [...]}
+  change create_accounts(accounts: [...])
+  change create_transfers(transfers: [...])
 end
 ```
 

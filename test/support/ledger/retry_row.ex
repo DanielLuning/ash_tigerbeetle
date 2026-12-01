@@ -48,10 +48,11 @@ defmodule AshTigerBeetle.Test.Ledger.RetryRow do
 
   @accept [:id, :account_id, :ref, :ledger, :amount, :note, :owner_id]
 
-  @account_change {AshTigerBeetle.Changes.CreateAccounts,
-                   accounts: [
-                     [id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]
-                   ]}
+  @account_change create_accounts(
+                    accounts: [
+                      [id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]
+                    ]
+                  )
 
   @transfer [
     id: {:attribute, :id},
@@ -62,7 +63,7 @@ defmodule AshTigerBeetle.Test.Ledger.RetryRow do
     code: 1
   ]
 
-  @transfer_change {AshTigerBeetle.Changes.CreateTransfers, transfers: [@transfer]}
+  @transfer_change create_transfers(transfers: [@transfer])
 
   # The condition of :open_retry, for the other retry actions on the primary key.
   @same_input Ash.Expr.expr(
@@ -123,18 +124,19 @@ defmodule AshTigerBeetle.Test.Ledger.RetryRow do
 
       change @account_change
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                Keyword.put(@transfer, :flags, [:linked]),
-                [
-                  id: {:argument, :fee_transfer_id},
-                  debit_account_id: {:attribute, :account_id},
-                  credit_account_id: {:argument, :from_account_id},
-                  amount: 1,
-                  ledger: {:attribute, :ledger},
-                  code: 2
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 Keyword.put(@transfer, :flags, [:linked]),
+                 [
+                   id: {:argument, :fee_transfer_id},
+                   debit_account_id: {:attribute, :account_id},
+                   credit_account_id: {:argument, :from_account_id},
+                   amount: 1,
+                   ledger: {:attribute, :ledger},
+                   code: 2
+                 ]
+               ]
+             )
     end
 
     # The retry form by another identity: the condition compares the id attributes too.
@@ -202,17 +204,18 @@ defmodule AshTigerBeetle.Test.Ledger.RetryRow do
       argument :by, AshTigerBeetle.Type.Amount, allow_nil?: false
       change atomic_update(:amount, expr(amount + ^arg(:by)))
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:argument, :transfer_id},
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:attribute, :account_id},
-                  amount: {:argument, :by},
-                  ledger: {:attribute, :ledger},
-                  code: 3
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:argument, :transfer_id},
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   amount: {:argument, :by},
+                   ledger: {:attribute, :ledger},
+                   code: 3
+                 ]
+               ]
+             )
     end
 
     # The app's guard: the row keeps the last Transfer id, and the add is skipped when the
@@ -235,17 +238,18 @@ defmodule AshTigerBeetle.Test.Ledger.RetryRow do
 
       change set_attribute(:last_transfer_id, arg(:transfer_id))
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:argument, :transfer_id},
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:attribute, :account_id},
-                  amount: {:argument, :by},
-                  ledger: {:attribute, :ledger},
-                  code: 3
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:argument, :transfer_id},
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   amount: {:argument, :by},
+                   ledger: {:attribute, :ledger},
+                   code: 3
+                 ]
+               ]
+             )
     end
 
     # The guard for a field TigerBeetle never sees: a repeat with another note is an error.
@@ -271,17 +275,18 @@ defmodule AshTigerBeetle.Test.Ledger.RetryRow do
 
       change set_attribute(:last_transfer_id, arg(:transfer_id))
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:argument, :transfer_id},
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:attribute, :account_id},
-                  amount: 1,
-                  ledger: {:attribute, :ledger},
-                  code: 4
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:argument, :transfer_id},
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   amount: 1,
+                   ledger: {:attribute, :ledger},
+                   code: 4
+                 ]
+               ]
+             )
     end
   end
 
