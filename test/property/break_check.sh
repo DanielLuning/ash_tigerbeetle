@@ -4,9 +4,11 @@
 # ADR 0005 hook of the Transfer change.
 #
 # It plants one known break at a time in lib/ (a one-line patch), runs the property suite
-# with known gaps reported (PROPERTY_GAPS=report, so only a real problem can fail it), and
-# expects the suite to FAIL. A break whose run passes is a hole in the suite. The patched
-# files are restored after each break and on any exit.
+# with known gaps reported (PROPERTY_GAPS=report) and the coverage check off
+# (PROPERTY_COVERAGE=0), so only a real problem can fail it, and expects the suite to FAIL.
+# With the coverage check on, a run that only missed a rare outcome would count as caught.
+# A break whose run passes is a hole in the suite. The patched files are restored after
+# each break and on any exit.
 #
 #     test/property/break_check.sh                      # every break, 50 runs each
 #     RUNS=100 test/property/break_check.sh plain_amount void_zero
@@ -68,7 +70,7 @@ for name in $names; do
   fi
 
   start=$(date +%s)
-  if PROPERTY_GAPS=report PROPERTY_RUNS=$RUNS mix test test/property >"$OUT/$name.log" 2>&1; then
+  if PROPERTY_GAPS=report PROPERTY_COVERAGE=0 PROPERTY_RUNS=$RUNS mix test test/property >"$OUT/$name.log" 2>&1; then
     echo "$name: NOT CAUGHT in $RUNS runs ($(( $(date +%s) - start )) s) - a hole in the suite"
     holes=$((holes + 1))
   else

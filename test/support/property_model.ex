@@ -225,12 +225,12 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   ## The state machine (generator side: counts only)
 
-  def initial_state, do: %{accounts: 0}
+  def initial_state, do: %{accounts: 0, paid: 0}
 
   def command(%{accounts: n}) when n < 2,
     do: {:call, __MODULE__, :open_accounts, [account_specs(), boolean()]}
 
-  def command(_state) do
+  def command(state) do
     frequency([
       {2, {:call, __MODULE__, :open_accounts, [account_specs(), boolean()]}},
       {2, {:call, __MODULE__, :retry_accounts, [nat(), account_variant()]}},
@@ -259,7 +259,13 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       {4, {:call, __MODULE__, :bulk, [oneof([:create, :update]), nat()]}},
       {3,
        {:call, __MODULE__, :pay, [oneof([:pay, :pay_checked]), actor(), nat(), nat(), amount()]}},
-      {2, {:call, __MODULE__, :adjust, [actor(), nat(), nat(), nat(), amount()]}},
+      # :adjust needs a stored Payment, which only an owner :pay_checked stores. The
+      # generator counts those calls (state.paid) and offers :adjust only after one. The
+      # fixed-owner :pay_checked is there so that the two-step outcomes (:policy_adjusted,
+      # :policy_adjust_refused) occur in enough runs (research-6je.51); it models no domain.
+      {2, {:call, __MODULE__, :pay, [:pay_checked, :owner, nat(), nat(), amount()]}},
+      {if(state.paid > 0, do: 4, else: 0),
+       {:call, __MODULE__, :adjust, [actor(), nat(), nat(), nat(), amount()]}},
       {2, {:call, __MODULE__, :pay_many, [actor(), nat(), nat(), amount()]}}
     ])
   end
@@ -268,6 +274,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   def next_state(state, _result, {:call, _, :open_accounts, _}),
     do: %{state | accounts: state.accounts + 1}
+
+  def next_state(state, _result, {:call, _, :pay, [:pay_checked, :owner | _]}),
+    do: %{state | paid: state.paid + 1}
 
   def next_state(state, _result, _call), do: state
 
