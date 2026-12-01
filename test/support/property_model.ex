@@ -225,49 +225,89 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   ## The state machine (generator side: counts only)
 
-  def initial_state, do: %{accounts: 0}
+  # The counts are of calls, not of stored rows: a call that fails still counts (except an
+  # open_wallet from a missing Account, which is always refused), and the command it
+  # unlocks then records a skip, as before. They only keep the generator from drawing a
+  # command whose input cannot exist yet (research-6je.51): a skipped draw tests nothing,
+  # and the rare outcomes need the draws. `lists` counts only :transfers calls, although a
+  # chain_retry adds a batch too; so :retry can wait a little longer than it must. The
+  # measured rates (write_path_property_test.exs) include this.
+  def initial_state,
+    do: %{accounts: 0, paid: 0, wallets: 0, plain_wallets: 0, holds: 0, top_ups: 0, lists: 0}
 
   def command(%{accounts: n}) when n < 2,
     do: {:call, __MODULE__, :open_accounts, [account_specs(), boolean()]}
 
-  def command(_state) do
+  def command(state) do
     frequency([
       {2, {:call, __MODULE__, :open_accounts, [account_specs(), boolean()]}},
       {2, {:call, __MODULE__, :retry_accounts, [nat(), account_variant()]}},
       {5,
        {:call, __MODULE__, :open_wallet, [nat(), amount(), frequency([{5, false}, {1, true}])]}},
       {4, {:call, __MODULE__, :hold_wallet, [nat(), amount()]}},
-      {3, {:call, __MODULE__, :retry_row, [nat(), boolean()]}},
-      {6,
-       {:call, __MODULE__, :top_up,
-        [nat(), nat(), amount(), oneof([:new, :retry_same, :retry_changed])]}},
-      {3, {:call, __MODULE__, :close, [nat(), nat(), frequency([{4, false}, {1, true}])]}},
-      {3, {:call, __MODULE__, :post_hold, [nat(), post_amount()]}},
-      {2, {:call, __MODULE__, :void_hold, [nat()]}},
+      {on(state.wallets, 3), {:call, __MODULE__, :retry_row, [nat(), boolean()]}},
+      {on(state.wallets, 6),
+       {:call, __MODULE__, :top_up, [nat(), nat(), amount(), top_up_mode(state)]}},
+      # The refused close (a missing target Account) is 2 of 5 closes: :close_refused was
+      # among the rarest outcomes at 1 of 5.
+      {on(state.plain_wallets, 3),
+       {:call, __MODULE__, :close, [nat(), nat(), frequency([{3, false}, {2, true}])]}},
+      {on(state.holds, 3), {:call, __MODULE__, :post_hold, [nat(), post_amount()]}},
+      {on(state.holds, 2), {:call, __MODULE__, :void_hold, [nat()]}},
       {5,
-       {:call, __MODULE__, :transfers, [path(), groups(), frequency([{6, false}, {1, true}])]}},
+       {:call, __MODULE__, :transfers, [path(), groups(), frequency([{4, false}, {1, true}])]}},
       # A list of plain single events: each one alone, all valid.
       {2, {:call, __MODULE__, :transfers, [path(), plain_singles(), false]}},
       # One chain: the only list shape a row action may send.
       {2, {:call, __MODULE__, :transfers, [path(), one_chain(), false]}},
-      {5, {:call, __MODULE__, :retry, [nat(), path(), variant(), field()]}},
-      {8, {:call, __MODULE__, :chain_retry, [scenario(), path()]}},
+      {on(state.lists, 5), {:call, __MODULE__, :retry, [nat(), path(), variant(), field()]}},
+      {11, {:call, __MODULE__, :chain_retry, [scenario(), path()]}},
       {3,
        {:call, __MODULE__, :failed_retry, [oneof([:transient, :validation]), boolean(), path()]}},
       {2, {:call, __MODULE__, :invalid_input, [oneof([:nil_amount, :out_of_range]), path()]}},
       {1, {:call, __MODULE__, :empty_list, [path()]}},
-      {4, {:call, __MODULE__, :bulk, [oneof([:create, :update]), nat()]}},
+      {4, {:call, __MODULE__, :bulk, [bulk_kind(state), nat()]}},
       {3,
        {:call, __MODULE__, :pay, [oneof([:pay, :pay_checked]), actor(), nat(), nat(), amount()]}},
-      {2, {:call, __MODULE__, :adjust, [actor(), nat(), nat(), nat(), amount()]}},
+      # :adjust needs a stored Payment, which only an owner :pay_checked stores. The
+      # generator counts those calls (state.paid) and offers :adjust only after one. The
+      # fixed-owner :pay_checked is there so that the two-step outcomes (:policy_adjusted,
+      # :policy_adjust_refused) occur in enough runs (research-6je.51); it models no domain.
+      {2, {:call, __MODULE__, :pay, [:pay_checked, :owner, nat(), nat(), amount()]}},
+      {on(state.paid, 6), {:call, __MODULE__, :adjust, [actor(), nat(), nat(), nat(), amount()]}},
       {2, {:call, __MODULE__, :pay_many, [actor(), nat(), nat(), amount()]}}
     ])
   end
+
+  # PropEr drops an entry of weight 0 (proper_types.erl, weighted_union/1).
+  defp on(count, weight), do: if(count > 0, do: weight, else: 0)
+
+  defp top_up_mode(%{top_ups: 0}), do: :new
+  defp top_up_mode(_state), do: oneof([:new, :retry_same, :retry_changed])
+
+  defp bulk_kind(%{plain_wallets: 0}), do: :create
+  defp bulk_kind(_state), do: oneof([:create, :update])
 
   def precondition(_state, _call), do: true
 
   def next_state(state, _result, {:call, _, :open_accounts, _}),
     do: %{state | accounts: state.accounts + 1}
+
+  def next_state(state, _result, {:call, _, :pay, [:pay_checked, :owner | _]}),
+    do: %{state | paid: state.paid + 1}
+
+  # A wallet opened from a missing Account is refused, so it does not count.
+  def next_state(state, _result, {:call, _, :open_wallet, [_, _, false]}),
+    do: %{state | wallets: state.wallets + 1, plain_wallets: state.plain_wallets + 1}
+
+  def next_state(state, _result, {:call, _, :hold_wallet, _}),
+    do: %{state | wallets: state.wallets + 1, holds: state.holds + 1}
+
+  def next_state(state, _result, {:call, _, :top_up, [_, _, _, :new]}),
+    do: %{state | top_ups: state.top_ups + 1}
+
+  def next_state(state, _result, {:call, _, :transfers, _}),
+    do: %{state | lists: state.lists + 1}
 
   def next_state(state, _result, _call), do: state
 
@@ -279,7 +319,18 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   defp account_specs,
     do: let(s <- non_empty(list(frequency([{4, :plain}, {1, :limited}]))), do: Enum.take(s, 6))
 
-  defp account_variant, do: oneof([:same, :code, :user_data_64, :user_data_32, :ledger, :flags])
+  # :same is 3 of 8: :account_chain_retry_exists needs it and a chain (research-6je.51).
+  defp account_variant,
+    do:
+      frequency([
+        {3, :same},
+        {1, :code},
+        {1, :user_data_64},
+        {1, :user_data_32},
+        {1, :ledger},
+        {1, :flags}
+      ])
+
   defp amount, do: integer(1, 50)
   defp path, do: oneof([:generic, :fund_many])
   defp post_amount, do: oneof([:max, :exact, :partial, :too_much])
@@ -312,10 +363,10 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     do:
       frequency([
         {3, :same},
-        {2, :change_first},
+        {3, :change_first},
         {3, :change_later},
-        {2, :reuse_first},
-        {2, :prepend}
+        {3, :reuse_first},
+        {3, :prepend}
       ])
 
   defp field,

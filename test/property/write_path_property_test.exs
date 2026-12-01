@@ -44,6 +44,10 @@ defmodule AshTigerBeetle.Property.WritePathTest do
         outcomes = PropertyModel.run_state().outcomes
         for o <- Enum.uniq(outcomes), do: :ets.update_counter(seen, o, 1, {o, 0})
 
+        # Every skip, not one per run: a skipped draw is a command that tested nothing.
+        for {:skipped, name} <- outcomes,
+            do: :ets.update_counter(seen, {:skips, name}, 1, {{:skips, name}, 0})
+
         for {ticket, _} <- Enum.uniq_by(PropertyModel.gaps(), &elem(&1, 0)),
             do: :ets.update_counter(seen, {:gap, ticket}, 1, {{:gap, ticket}, 0})
 
@@ -67,6 +71,10 @@ defmodule AshTigerBeetle.Property.WritePathTest do
     if System.get_env("PROPERTY_STATS") do
       for o <- PropertyModel.required(),
           do: IO.puts("stat #{inspect(o)} #{:ets.lookup_element(seen, o, 2, 0)}")
+
+      for [{{:skips, name}, n}] <-
+            :ets.match(seen, :"$1") |> Enum.filter(&match?([{{:skips, _}, _}], &1)),
+          do: IO.puts("skips #{inspect(name)} #{n}")
     end
 
     # PROPERTY_GAPS=report: the open tickets that these runs reached.
@@ -75,7 +83,10 @@ defmodule AshTigerBeetle.Property.WritePathTest do
         do: IO.puts("gap #{ticket}: #{n} of #{runs} runs")
 
     # PROPERTY_COVERAGE=0 skips this check (CI on push, 50 runs: the rarest outcomes occur
-    # in about 5 of 100 runs, so 50 runs can miss one with no defect). On by default.
+    # in about 9 to 12 of 100 runs, so 50 runs can miss one with no defect). On by default.
+    # At 100 runs the chance that some outcome is missed with no defect was 1.8e-4 in a
+    # 500-run measurement (research-6je.51; target at most 1e-3). A change to the weights in
+    # PropertyModel.command/1 changes this: measure again with PROPERTY_STATS=1.
     if System.get_env("PROPERTY_COVERAGE") != "0" do
       never = Enum.reject(PropertyModel.required(), &:ets.member(seen, &1))
       assert never == [], "never reached in #{runs} runs: #{inspect(never)}"
