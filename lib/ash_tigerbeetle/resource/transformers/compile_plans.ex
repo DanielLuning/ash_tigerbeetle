@@ -122,7 +122,9 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
              inspect(Changes.Run.generic_options())}
 
         action.returns == nil ->
-          {:error, "the action must declare a return type, for example {:array, :map}"}
+          {:error,
+           "the action must declare a return type, for example " <>
+             "{:array, AshTigerBeetle.CreateTransferResult}"}
 
         true ->
           Plan.compile(kind, {:argument, name}, &lookup(dsl, action, &1))

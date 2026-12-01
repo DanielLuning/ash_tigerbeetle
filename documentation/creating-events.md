@@ -244,7 +244,7 @@ generic actions. They send one request for a list argument, write no row and ope
 transaction:
 
 ```elixir
-action :send_transfers, {:array, :map} do
+action :send_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
   argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
   run AshTigerBeetle.Actions.CreateTransfers
 end

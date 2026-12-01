@@ -18,12 +18,12 @@ defmodule Bench.Ledger.Guarded do
   end
 
   actions do
-    action :create_transfers, {:array, :map} do
+    action :create_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
       run AshTigerBeetle.Actions.CreateTransfers
     end
 
-    action :create_transfers_without, {:array, :map} do
+    action :create_transfers_without, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
       run fn _input, _context -> {:ok, []} end
     end

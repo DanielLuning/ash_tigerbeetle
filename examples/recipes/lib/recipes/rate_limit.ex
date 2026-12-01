@@ -17,7 +17,7 @@ defmodule Recipes.RateLimit do
   use Ash.Resource, domain: Recipes
 
   actions do
-    action :create_transfers, {:array, :map} do
+    action :create_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
       run AshTigerBeetle.Actions.CreateTransfers
     end

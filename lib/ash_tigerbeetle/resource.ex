@@ -43,6 +43,10 @@ defmodule AshTigerBeetle.Resource do
       `AshTigerBeetle.Changes.CreateTransfers` change and compiles their field plans, so an
       unknown field, a missing `id`, a missing attribute or argument, or an id attribute
       without the type `AshTigerBeetle.Type.ID` stops the build;
+    * declares the record metadata of each action with a change: `:tigerbeetle_transfers`
+      as `{:array, AshTigerBeetle.CreateTransferResult}`, `:tigerbeetle_accounts` as
+      `{:array, AshTigerBeetle.CreateAccountResult}`, unless the action declares it itself
+      (research-6je.35);
     * warns about a static flag list that TigerBeetle must refuse, and about a field that
       uses an Ash template (`arg/1`, `context/1`), because such a template stops Ash from
       keeping a bulk action in one batch.

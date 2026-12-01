@@ -132,17 +132,17 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
     end
 
     # S2.3: the generic building blocks: no row, one request.
-    action :create_transfers, {:array, :map} do
+    action :create_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :transfers, {:array, AshTigerBeetle.Transfer}
       run AshTigerBeetle.Actions.CreateTransfers
     end
 
-    action :create_accounts, {:array, :map} do
+    action :create_accounts, {:array, AshTigerBeetle.CreateAccountResult} do
       argument :accounts, {:array, AshTigerBeetle.Account}
       run AshTigerBeetle.Actions.CreateAccounts
     end
 
-    action :create_payouts, {:array, :map} do
+    action :create_payouts, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :payouts, {:array, AshTigerBeetle.Transfer}
       run {AshTigerBeetle.Actions.CreateTransfers, argument: :payouts}
     end

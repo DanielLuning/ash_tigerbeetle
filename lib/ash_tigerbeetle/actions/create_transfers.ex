@@ -2,7 +2,7 @@ defmodule AshTigerBeetle.Actions.CreateTransfers do
   @moduledoc """
   A generic action that creates TigerBeetle Transfers and writes no row.
 
-      action :send_transfers, {:array, :map} do
+      action :send_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
         argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
 
         run AshTigerBeetle.Actions.CreateTransfers
@@ -45,10 +45,10 @@ defmodule AshTigerBeetle.Actions.CreateTransfers do
   module name. `AshTigerBeetle.Resource.Builtins` gives the fixes. The example above uses
   another name.
 
-  Declare `returns` on the action, for example `{:array, :map}`; the type of the results is
-  not checked. With the `AshTigerBeetle.Resource` extension, the resource checks the
-  argument, its type and the options at compile time; without it, the checks run when the
-  action runs.
+  Declare `returns` on the action, for example `{:array, AshTigerBeetle.CreateTransferResult}`.
+  The type is not checked, so a refusal in the list does not fail the action. With the
+  `AshTigerBeetle.Resource` extension, the resource checks the argument, its type and the
+  options at compile time; without it, the checks run when the action runs.
   """
 
   use Ash.Resource.Actions.Implementation
