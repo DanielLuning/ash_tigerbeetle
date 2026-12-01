@@ -6,8 +6,10 @@ defmodule Recipes.RateLimit do
   A leaky bucket on a ledger of its own: an operator Account grants each user Account
   (with `debits_must_not_exceed_credits`) its limit once. Each request reserves units with
   a pending Transfer back to the operator, with the window as its `timeout`. Nothing posts
-  or voids it: when it expires, the units return. A request past the limit gets the result
-  status `exceeds_credits` (the generic action returns one result for each event).
+  or voids it: when it expires, the units return. A request past the limit gets an
+  `AshTigerBeetle.Error.CreateTransfer` with status `exceeds_credits` as its result (the
+  generic action returns one result for each event: an `AshTigerBeetle.CreateTransferResult`
+  for a stored Transfer, the error for a refused one).
 
   A request writes no row: `:create_transfers` is the extension's generic action, which
   opens no database transaction. The functions below build its list.

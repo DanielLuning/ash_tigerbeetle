@@ -1236,4 +1236,123 @@ defmodule AshTigerBeetle.ResourceTest do
       assert warnings =~ "transfers[0]: ledger uses an Ash template"
     end
   end
+
+  # research-6je.35 (Daniel, 2026-12-01): the resource declares the record metadata that the
+  # changes put, unless the user declared it; then the user's declaration stays.
+  describe "result metadata on the action (research-6je.35)" do
+    defp metadata(module, action) do
+      module
+      |> Ash.Resource.Info.action(action)
+      |> Map.fetch!(:metadata)
+      |> Map.new(&{&1.name, &1})
+    end
+
+    test "a create action with both changes declares both keys, with the typed results" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              change create_accounts(accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]])
+              change create_transfers(transfers: [[id: {:attribute, :id}, amount: 1]])
+            end
+
+            create :hand_written do
+              metadata :tigerbeetle_accounts, {:array, AshTigerBeetle.CreateAccountResult}
+              metadata :tigerbeetle_transfers, {:array, AshTigerBeetle.CreateTransferResult}
+            end
+          end
+        )
+
+      {{:module, module, _, _}, _} = compile(body)
+      declared = metadata(module, :c)
+      hand_written = metadata(module, :hand_written)
+
+      assert Enum.sort(Map.keys(declared)) == [:tigerbeetle_accounts, :tigerbeetle_transfers]
+
+      for key <- Map.keys(declared) do
+        assert declared[key].type == hand_written[key].type
+        assert declared[key].constraints == hand_written[key].constraints
+        assert declared[key].allow_nil? == hand_written[key].allow_nil?
+        assert is_binary(declared[key].description)
+      end
+
+      assert declared.tigerbeetle_transfers.type ==
+               {:array, AshTigerBeetle.CreateTransferResult}
+
+      assert declared.tigerbeetle_accounts.type == {:array, AshTigerBeetle.CreateAccountResult}
+    end
+
+    test "an update action with the change declares the key" do
+      body =
+        postgres_resource(
+          quote do
+            defaults [:read]
+
+            update :u do
+              change create_transfers(transfers: [[id: {:attribute, :id}, amount: 1]])
+            end
+          end
+        )
+
+      {{:module, module, _, _}, _} = compile(body)
+
+      assert %{tigerbeetle_transfers: %{type: {:array, AshTigerBeetle.CreateTransferResult}}} =
+               metadata(module, :u)
+    end
+
+    test "two Account changes give one declaration" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              change create_accounts(accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]])
+              change create_accounts(accounts: [[id: 7, ledger: 1, code: 1]])
+            end
+          end
+        )
+
+      {{:module, module, _, _}, _} = compile(body)
+
+      assert [:tigerbeetle_accounts] =
+               Enum.map(Ash.Resource.Info.action(module, :c).metadata, & &1.name)
+    end
+
+    test "a declaration the user wrote stays as written" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              metadata :tigerbeetle_transfers, {:array, :map}, description: "mine"
+              change create_transfers(transfers: [[id: {:attribute, :id}, amount: 1]])
+            end
+          end
+        )
+
+      {{:module, module, _, _}, _} = compile(body)
+
+      assert [%{name: :tigerbeetle_transfers, type: {:array, Ash.Type.Map}, description: "mine"}] =
+               Ash.Resource.Info.action(module, :c).metadata
+    end
+
+    test "actions without the changes and the generic actions declare nothing" do
+      body =
+        postgres_resource(
+          quote do
+            defaults [:read]
+            create :plain
+
+            action :g, {:array, :map} do
+              argument :transfers, {:array, AshTigerBeetle.Transfer}
+              run AshTigerBeetle.Actions.CreateTransfers
+            end
+          end
+        )
+
+      {{:module, module, _, _}, _} = compile(body)
+
+      for action <- [:read, :plain, :g] do
+        assert Map.get(Ash.Resource.Info.action(module, action), :metadata, []) == []
+      end
+    end
+  end
 end

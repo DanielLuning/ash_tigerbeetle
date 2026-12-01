@@ -20,16 +20,20 @@ defmodule AshTigerBeetle.Actions.CreateTransfers do
 
   The action returns one result for each Transfer, in list order (research-6je.46):
 
-    * a stored Transfer: `%{id: id, timestamp: timestamp, status: status}`, with status
-      `:created` or `:exists`, the same entries that the change puts in the record
-      metadata;
-    * a Transfer that was not stored: `%{id: id, status: status, error: error}`, where `error`
-      is the `AshTigerBeetle.Error.CreateTransfer` that names it (`index`, `chain`,
-      `path: [argument, index]`). Every event of a failed linked chain is refused: the cause
-      with its status, the others with `:linked_event_failed`.
+    * a stored Transfer: an `AshTigerBeetle.CreateTransferResult` (`id`, `timestamp`,
+      `status`), with status `:created` or `:exists`, the same entries that the change puts
+      in the record metadata;
+    * a Transfer that was not stored: the `AshTigerBeetle.Error.CreateTransfer` that names it
+      (`id`, `status`, `index`, `chain`, `path: [argument, index]`; research-6je.35). Every
+      event of a failed linked chain is refused: the cause with its status, the others
+      with `:linked_event_failed`.
+
+  The refusals of a call, in list order:
+
+      for %AshTigerBeetle.Error.CreateTransfer{} = error <- results, do: error
 
   A refusal is a result, not an action error: independent events may partly succeed, and
-  a stored Transfer must not hide inside an error. Check each result's `status`. The action
+  a stored Transfer must not hide inside an error. Check each result's struct. The action
   returns `{:error, _}` only when nothing was sent or the outcome is unknown (an input
   error, a client error, a failed lookup); then retry with the same ids: a stored Transfer
   answers `exists`, which is success.
@@ -41,9 +45,10 @@ defmodule AshTigerBeetle.Actions.CreateTransfers do
   module name. `AshTigerBeetle.Resource.Builtins` gives the fixes. The example above uses
   another name.
 
-  Declare `returns` on the action, for example `{:array, :map}`. With the
-  `AshTigerBeetle.Resource` extension, the resource checks the argument, its type and the
-  options at compile time; without it, the checks run when the action runs.
+  Declare `returns` on the action, for example `{:array, :map}`; the type of the results is
+  not checked. With the `AshTigerBeetle.Resource` extension, the resource checks the
+  argument, its type and the options at compile time; without it, the checks run when the
+  action runs.
   """
 
   use Ash.Resource.Actions.Implementation

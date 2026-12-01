@@ -2,7 +2,7 @@ defmodule Recipes.RateLimitTest do
   # R7 (research-6je.23): https://docs.tigerbeetle.com/coding/recipes/rate-limiting/
   use Recipes.DataCase, async: true
 
-  alias AshTigerBeetle.Error
+  alias AshTigerBeetle.{CreateTransferResult, Error}
   alias Recipes.RateLimit
 
   # The recipe's windows are 60 seconds and one day. The refused-request tests use 60
@@ -29,25 +29,28 @@ defmodule Recipes.RateLimitTest do
     end
 
     test "ten requests in the window, the eleventh is refused", ctx do
-      assert {:ok, [%{status: :created}]} =
+      assert {:ok, [%CreateTransferResult{status: :created}]} =
                assert_tigerbeetle_calls([create_transfers: 1], fn -> request(ctx, 1, @window) end)
 
-      for _ <- 2..10, do: assert({:ok, [%{status: :created}]} = request(ctx, 1, @window))
+      for _ <- 2..10,
+          do: assert({:ok, [%CreateTransferResult{status: :created}]} = request(ctx, 1, @window))
 
-      # The generic action gives one result for each event; a refusal is a result.
-      assert {:ok, [%{status: :exceeds_credits, error: error}]} = request(ctx, 1, @window)
-      assert %Error.CreateTransfer{index: 0} = error
+      # The generic action gives one result for each event; a refusal is a result: the
+      # error itself (research-6je.35).
+      assert {:ok, [%Error.CreateTransfer{status: :exceeds_credits, index: 0}]} =
+               request(ctx, 1, @window)
+
       assert_account(ctx.user, credits_posted: 10, debits_pending: 10, debits_posted: 0)
     end
 
     test "the window refills when the holds expire", ctx do
       # One call takes all ten units, so the expiry cannot start before the last hold.
-      assert {:ok, [%{status: :created}]} = request(ctx, 10, @short_window)
+      assert {:ok, [%CreateTransferResult{status: :created}]} = request(ctx, 10, @short_window)
       assert {:ok, [%{status: :exceeds_credits}]} = request(ctx, 1, @window)
 
       Process.sleep(@past_short_window)
       assert_account(ctx.user, debits_pending: 0, debits_posted: 0)
-      assert {:ok, [%{status: :created}]} = request(ctx, 1, @window)
+      assert {:ok, [%CreateTransferResult{status: :created}]} = request(ctx, 1, @window)
     end
   end
 
@@ -59,9 +62,9 @@ defmodule Recipes.RateLimitTest do
       {:ok, _} = rate_limited(RateLimit.grant(operator, user, ledger, 10_000_000))
       request = fn bytes -> rate_limited(RateLimit.request(user, operator, ledger, bytes, 60)) end
 
-      assert {:ok, [%{status: :created}]} = request.(6_000_000)
+      assert {:ok, [%CreateTransferResult{status: :created}]} = request.(6_000_000)
       assert {:ok, [%{status: :exceeds_credits}]} = request.(5_000_000)
-      assert {:ok, [%{status: :created}]} = request.(4_000_000)
+      assert {:ok, [%CreateTransferResult{status: :created}]} = request.(4_000_000)
       assert_account(user, debits_pending: 10_000_000)
     end
   end

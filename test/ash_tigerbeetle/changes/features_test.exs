@@ -6,6 +6,7 @@ defmodule AshTigerBeetle.Changes.FeaturesTest do
   import AshTigerBeetle.Test, only: [assert_account: 2]
 
   alias AshTigerBeetle.Error
+  alias AshTigerBeetle.CreateTransferResult
   alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
@@ -140,7 +141,7 @@ defmodule AshTigerBeetle.Changes.FeaturesTest do
 
     balancing = ID.generate()
 
-    assert {:ok, [%{id: ^balancing, status: :created}]} =
+    assert {:ok, [%CreateTransferResult{id: ^balancing, status: :created}]} =
              transfers([
                %{
                  id: balancing,

@@ -52,8 +52,10 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
 
   The change sends one `create_accounts` request in an `after_action` hook, inside the
   database transaction, with the values of the written record. When every Account answers
-  `created` or `exists`, the record's metadata `:tigerbeetle_accounts` holds
-  `%{id: id, timestamp: timestamp, status: status}` for each Account, in list order.
+  `created` or `exists`, the record's metadata `:tigerbeetle_accounts` holds an
+  `AshTigerBeetle.CreateAccountResult` (`id`, `timestamp`, `status`) for each Account, in
+  list order. With the `AshTigerBeetle.Resource` extension, the action declares that
+  metadata, unless you declared it yourself (research-6je.35).
   Otherwise the action fails with one `AshTigerBeetle.Error.CreateAccount` for each Account
   that was not created, and the row rolls back. An Account created before a later rollback
   stays in TigerBeetle as an unreferenced Account, which is normal.

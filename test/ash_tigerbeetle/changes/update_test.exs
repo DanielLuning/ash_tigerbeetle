@@ -8,6 +8,7 @@ defmodule AshTigerBeetle.Changes.UpdateTest do
     only: [assert_tigerbeetle_calls: 2, refute_transfer: 1, assert_account: 2]
 
   alias AshTigerBeetle.Error
+  alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
   alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.{Organization, Payment, Wallet}
 
@@ -41,7 +42,9 @@ defmodule AshTigerBeetle.Changes.UpdateTest do
 
       assert {:ok, updated} = result
       assert updated.deposit == 15
-      assert [%{id: ^t, status: :created}] = updated.__metadata__.tigerbeetle_transfers
+
+      assert [%CreateTransferResult{id: ^t, status: :created}] =
+               updated.__metadata__.tigerbeetle_transfers
 
       transfer = lookup(:transfer, t)
       assert transfer.amount == 5
@@ -123,7 +126,9 @@ defmodule AshTigerBeetle.Changes.UpdateTest do
                |> Ash.Changeset.for_update(:add_account, %{new_account_id: new})
                |> Ash.update()
 
-      assert [%{id: ^new, status: :created}] = updated.__metadata__.tigerbeetle_accounts
+      assert [%CreateAccountResult{id: ^new, status: :created}] =
+               updated.__metadata__.tigerbeetle_accounts
+
       assert_account(new, ledger: ledger, code: 11)
     end
 
@@ -162,7 +167,10 @@ defmodule AshTigerBeetle.Changes.UpdateTest do
 
       assert {:ok, closed} = result
       assert closed.closed
-      assert [%{id: ^t, status: :created}] = closed.__metadata__.tigerbeetle_transfers
+
+      assert [%CreateTransferResult{id: ^t, status: :created}] =
+               closed.__metadata__.tigerbeetle_transfers
+
       assert lookup(:transfer, t).amount == 12
       assert lookup(:account, wallet.account_id).debits_posted == 12
       assert Ash.get!(Wallet, wallet.id).closed
