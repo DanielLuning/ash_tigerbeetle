@@ -154,8 +154,18 @@ defmodule AshTigerBeetle.Changes.RetryTest do
     end
 
     test "with upsert_fields [] and the comparison: as on the action", ctx do
+      # The same condition as :open_retry: every stored input, nil-safe for owner_id.
       condition =
-        Ash.Expr.expr(amount == upsert_conflict(:amount) and note == upsert_conflict(:note))
+        Ash.Expr.expr(
+          id == upsert_conflict(:id) and
+            account_id == upsert_conflict(:account_id) and
+            ref == upsert_conflict(:ref) and
+            ledger == upsert_conflict(:ledger) and
+            amount == upsert_conflict(:amount) and
+            note == upsert_conflict(:note) and
+            ((is_nil(owner_id) and is_nil(upsert_conflict(:owner_id))) or
+               owner_id == upsert_conflict(:owner_id))
+        )
 
       opts = [upsert?: true, upsert_fields: [], upsert_condition: condition]
 
@@ -168,6 +178,16 @@ defmodule AshTigerBeetle.Changes.RetryTest do
                assert_tigerbeetle_calls([], fn ->
                  create(:open, %{ctx.input | note: "n2"}, opts)
                end)
+    end
+
+    test "a field missing from the comparison is not checked: its new value is dropped", ctx do
+      # ids.md: a partial condition is the hazard, not a lighter form of the pattern.
+      condition = Ash.Expr.expr(amount == upsert_conflict(:amount))
+      opts = [upsert?: true, upsert_fields: [], upsert_condition: condition]
+
+      assert {:ok, record} = create(:open, %{ctx.input | note: "n2"}, opts)
+      assert statuses(record, :tigerbeetle_transfers) == [:exists]
+      assert stored(ctx.input.id) == ctx.before
     end
 
     test "a plain upsert with no comparison overwrites a field TigerBeetle never sees", ctx do
@@ -286,8 +306,10 @@ defmodule AshTigerBeetle.Changes.RetryTest do
                end)
     end
 
-    test "a filter check that needs the row is refused before any write (ADR 0005)", ctx do
-      # As for a plain create (tracer_test.exs): Ash raises this refusal.
+    test "a filter check that needs the row refuses even a first create, before any write (ADR 0005)",
+         ctx do
+      # No row exists yet: the action is refused before the data layer, so a retry is
+      # refused the same way. As for a plain create (tracer_test.exs): Ash raises this.
       owner = %{id: Ash.UUID.generate()}
       input = Map.put(ctx.input, :owner_id, owner.id)
 
@@ -334,7 +356,9 @@ defmodule AshTigerBeetle.Changes.RetryTest do
       assert statuses(record, :tigerbeetle_transfers) == [:exists]
       assert row(ctx.record.id).amount == 105
 
-      # Other input reaches a Transfer field: TigerBeetle refuses, the row rolls back.
+      # Other input reaches a Transfer field: TigerBeetle refuses and the action fails.
+      # The guard keeps the row's values, so the row looks the same with or without the
+      # rollback here; the rollback itself is tested in the create cases above.
       assert {:error, %Ash.Error.Invalid{errors: [error]}} =
                update(row(ctx.record.id), :add_once, %{args | by: 6})
 
