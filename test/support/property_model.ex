@@ -51,6 +51,10 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   #     a validation status gives the same status again.
   #   * The requests of a retry are counted: one create request, and one lookup only when a
   #     chain's cause is `exists` (ADR 0007).
+  #   * Policies (design.md section 4.8; ADR 0005): with an actor on the Payment resource, a
+  #     policy refusal is Ash.Error.Forbidden before any request, with no event stored and
+  #     no row written; a policy that needs the inserted row refuses every actor with
+  #     CannotFilterCreates, and no actor with Forbidden.Policy (Ash 3.38.1); an allowed actor's action is checked like any other.
   #   * After the run, the balances of each Account agree with the model's Transfers.
   #
   # Ids, the ledger and every amount that depends on the state are made when a command
@@ -67,7 +71,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   use PropCheck.StateM
 
   alias AshTigerBeetle.Error
-  alias AshTigerBeetle.Test.Ledger.Wallet
+  alias AshTigerBeetle.Test.Ledger.{Organization, Payment, Wallet}
   alias AshTigerBeetle.Type.ID
   alias TigerBeetlex.Connection
 
@@ -154,7 +158,14 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     :input_out_of_range_refused,
     :empty_list,
     :bulk_create_refused,
-    :bulk_update_refused
+    :bulk_update_refused,
+    :policy_row_check_refused,
+    :policy_paid,
+    :policy_pay_refused,
+    :policy_adjusted,
+    :policy_adjust_refused,
+    :policy_generic_paid,
+    :policy_generic_refused
   ]
 
   # Outcomes that need an open ticket: excluded from the coverage check only when gaps are
@@ -181,6 +192,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       holds: [],
       wallets: %{},
       wallet_order: [],
+      org: nil,
+      payments: %{},
+      payment_order: [],
       batches: [],
       stored: %{},
       failures: %{},
@@ -242,7 +256,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
        {:call, __MODULE__, :failed_retry, [oneof([:transient, :validation]), boolean(), path()]}},
       {2, {:call, __MODULE__, :invalid_input, [oneof([:nil_amount, :out_of_range]), path()]}},
       {1, {:call, __MODULE__, :empty_list, [path()]}},
-      {4, {:call, __MODULE__, :bulk, [oneof([:create, :update]), nat()]}}
+      {4, {:call, __MODULE__, :bulk, [oneof([:create, :update]), nat()]}},
+      {3,
+       {:call, __MODULE__, :pay, [oneof([:pay, :pay_checked]), actor(), nat(), nat(), amount()]}},
+      {2, {:call, __MODULE__, :adjust, [actor(), nat(), nat(), nat(), amount()]}},
+      {2, {:call, __MODULE__, :pay_many, [actor(), nat(), nat(), amount()]}}
     ])
   end
 
@@ -1659,6 +1677,244 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   defp summarize_result({:ok, _}), do: :ok
   defp summarize_result({:error, e}), do: {:error, Enum.map(flatten(e), & &1.__struct__)}
+
+  ## Commands: policies and an actor (design.md section 4.8; ADR 0005; research-6je.45)
+  #
+  # The Payment resource and an Organization whose owner is the run's `owner` actor. The
+  # extension adds no check of its own; the model checks the order that design.md section
+  # 4.8 states: a policy refusal comes before any TigerBeetle request, so it stores no
+  # event and writes no row; an allowed actor's action is checked like any other row or
+  # generic action. allow_post_action_authorization? does not compile with the Transfer
+  # change (research-6je.45, resource_test.exs), so no model action can hold it.
+
+  defp actor, do: oneof([:owner, :stranger, :none])
+
+  defp actor_of(:owner), do: %{id: owner_org().owner}
+  defp actor_of(:stranger), do: %{id: Ash.UUID.generate()}
+  defp actor_of(:none), do: nil
+
+  # The Organization is seeded on first use: reset/1 runs before the sandbox checkout.
+  defp owner_org do
+    case run_state().org do
+      nil ->
+        owner = Ash.UUID.generate()
+        org = Ash.Seed.seed!(Organization, %{owner_id: owner})
+        update(&%{&1 | org: %{owner: owner, id: org.id}})
+        run_state().org
+
+      org ->
+        org
+    end
+  end
+
+  defp plain_pair(d, c) do
+    case run_state().plain do
+      [_, _ | _] = plain -> two_different(plain, d, c)
+      _ -> nil
+    end
+  end
+
+  defp plain_transfer(debit, credit, amount) do
+    %{
+      id: AshTigerBeetle.ID.generate(),
+      debit_account_id: debit,
+      credit_account_id: credit,
+      amount: amount,
+      ledger: run_state().ledger,
+      code: 1
+    }
+  end
+
+  # :pay has a policy that needs the inserted row: Ash refuses the action for every actor
+  # with CannotFilterCreates (with no actor, Forbidden.Policy), before any write (ADR 0005). :pay_checked has a simple check
+  # that looks up the Organization: Ash decides it before the write.
+  def pay(action, who, d, c, amount) do
+    with {debit, credit} <- plain_pair(d, c) do
+      org = owner_org()
+      event = plain_transfer(debit, credit, amount)
+
+      run = fn ->
+        Payment
+        |> Ash.Changeset.for_create(
+          action,
+          %{
+            amount: amount,
+            ledger: event.ledger,
+            organization_id: org.id,
+            debit_account_id: debit,
+            credit_account_id: credit
+          },
+          actor: actor_of(who)
+        )
+        |> Ash.Changeset.force_change_attribute(:id, event.id)
+        |> Ash.create()
+      end
+
+      cond do
+        action == :pay ->
+          # With no actor, Ash decides the policy false at its strict check (Forbidden.Policy,
+          # Ash 3.38.1); with an actor, it needs the row and refuses with CannotFilterCreates.
+          # Both come before any write.
+          policy_refused([event], run, :policy_row_check_refused, cannot_filter: who != :none)
+
+        who == :owner ->
+          {reply, _calls} = send_and_check(:row, :static, [{:transfer, [event]}], run)
+
+          if match?({:ok, _}, reply) do
+            update(fn st ->
+              %{
+                st
+                | payments: Map.put(st.payments, event.id, %{id: event.id, amount: amount}),
+                  payment_order: st.payment_order ++ [event.id]
+              }
+            end)
+          end
+
+          expect_ok(reply, :policy_paid)
+
+        true ->
+          policy_refused([event], run, :policy_pay_refused)
+      end
+
+      check_payment(event.id)
+      done()
+    else
+      _ -> skipped(:pay)
+    end
+  end
+
+  # An update with a filter policy: Ash applies it to the write itself, so a refused actor
+  # changes no row and sends no Transfer.
+  def adjust(who, p, d, c, amount) do
+    s = run_state()
+
+    with id when not is_nil(id) <- pick(s.payment_order, p),
+         {debit, credit} <- plain_pair(d, c) do
+      event = plain_transfer(debit, credit, amount)
+      record = Payment |> Ash.Query.filter(id == ^id) |> Ash.read_one!(authorize?: false)
+
+      run = fn ->
+        record
+        |> Ash.Changeset.for_update(
+          :adjust,
+          %{
+            amount: amount,
+            transfer_id: event.id,
+            debit_account_id: debit,
+            credit_account_id: credit
+          },
+          actor: actor_of(who)
+        )
+        |> Ash.update()
+      end
+
+      if who == :owner do
+        {reply, _calls} = send_and_check(:row, :static, [{:transfer, [event]}], run)
+
+        if match?({:ok, _}, reply),
+          do: update(fn st -> put_in(st.payments[id][:amount], amount) end)
+
+        expect_ok(reply, :policy_adjusted)
+      else
+        policy_refused([event], run, :policy_adjust_refused)
+      end
+
+      check_payment(id)
+      done()
+    else
+      _ -> skipped(:adjust)
+    end
+  end
+
+  # A generic action: one strict check for each call (design.md section 4.8, item 1).
+  def pay_many(who, d, c, amount) do
+    with {debit, credit} <- plain_pair(d, c) do
+      org = owner_org()
+      events = [plain_transfer(debit, credit, amount), plain_transfer(credit, debit, amount)]
+
+      run = fn ->
+        Payment
+        |> Ash.ActionInput.for_action(:pay_many, %{organization_id: org.id, transfers: events},
+          actor: actor_of(who)
+        )
+        |> Ash.run_action()
+      end
+
+      if who == :owner do
+        {reply, _calls} = send_and_check(:generic, :transfers, [{:transfer, events}], run)
+        expect_ok(reply, :policy_generic_paid)
+      else
+        policy_refused(events, run, :policy_generic_refused)
+      end
+
+      done()
+    else
+      _ -> skipped(:pay_many)
+    end
+  end
+
+  # A policy refusal: Ash.Error.Forbidden (raised or returned), no request, nothing stored.
+  defp policy_refused(events, fun, name, opts \\ []) do
+    {result, calls} =
+      count_calls(fn ->
+        try do
+          fun.()
+        rescue
+          e in Ash.Error.Forbidden -> {:error, e}
+        end
+      end)
+
+    stored_now =
+      for e <- events,
+          not stored?(:transfer, e.id),
+          raw_lookup(:transfer, e.id) != nil,
+          do: e.id
+
+    cannot_filter? =
+      match?({:error, _}, result) and
+        Enum.any?(
+          flatten(elem(result, 1)),
+          &match?(%Ash.Error.Forbidden.CannotFilterCreates{}, &1)
+        )
+
+    cond do
+      not match?({:error, %Ash.Error.Forbidden{}}, result) ->
+        problem("#{name}: expected Ash.Error.Forbidden, got #{inspect(summarize_result(result))}")
+
+      opts[:cannot_filter] && not cannot_filter? ->
+        problem("#{name}: expected CannotFilterCreates, got #{inspect(summarize_result(result))}")
+
+      calls != %{} ->
+        problem("#{name}: a policy refusal made requests #{inspect(calls)}")
+
+      stored_now != [] ->
+        problem("#{name}: a policy refusal stored #{inspect(stored_now)}")
+
+      true ->
+        outcome(name)
+    end
+
+    # The events were never sent: the model learns nothing.
+    {result, calls}
+  end
+
+  defp check_payment(id) do
+    expected = run_state().payments[id]
+    rows = Payment |> Ash.Query.filter(id == ^id) |> Ash.read!(authorize?: false)
+
+    case {rows, expected} do
+      {[], nil} ->
+        :ok
+
+      {[row], %{amount: a}} when row.amount == a ->
+        :ok
+
+      _ ->
+        problem(
+          "payment #{inspect(id)}: expected #{inspect(expected)}, found #{inspect(Enum.map(rows, & &1.amount))}"
+        )
+    end
+  end
 
   ## Commands: Ash bulk (refused, ADR 0008 and ADR 0009)
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Break check for the property suite (build plan S6, research-6je.6.7). A development tool,
-# not CI: run it after a change to the property suite or to the lookup and `exists` rules.
+# not CI: run it after a change to the property suite, to the lookup and `exists` rules, or to the
+# ADR 0005 hook of the Transfer change.
 #
 # It plants one known break at a time in lib/ (a one-line patch), runs the property suite
 # with known gaps reported (PROPERTY_GAPS=report, so only a real problem can fail it), and
@@ -19,13 +20,14 @@ cd "$(git rev-parse --show-toplevel)"
 
 R=lib/ash_tigerbeetle/changes/results.ex
 E=lib/ash_tigerbeetle/exists.ex
+T=lib/ash_tigerbeetle/changes/create_transfers.ex
 
-if ! git diff --quiet -- "$R" "$E"; then
-  echo "refusing to run: $R or $E has uncommitted changes" >&2
+if ! git diff --quiet -- "$R" "$E" "$T"; then
+  echo "refusing to run: $R, $E or $T has uncommitted changes" >&2
   exit 2
 fi
 
-trap 'git checkout -q -- "$R" "$E"' EXIT
+trap 'git checkout -q -- "$R" "$E" "$T"' EXIT
 
 OUT=${OUT:-$(mktemp -d)}
 RUNS=${RUNS:-50}
@@ -41,6 +43,7 @@ void_zero|E|s/do: if\(t.amount == 0, do: e.amount != p.amount, else: t.amount !=
 user_data_inherit|E|s/do: stored != pending/do: input != stored/
 account_flags|E|s/\{input.flags != stored.flags, :exists_with_different_flags\},/{false, :exists_with_different_flags},/
 zero_field_inherit|E|s/defp set_and_differs\?\(input, _stored\) when input in \[0, <<0::128>>\], do: false/defp set_and_differs?(input, stored) when input in [0, <<0::128>>], do: input != stored/
+no_deferred_filter_guard|T|s/do: Ash.Changeset.before_transaction\(changeset, &no_op\/1\)/do: changeset/
 '
 
 names="$*"
@@ -54,9 +57,9 @@ for name in $names; do
   if [ -z "$line" ]; then echo "$name: unknown break" >&2; exit 2; fi
   file_key=$(echo "$line" | cut -d'|' -f2)
   pattern=$(echo "$line" | cut -d'|' -f3-)
-  file=$([ "$file_key" = R ] && echo "$R" || echo "$E")
+  case "$file_key" in R) file=$R ;; E) file=$E ;; T) file=$T ;; esac
 
-  git checkout -q -- "$R" "$E"
+  git checkout -q -- "$R" "$E" "$T"
   perl -0pi -e "$pattern" "$file"
   if git diff --quiet -- "$file"; then
     echo "$name: PATCH DID NOT APPLY (the code changed; update the pattern)"

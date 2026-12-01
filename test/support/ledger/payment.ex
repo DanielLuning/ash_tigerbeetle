@@ -72,12 +72,20 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
               ]}
     end
 
-    create :pay_after_write do
+    # The same create, with a policy Ash decides before the write: a simple check that
+    # looks up the Organization (design.md section 4.8, item 4).
+    create :pay_checked do
       accept [:amount, :ledger, :organization_id]
       argument :debit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :credit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
-      allow_post_action_authorization? true
       change {AshTigerBeetle.Changes.CreateTransfers, transfers: @transfer}
+    end
+
+    # A generic action: one strict check for each call (design.md section 4.8, item 1).
+    action :pay_many, {:array, :map} do
+      argument :organization_id, :uuid, allow_nil?: false
+      argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
+      run AshTigerBeetle.Actions.CreateTransfers
     end
   end
 
@@ -86,8 +94,12 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
       authorize_if always()
     end
 
-    policy action_type(:create) do
+    policy action(:pay) do
       authorize_if expr(organization.owner_id == ^actor(:id))
+    end
+
+    policy action([:pay_checked, :pay_many]) do
+      authorize_if AshTigerBeetle.Test.Ledger.OwnsOrganization
     end
 
     policy action_type(:update) do

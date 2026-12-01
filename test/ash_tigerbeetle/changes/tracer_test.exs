@@ -182,22 +182,19 @@ defmodule AshTigerBeetle.Changes.TracerTest do
       assert Ash.read!(Payment) == []
     end
 
-    test "with allow_post_action_authorization? the Transfer is written, the row rolls back",
+    # research-6je.45: allow_post_action_authorization? does not compile with the Transfer
+    # change (resource_test.exs). The way out: a check Ash decides before the write.
+    test "a simple check with its own lookup: the owner writes both, others write nothing",
          ctx do
-      result =
-        assert_tigerbeetle_calls([create_transfers: 1], fn ->
-          pay(:pay_after_write, ctx, %{id: Ash.UUID.generate()})
-        end)
+      stranger = %{id: Ash.UUID.generate()}
 
-      assert {:error, %Ash.Error.Forbidden{}} = result
+      for actor <- [stranger, nil] do
+        result = assert_tigerbeetle_calls([], fn -> pay(:pay_checked, ctx, actor) end)
+        assert {:error, %Ash.Error.Forbidden{}} = result
+      end
+
       assert Ash.read!(Payment) == []
-
-      # The gap the opt-in brings back: the Transfer stays in TigerBeetle.
-      assert lookup(:account, ctx.debit).debits_posted == 3
-    end
-
-    test "an allowed actor on the opt-in action writes both", ctx do
-      assert {:ok, payment} = pay(:pay_after_write, ctx, %{id: ctx.owner})
+      assert {:ok, payment} = pay(:pay_checked, ctx, %{id: ctx.owner})
       assert lookup(:transfer, payment.id).amount == 3
     end
   end
