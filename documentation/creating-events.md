@@ -97,7 +97,9 @@ end
 ```
 
 The second Transfer sets its own `code`, so it sends code 2. A default takes the same
-sources as a spec field, and the same compile-time checks run on the result.
+sources as a spec field, and the same compile-time checks run on the result. A warning
+about a field from `defaults` names each spec that receives it (`transfers[0]`,
+`transfers[1]`, ...).
 
 * Only `debit_account_id`, `credit_account_id`, `ledger`, `code`, `user_data_128`,
   `user_data_64` and `user_data_32` take a default. `id`, `amount`, `flags`, `pending_id`,

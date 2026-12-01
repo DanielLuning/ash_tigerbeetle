@@ -602,6 +602,17 @@ defmodule AshTigerBeetle.ResourceTest do
                  defaults: [ledger: 1, code: 1]
                )
            ), ~r/defaults: a list argument \(transfers: \{:argument, name\}\) takes no defaults/},
+          {"Account defaults with a list argument",
+           quote(do: create_accounts(accounts: {:argument, :accounts}, defaults: [ledger: 1])),
+           ~r/defaults: a list argument \(accounts: \{:argument, name\}\) takes no defaults/},
+          {"a Transfer field in Account defaults",
+           quote(
+             do:
+               create_accounts(
+                 accounts: [[id: {:attribute, :id}]],
+                 defaults: [debit_account_id: {:attribute, :id}]
+               )
+           ), ~r/defaults: unknown account field\(s\) \[:debit_account_id\]/},
           {"the tuple form with a default amount",
            quote(
              do:
