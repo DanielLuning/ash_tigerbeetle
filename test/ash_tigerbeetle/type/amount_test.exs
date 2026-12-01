@@ -28,6 +28,40 @@ defmodule AshTigerBeetle.Type.AmountTest do
     end
   end
 
+  describe "apply_atomic_constraints/2 (research-6je.27)" do
+    test "nil and literals in range pass; a literal out of range is refused" do
+      assert Ash.Type.apply_atomic_constraints(Amount, nil, []) == {:ok, nil}
+
+      for v <- [0, 1, @max] do
+        assert Ash.Type.apply_atomic_constraints(Amount, v, []) == {:ok, v}
+      end
+
+      for v <- [-1, @max + 1] do
+        assert {:error, %Ash.Error.Changes.InvalidChanges{message: "must be from 0 to 2^128 - 1"}} =
+                 Ash.Type.apply_atomic_constraints(Amount, v, [])
+      end
+    end
+
+    test "an expression gets a range check that the database evaluates" do
+      require Ash.Expr
+      expr = Ash.Expr.expr(deposit - 1)
+
+      assert {:ok, checked} = Ash.Type.apply_atomic_constraints(Amount, expr, [])
+      refute checked == expr
+      assert inspect(checked) =~ "must be from 0 to 2^128 - 1"
+    end
+
+    test "atomic_range_check?: false leaves an expression as it is; literals are still checked" do
+      require Ash.Expr
+      expr = Ash.Expr.expr(deposit - 1)
+      assert {:ok, constraints} = Ash.Type.init(Amount, atomic_range_check?: false)
+
+      assert Ash.Type.apply_atomic_constraints(Amount, expr, constraints) == {:ok, expr}
+      assert {:error, _} = Ash.Type.apply_atomic_constraints(Amount, -1, constraints)
+      assert {:ok, [atomic_range_check?: true]} = Ash.Type.init(Amount, [])
+    end
+  end
+
   property "numeric storage keeps every u128" do
     check all v <- Amount.generator([]) do
       assert {:ok, %Decimal{} = d} = Ash.Type.dump_to_native(Amount, v, [])

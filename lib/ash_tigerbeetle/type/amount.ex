@@ -9,11 +9,55 @@ defmodule AshTigerBeetle.Type.Amount do
 
   `amount_max/0` is TigerBeetle's `AMOUNT_MAX` (2^128 - 1), the sentinel for "all" in a
   post and in balancing Transfers.
+
+  ## Atomic updates
+
+  An atomic expression, for example `atomic_update(:fee, expr(fee - ^arg(:correction)))`,
+  gets a range check that the database evaluates before the write. A result below 0 or
+  above 2^128 - 1 fails the action with `Ash.Error.Changes.InvalidChanges` ("must be from 0
+  to 2^128 - 1"), class `:invalid`; the row stays as it was. Ash does not set the field on
+  this error (`fields` is `nil`), the same as for its own `Integer` type.
+
+  The check raises its error with the `ash_raise_error` function, which AshPostgres installs
+  only when the repo lists `"ash-functions"` in `installed_extensions/0` (AshPostgres's
+  installer adds it, and AshPostgres warns at compile time when it is missing). Without the
+  function, every atomic update of the attribute fails, also one in range: Postgres reports
+  `ash_raise_error` as an undefined function (`Ash.Error.Unknown`). In that case set the
+  constraint `atomic_range_check?: false` on the attribute; then a result out of
+  range is written and fails only when Ash reads it back (`Ash.Error.Unknown`). An integer
+  literal is checked in Elixir either way.
+
+  Ash skips the check for an expression given as `{:atomic, expr}`, which includes
+  `atomic_update/3` with `cast_atomic?: false`, and nothing in Ash checks a write outside
+  Ash. The `numeric` column has no range of its own. To cover those paths too, declare a
+  check constraint on your resource; the migration generator creates it:
+
+      postgres do
+        check_constraints do
+          check_constraint :fee, "fee_is_an_amount",
+            check: "fee >= 0 AND fee <= 340282366920938463463374607431768211455",
+            message: "must be from 0 to 2^128 - 1"
+        end
+      end
   """
 
   use Ash.Type
 
+  require Ash.Expr
+
   @max Bitwise.bsl(1, 128) - 1
+  @range_message "must be from 0 to 2^128 - 1"
+
+  @constraints [
+    atomic_range_check?: [
+      type: :boolean,
+      default: true,
+      doc: """
+      Check the result of an atomic expression in the database (see "Atomic updates").
+      Set `false` when the repo does not install AshPostgres's `"ash-functions"`.
+      """
+    ]
+  ]
 
   @doc "TigerBeetle's `AMOUNT_MAX`, 2^128 - 1."
   def amount_max, do: @max
@@ -67,8 +111,38 @@ defmodule AshTigerBeetle.Type.Amount do
   @impl true
   def cast_atomic(new_value, _constraints), do: {:atomic, new_value}
 
-  defp check(int) when int >= 0 and int <= @max, do: {:ok, int}
-  defp check(_), do: {:error, message: "must be from 0 to 2^128 - 1"}
+  @impl true
+  def constraints, do: @constraints
+
+  @impl true
+  def apply_atomic_constraints(nil, _constraints), do: {:ok, nil}
+
+  def apply_atomic_constraints(int, _constraints) when is_integer(int) do
+    case check(int) do
+      {:ok, _} -> {:ok, int}
+      {:error, _} -> {:error, Ash.Error.Changes.InvalidChanges.exception(message: @range_message)}
+    end
+  end
+
+  def apply_atomic_constraints(value, constraints) do
+    if Ash.Expr.expr?(value) and Keyword.get(constraints, :atomic_range_check?, true) do
+      # A map as the error's input: the form Ash.Changeset.set_error_field/2 adds the field
+      # to. At ash 3.38.1 it does not reach this error (not yet hydrated), so fields is nil.
+      {:ok,
+       Ash.Expr.expr(
+         if ^value < 0 or ^value > ^@max do
+           error(Ash.Error.Changes.InvalidChanges, %{message: ^@range_message})
+         else
+           ^value
+         end
+       )}
+    else
+      {:ok, value}
+    end
+  end
+
+  defp check(int) when is_integer(int) and int >= 0 and int <= @max, do: {:ok, int}
+  defp check(_), do: {:error, message: @range_message}
 
   defp digits?(string), do: string |> :binary.bin_to_list() |> Enum.all?(&(&1 in ?0..?9))
 end
