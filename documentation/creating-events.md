@@ -136,12 +136,14 @@ action :create_transfers, {:array, :map} do
 end
 ```
 
-On success the action returns `%{id: id, timestamp: timestamp, status: status}` for each
-event. When TigerBeetle refuses some events, the action returns an error for each refused
-event, but the other events are stored, unless they are linked to a refused one. **An
-error does not mean that nothing happened.** Retry with the same ids: a stored event
-answers `exists`, which is a success. A retry with new ids creates the stored events a
-second time.
+The action returns one result for each event, in list order. A stored event gives
+`%{id: id, timestamp: timestamp, status: status}` (`:created` or `:exists`); a refused event
+gives `%{id: id, status: status, error: error}` with the `AshTigerBeetle.Error.CreateTransfer`
+that names it. A refusal is a result, not an action error, so check each `status`: some
+events can be stored while others are refused, unless they are linked. The action returns
+`{:error, _}` only when nothing was sent or the outcome is unknown; retry then with the same
+ids: a stored event answers `exists`, which is a success. A retry with new ids creates the
+stored events a second time.
 
 ## Size
 

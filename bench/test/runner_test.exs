@@ -84,6 +84,19 @@ defmodule Bench.RunnerTest do
     end
   end
 
+  # A generic action returns {:ok, results}, one for each event (research-6je.46).
+  test "a variant whose result holds a refused event stops the case" do
+    refused = fn _ -> {:ok, [%{status: :created}, %{status: :exceeds_credits}]} end
+
+    for concurrency <- [1, 3] do
+      c = case_with(concurrency: concurrency, variants: %{with: refused, without: sleeping(1)})
+
+      assert_raise RuntimeError, ~r/a bench call failed/, fn ->
+        Runner.run([c], rounds: 1, calls: 1)
+      end
+    end
+  end
+
   test "C concurrent calls are timed together" do
     c = case_with(concurrency: 10, variants: %{with: sleeping(20), without: sleeping(1)})
     [result] = Runner.run([c], rounds: 1, calls: 1)

@@ -75,7 +75,7 @@ defmodule Bench.Runner do
         timed(fn ->
           inputs
           |> Task.async_stream(fun, max_concurrency: n, timeout: :infinity, ordered: false)
-          |> Enum.find(:ok, &match?({:ok, {:error, _}}, &1))
+          |> Enum.find(:ok, fn {:ok, result} -> failed?(result) end)
           |> case do
             {:ok, error} -> error
             :ok -> :ok
@@ -102,10 +102,23 @@ defmodule Bench.Runner do
   end
 
   # A call that fails makes the measurement worthless: stop the case, do not time errors.
-  defp checked({_micros, {:error, error}}),
-    do: raise("a bench call failed: #{inspect(error, limit: 5)}")
+  # A generic action and the raw client return {:ok, results}, one result for each event
+  # (research-6je.46): an event that is not `created` or `exists` is a failed call too.
+  defp checked({micros, result}) do
+    if failed?(result), do: raise("a bench call failed: #{inspect(result, limit: 5)}")
+    micros
+  end
 
-  defp checked({micros, _result}), do: micros
+  defp failed?({:error, _}), do: true
+
+  defp failed?({:ok, results}) when is_list(results),
+    do:
+      Enum.any?(
+        results,
+        &(is_map(&1) and Map.get(&1, :status, :created) not in [:created, :exists])
+      )
+
+  defp failed?(_result), do: false
 
   defp in_fresh_process(fun) do
     {pid, ref} =

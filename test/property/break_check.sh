@@ -34,7 +34,7 @@ RUNS=${RUNS:-50}
 BREAKS='
 exists_as_error|R|s/\{settled, to_look_up\} = Enum.split_with\(groups, &\(not exists_caused\?\(&1\)\)\)/{settled, to_look_up} = {groups, []}/
 lookup_skipped|R|s/true -> \{item, compare\(kind, item.struct, stored\)\}/true -> {item, :exists}/
-before_cause_dropped|R|s/for \{item, status\} <- verdicts, status != :exists do/for {item, status} <- verdicts, status != :exists and item.index >= cause.index do/
+before_cause_as_stored|R|s/item.index < cause.index -> \{item, :linked_event_failed\}/item.index < cause.index -> {item, :exists}/
 plain_amount|E|s/\{amount_differs\?, :exists_with_different_amount\}/{false, :exists_with_different_amount}/
 post_amount_max|E|s/do: if\(t.amount == \@amount_max, do: e.amount != p.amount, else: t.amount != e.amount\)/do: t.amount != e.amount/
 void_zero|E|s/do: if\(t.amount == 0, do: e.amount != p.amount, else: t.amount != e.amount\)/do: t.amount != e.amount/

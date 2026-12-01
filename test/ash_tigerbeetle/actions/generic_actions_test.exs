@@ -56,14 +56,18 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     assert {:ok, [%{status: :exists}]} = run(:create_transfers, %{transfers: [t]})
   end
 
-  test "a refused Transfer gives an error with index and path; the others are stored" do
+  test "a refused Transfer gives a result with its error, index and path; the others are stored" do
     ledger = fresh_ledger()
     [a, b] = for _ <- 1..2, do: account!(ledger)
     good = transfer(ledger, a, b, 1)
     bad = transfer(ledger, ID.generate(), b, 1)
 
-    assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+    # One result for each event (research-6je.46): the stored one, then the refused one.
+    assert {:ok,
+            [%{id: good_id, status: :created}, %{status: :debit_account_not_found, error: error}]} =
              run(:create_transfers, %{transfers: [good, bad]})
+
+    assert good_id == good.id
 
     assert %Error.CreateTransfer{
              status: :debit_account_not_found,
@@ -81,7 +85,9 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     first = transfer(ledger, a, b, 1, flags: [:linked])
     bad = transfer(ledger, ID.generate(), b, 1)
 
-    assert {:error, %Ash.Error.Invalid{}} = run(:create_transfers, %{transfers: [first, bad]})
+    assert {:ok, [%{status: :linked_event_failed}, %{status: :debit_account_not_found}]} =
+             run(:create_transfers, %{transfers: [first, bad]})
+
     refute_transfer(first.id)
   end
 

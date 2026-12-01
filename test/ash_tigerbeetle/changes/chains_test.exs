@@ -39,47 +39,54 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
     %{ledger: ledger, a: account!(ledger), b: account!(ledger)}
   end
 
+  # The generic action gives one result for each event (research-6je.46): every event of a
+  # failed chain is refused with its own error and TigerBeetle's status for it.
   describe "failed chains (S5.2)" do
-    test "a failed chain gives one error: the cause, with the chain range", ctx do
+    test "a failed chain: the cause has its status, the others linked_event_failed", ctx do
       first = linked(t(ctx))
       bad = t(ctx, debit_account_id: ID.generate())
 
-      assert {:error, %Ash.Error.Invalid{errors: [error]}} = transfers([first, bad])
+      assert {:ok, results} = transfers([first, bad])
 
-      assert %Error.CreateTransfer{
-               status: :debit_account_not_found,
-               index: 1,
-               chain: 0..1,
-               path: [:transfers, 1],
-               fields: [:debit_account_id]
-             } = error
+      assert [
+               %Error.CreateTransfer{status: :linked_event_failed, index: 0, chain: 0..1},
+               %Error.CreateTransfer{
+                 status: :debit_account_not_found,
+                 index: 1,
+                 chain: 0..1,
+                 path: [:transfers, 1],
+                 fields: [:debit_account_id]
+               }
+             ] = refusals(results)
 
       refute_transfer(first.id)
     end
 
-    test "an open chain gives one error on its last event, field flags", ctx do
+    test "an open chain is refused on its last event, field flags", ctx do
       alone = t(ctx)
       open = linked(t(ctx))
 
-      assert {:error, %Ash.Error.Invalid{errors: [error]}} = transfers([alone, open])
+      assert {:ok, [%{status: :created}, %{status: :linked_event_chain_open, error: error}]} =
+               transfers([alone, open])
 
-      assert %Error.CreateTransfer{
-               status: :linked_event_chain_open,
-               index: 1,
-               chain: 1..1,
-               fields: [:flags]
-             } = error
+      assert %Error.CreateTransfer{index: 1, chain: 1..1, fields: [:flags]} = error
 
       # The event before it is not part of the chain and is stored.
       assert lookup(:transfer, alone.id).amount == 7
     end
 
-    test "two chains: only the failed one gives an error", ctx do
+    test "two chains: only the failed one is refused; the other is stored", ctx do
       ok = [linked(t(ctx)), t(ctx)]
       failing = [linked(t(ctx)), t(ctx, credit_account_id: ID.generate())]
 
-      assert {:error, %Ash.Error.Invalid{errors: [%{index: 3, chain: 2..3}]}} =
+      assert {:ok, [%{status: :created}, %{status: :created} | _] = results} =
                transfers(ok ++ failing)
+
+      assert [
+               %{index: 2, chain: 2..3},
+               %{index: 3, chain: 2..3, status: :credit_account_not_found}
+             ] =
+               refusals(results)
     end
   end
 
@@ -101,8 +108,11 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
       assert {:ok, _} = transfers([first, t(ctx)])
       other = t(ctx)
 
-      assert {:error, %Ash.Error.Invalid{errors: [error]}} = transfers([first, other])
-      assert %Error.CreateTransfer{status: :linked_event_failed, index: 1, chain: 0..1} = error
+      # The first event is stored (exists); the new second one was not created.
+      assert {:ok, [%{status: :exists}, %{status: :linked_event_failed, error: error}]} =
+               transfers([first, other])
+
+      assert %Error.CreateTransfer{index: 1, chain: 0..1} = error
       refute_transfer(other.id)
     end
 
@@ -110,14 +120,10 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
       [first, second] = [linked(t(ctx)), t(ctx)]
       assert {:ok, _} = transfers([first, second])
 
-      assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+      assert {:ok, [%{status: :exists}, %{status: :exists_with_different_amount, error: error}]} =
                transfers([first, %{second | amount: 99}])
 
-      assert %Error.CreateTransfer{
-               status: :exists_with_different_amount,
-               index: 1,
-               fields: [:amount]
-             } = error
+      assert %Error.CreateTransfer{index: 1, fields: [:amount]} = error
     end
 
     test "a cause in the middle: the events before it were not created", ctx do
@@ -125,8 +131,14 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
       assert {:ok, _} = transfers([stored, tail])
       before = linked(t(ctx))
 
-      assert {:error, %Ash.Error.Invalid{errors: [error]}} = transfers([before, stored, tail])
-      assert %Error.CreateTransfer{status: :linked_event_failed, index: 0, chain: 0..2} = error
+      assert {:ok,
+              [
+                %{status: :linked_event_failed, error: error},
+                %{status: :exists},
+                %{status: :exists}
+              ]} = transfers([before, stored, tail])
+
+      assert %Error.CreateTransfer{index: 0, chain: 0..2} = error
       refute_transfer(before.id)
     end
 

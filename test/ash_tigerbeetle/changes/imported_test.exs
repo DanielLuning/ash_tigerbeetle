@@ -62,7 +62,7 @@ defmodule AshTigerBeetle.Changes.ImportedTest do
 
     assert lookup(:transfer, t).timestamp == t3
 
-    assert {:error, %Ash.Error.Invalid{errors: [error]}} =
+    assert {:ok, results} =
              run(:create_transfers, %{
                transfers: [
                  %{
@@ -85,6 +85,8 @@ defmodule AshTigerBeetle.Changes.ImportedTest do
                  }
                ]
              })
+
+    [error] = refusals(results)
 
     assert %Error.CreateTransfer{status: :imported_event_not_expected, index: 1, fields: [:flags]} =
              error

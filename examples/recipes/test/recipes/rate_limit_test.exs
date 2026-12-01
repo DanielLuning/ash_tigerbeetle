@@ -32,21 +32,22 @@ defmodule Recipes.RateLimitTest do
       assert {:ok, [%{status: :created}]} =
                assert_tigerbeetle_calls([create_transfers: 1], fn -> request(ctx, 1, @window) end)
 
-      for _ <- 2..10, do: assert({:ok, _} = request(ctx, 1, @window))
+      for _ <- 2..10, do: assert({:ok, [%{status: :created}]} = request(ctx, 1, @window))
 
-      assert {:error, %Ash.Error.Invalid{errors: [error]}} = request(ctx, 1, @window)
-      assert %Error.CreateTransfer{status: :exceeds_credits, index: 0} = error
+      # The generic action gives one result for each event; a refusal is a result.
+      assert {:ok, [%{status: :exceeds_credits, error: error}]} = request(ctx, 1, @window)
+      assert %Error.CreateTransfer{index: 0} = error
       assert_account(ctx.user, credits_posted: 10, debits_pending: 10, debits_posted: 0)
     end
 
     test "the window refills when the holds expire", ctx do
       # One call takes all ten units, so the expiry cannot start before the last hold.
-      assert {:ok, _} = request(ctx, 10, @short_window)
-      assert {:error, _} = request(ctx, 1, @window)
+      assert {:ok, [%{status: :created}]} = request(ctx, 10, @short_window)
+      assert {:ok, [%{status: :exceeds_credits}]} = request(ctx, 1, @window)
 
       Process.sleep(@past_short_window)
       assert_account(ctx.user, debits_pending: 0, debits_posted: 0)
-      assert {:ok, _} = request(ctx, 1, @window)
+      assert {:ok, [%{status: :created}]} = request(ctx, 1, @window)
     end
   end
 
@@ -58,12 +59,9 @@ defmodule Recipes.RateLimitTest do
       {:ok, _} = rate_limited(RateLimit.grant(operator, user, ledger, 10_000_000))
       request = fn bytes -> rate_limited(RateLimit.request(user, operator, ledger, bytes, 60)) end
 
-      assert {:ok, _} = request.(6_000_000)
-
-      assert {:error, %Ash.Error.Invalid{errors: [%{status: :exceeds_credits}]}} =
-               request.(5_000_000)
-
-      assert {:ok, _} = request.(4_000_000)
+      assert {:ok, [%{status: :created}]} = request.(6_000_000)
+      assert {:ok, [%{status: :exceeds_credits}]} = request.(5_000_000)
+      assert {:ok, [%{status: :created}]} = request.(4_000_000)
       assert_account(user, debits_pending: 10_000_000)
     end
   end
