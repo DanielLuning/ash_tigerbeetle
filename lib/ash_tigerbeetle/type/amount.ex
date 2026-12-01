@@ -20,8 +20,10 @@ defmodule AshTigerBeetle.Type.Amount do
 
   The check raises its error with the `ash_raise_error` function, which AshPostgres installs
   only when the repo lists `"ash-functions"` in `installed_extensions/0` (AshPostgres's
-  installer adds it, and AshPostgres warns at compile time when it is missing). Without it,
-  set the constraint `atomic_range_check?: false` on the attribute; then a result out of
+  installer adds it, and AshPostgres warns at compile time when it is missing). Without the
+  function, every atomic update of the attribute fails, also one in range: Postgres reports
+  `ash_raise_error` as an undefined function (`Ash.Error.Unknown`). In that case set the
+  constraint `atomic_range_check?: false` on the attribute; then a result out of
   range is written and fails only when Ash reads it back (`Ash.Error.Unknown`). An integer
   literal is checked in Elixir either way.
 
