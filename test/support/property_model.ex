@@ -225,10 +225,13 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   ## The state machine (generator side: counts only)
 
-  # The counts are of calls, not of stored rows: a call that fails still counts, and the
-  # command it unlocks then records a skip, as before. They only keep the generator from
-  # drawing a command whose input cannot exist yet (research-6je.51): a skipped draw tests
-  # nothing, and the rare outcomes need the draws.
+  # The counts are of calls, not of stored rows: a call that fails still counts (except an
+  # open_wallet from a missing Account, which is always refused), and the command it
+  # unlocks then records a skip, as before. They only keep the generator from drawing a
+  # command whose input cannot exist yet (research-6je.51): a skipped draw tests nothing,
+  # and the rare outcomes need the draws. `lists` counts only :transfers calls, although a
+  # chain_retry adds a batch too; so :retry can wait a little longer than it must. The
+  # measured rates (write_path_property_test.exs) include this.
   def initial_state,
     do: %{accounts: 0, paid: 0, wallets: 0, plain_wallets: 0, holds: 0, top_ups: 0, lists: 0}
 
