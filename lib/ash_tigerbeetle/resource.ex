@@ -9,8 +9,8 @@ defmodule AshTigerBeetle.Resource do
           extensions: [AshTigerBeetle.Resource]
       end
 
-  It adds no DSL section. It adds one entity to Ash's `attributes` section,
-  `tigerbeetle_id`, for an id attribute:
+  It adds no DSL section of its own; it adds one entity, `tigerbeetle_id`, to Ash's
+  `attributes` section, for an id attribute:
 
       attributes do
         tigerbeetle_id :id, primary_key?: true
@@ -25,8 +25,9 @@ defmodule AshTigerBeetle.Resource do
         public?: true
 
   It takes the options of `attribute`, except `type` and `allow_nil?`. It stays writable, so
-  a retry can send the same id. The default is a building block: the extension itself never
-  generates an id (ADR 0004). The ids guide shows when a retry must pass the id instead.
+  an action that accepts it can take the same id on a retry. The default is a building
+  block: the extension itself never generates an id (ADR 0004). The ids guide shows when a
+  retry must pass the id instead ("Store the id before the send").
 
   It imports `AshTigerBeetle.Resource.Builtins`, so an action writes
   `change create_transfers(...)` and `change create_accounts(...)`. The import covers the
@@ -77,7 +78,7 @@ defmodule AshTigerBeetle.Resource do
     default &AshTigerBeetle.ID.generate/0
     ```
 
-    The attribute is writable, so a retry can send the same id again.
+    The attribute is writable, so an action that accepts it can take the same id on a retry.
     """,
     examples: [
       "tigerbeetle_id :id, primary_key?: true",
