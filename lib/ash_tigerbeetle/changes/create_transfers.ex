@@ -61,8 +61,10 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   The change adds a `before_transaction` hook that does nothing (ADR 0005). With it, Ash
   refuses an action whose policy needs a filter check on the inserted row with
   `Ash.Error.Forbidden.CannotFilterCreates`, before any write. Without it, that check
-  would run after the Transfer was written. Ash's `allow_post_action_authorization? true`
-  opts out, and brings the gap back.
+  would run after the Transfer was written. Ash's opt-out,
+  `allow_post_action_authorization? true`, does not compile on an action with this change
+  (research-6je.45): with it, the Transfer would stay while the row rolls back. Use a check
+  on the changeset, or a simple check that looks up related data before the action.
 
   ## Bulk actions
 

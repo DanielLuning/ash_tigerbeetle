@@ -220,6 +220,48 @@ defmodule AshTigerBeetle.ResourceTest do
 
   # research-6je.49: the ledger is immutable; a destroy action would delete the row that
   # holds the event ids. A soft destroy keeps the row, but is refused too: one rule.
+  # research-6je.45 (ADR 0005): with the opt-in, Ash runs a deferred policy check after the
+  # Transfer is written; the row would roll back while the Transfer stays.
+  describe "allow_post_action_authorization?" do
+    test "does not compile on an action with the Transfer change" do
+      body =
+        postgres_resource(
+          quote do
+            defaults [:read]
+
+            create :c do
+              allow_post_action_authorization? true
+
+              change {AshTigerBeetle.Changes.CreateTransfers,
+                      transfers: [[id: {:attribute, :id}, amount: 1]]}
+            end
+          end
+        )
+
+      assert_raise Spark.Error.DslError,
+                   ~r/allow_post_action_authorization\? true is refused.*the Transfer stays/s,
+                   fn -> compile(body) end
+    end
+
+    test "compiles on an action with only the Account change: an unreferenced Account is normal" do
+      body =
+        postgres_resource(
+          quote do
+            defaults [:read]
+
+            create :c do
+              allow_post_action_authorization? true
+
+              change {AshTigerBeetle.Changes.CreateAccounts,
+                      accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]]}
+            end
+          end
+        )
+
+      assert {{:module, _, _, _}, _} = compile(body)
+    end
+  end
+
   describe "destroy actions" do
     for change <- [AshTigerBeetle.Changes.CreateTransfers, AshTigerBeetle.Changes.CreateAccounts],
         soft <- [false, true] do

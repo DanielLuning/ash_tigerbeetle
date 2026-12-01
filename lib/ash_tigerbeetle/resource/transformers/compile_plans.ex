@@ -18,6 +18,13 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   # research-6je.49: the ledger is immutable, and a destroy action deletes the row that holds
   # the ids of its events. A soft destroy (soft?: true) keeps the row, but is refused too: one
   # rule (Daniel, 2026-12-01).
+  @post_action_message """
+  allow_post_action_authorization? true is refused on an action with \
+  AshTigerBeetle.Changes.CreateTransfers: Ash would run the policy check after the Transfer \
+  is written, and when the check fails, the row rolls back while the Transfer stays. Use a \
+  check on the changeset, or a simple check that looks up related data before the action.\
+  """
+
   @destroy_message """
   AshTigerBeetle changes go in create and update actions, not in destroy actions. The ledger \
   is immutable, and a destroy action deletes the row that holds the ids of its events. To \
@@ -167,6 +174,12 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
       Enum.any?(plans, &static_not_one_chain?/1) ->
         {:error,
          error(resource, action, "AshTigerBeetle.Changes.CreateTransfers: " <> Chain.message())}
+
+      # research-6je.45 (ADR 0005): with the opt-in, Ash runs a deferred policy check after
+      # the after_action hooks, so a Transfer would stay while the row rolls back. The
+      # Account change keeps the opt-in: an unreferenced Account is normal.
+      plans != [] and Map.get(action, :allow_post_action_authorization?, false) ->
+        {:error, error(resource, action, @post_action_message)}
 
       true ->
         {:ok, %{action | changes: changes}}
