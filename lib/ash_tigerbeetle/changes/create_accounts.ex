@@ -52,15 +52,18 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   `manage_relationship` paths that Ash runs as a bulk create (for example new related
   records in one batch). Use `Ash.create` for each record.
 
-  ## Update and destroy actions
+  ## Update actions
 
-  The change also works in update and destroy actions, which stay atomic (Ash's default
+  The change also works in update actions, which stay atomic (Ash's default
   `require_atomic? true`). It implements `atomic/3`, which adds the same `after_action`
-  hook; a bulk update or destroy is refused (see above). An `atomic_update` expression in
-  the same action runs in the database first, and an `{:attribute, name}` source reads
-  the row after the write. In a destroy action, it reads
-  the row as it was before the delete. Give each new event a new id, for example from an
+  hook; a bulk update is refused (see above). An `atomic_update` expression in the same
+  action runs in the database first, and an `{:attribute, name}` source reads the row
+  after the write. Give each new event a new id, for example from an
   argument: the row's own id is usually taken by the event of its create action.
+
+  A destroy action cannot hold the change, and does not compile with it: the ledger is
+  immutable, and the delete would remove the row that holds the event ids. To close a
+  row, use an update action that marks it closed.
   """
 
   use Ash.Resource.Change

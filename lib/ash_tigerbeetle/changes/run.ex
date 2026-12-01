@@ -32,8 +32,8 @@ defmodule AshTigerBeetle.Changes.Run do
   end
 
   @doc """
-  The atomic/3 of both changes (update and destroy actions, research-6je.4). In a bulk
-  update or destroy, Ash calls atomic/3 with `bulk?: false`, but passes
+  The atomic/3 of both changes (update actions, research-6je.4). In a bulk
+  update, Ash calls atomic/3 with `bulk?: false`, but passes
   `%Ash.Changeset.OriginalDataNotAvailable{reason: :atomic_query_update}` as the data,
   where a single update passes the loaded row (probe, Ash 3.38.1). That marker is refused
   like a bulk call (ADR 0008); otherwise the change adds its after_action hook.

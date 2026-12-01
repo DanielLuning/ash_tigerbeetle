@@ -26,6 +26,9 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
 
     attribute :ledger, :integer, allow_nil?: false, public?: true
     attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
+
+    # research-6je.49: the ledger is immutable, so a row is closed by an update, not deleted.
+    attribute :closed, :boolean, allow_nil?: false, default: false, public?: true
   end
 
   actions do
@@ -163,7 +166,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       run {AshTigerBeetle.Actions.CreateTransfers, argument: :payouts}
     end
 
-    # S4: update and destroy actions (not atomic, research-6je.4).
+    # S4: update actions (atomic, research-6je.4).
     update :top_up do
       argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
@@ -194,9 +197,12 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
               ]}
     end
 
-    destroy :close do
+    # research-6je.49: a close is an update that marks the row closed; a destroy action
+    # cannot hold the AshTigerBeetle changes.
+    update :close do
       argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      change set_attribute(:closed, true)
 
       change {AshTigerBeetle.Changes.CreateTransfers,
               transfers: [

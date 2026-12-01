@@ -92,9 +92,9 @@ The refusal also covers a code interface called with a list of inputs, and the
 `manage_relationship` paths that Ash runs as a bulk create. Use `Ash.create` for each
 record.
 
-## Update and destroy actions
+## Update actions
 
-The changes also work in update and destroy actions, which stay atomic:
+The changes also work in update actions, which stay atomic:
 
 ```elixir
 update :top_up do
@@ -113,15 +113,43 @@ end
 ```
 
 The change runs after the write, so an `atomic_update` expression has already run and an
-`{:attribute, name}` source reads the new value. In a destroy action it reads the row as it
-was before the delete. A refused event rolls back the update, or keeps the row of a
-destroy. Give each event a new id, usually from an argument: the row's own id is taken by
+`{:attribute, name}` source reads the new value. A refused event rolls back the update. Give
+each event a new id, usually from an argument: the row's own id is taken by
 the event of its create action.
 
 Keep a value that money depends on in the database: use an `atomic_update` expression,
 not a change that computes the value in Elixir from the row it read. Ash refuses such a
 change on an atomic action, which protects against two updates at once overwriting each
-other. A bulk update or destroy is refused before any request.
+other. A bulk update is refused before any request.
+
+## No destroy actions
+
+The ledger is immutable: TigerBeetle never deletes an Account or a Transfer. A destroy action
+would delete the row that holds the ids of its events, so the changes do not compile in a
+destroy action, a soft destroy included. To close a row, use an update action that marks it
+closed and sends the closing events:
+
+```elixir
+update :close do
+  argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
+  argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+  change set_attribute(:closed, true)
+
+  change {AshTigerBeetle.Changes.CreateTransfers,
+          transfers: [
+            [id: {:argument, :transfer_id}, debit_account_id: {:attribute, :account_id},
+             credit_account_id: {:argument, :to_account_id}, amount: {:attribute, :deposit},
+             ledger: {:attribute, :ledger}, code: 4]
+          ]}
+end
+```
+
+The `closed` attribute is the app's marker. To close the TigerBeetle Account too, send a
+pending Transfer with `closing_debit` or `closing_credit`: TigerBeetle then refuses new
+Transfers on that Account until the closing Transfer is voided.
+
+A destroy action without these changes is the app's business: the extension does not look
+at it.
 
 ## Many events without a row
 

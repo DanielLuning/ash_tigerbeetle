@@ -196,9 +196,8 @@ defmodule AshTigerBeetle.ResourceTest do
     assert_raise Spark.Error.DslError, ~r/inside a create action/, fn -> compile(body) end
   end
 
-  for type <- [:update, :destroy], atomic <- [true, false] do
-    test "an AshTigerBeetle change on a #{type} action with require_atomic? #{atomic} compiles" do
-      type = unquote(type)
+  for atomic <- [true, false] do
+    test "an AshTigerBeetle change on an update action with require_atomic? #{atomic} compiles" do
       atomic = unquote(atomic)
 
       body =
@@ -206,7 +205,7 @@ defmodule AshTigerBeetle.ResourceTest do
           quote do
             defaults [:read]
 
-            unquote(type)(:u) do
+            update :u do
               require_atomic? unquote(atomic)
 
               change {AshTigerBeetle.Changes.CreateTransfers,
@@ -215,6 +214,40 @@ defmodule AshTigerBeetle.ResourceTest do
           end
         )
 
+      assert {{:module, _, _, _}, _} = compile(body)
+    end
+  end
+
+  # research-6je.49: the ledger is immutable; a destroy action would delete the row that
+  # holds the event ids. A soft destroy keeps the row, but is refused too: one rule.
+  describe "destroy actions" do
+    for change <- [AshTigerBeetle.Changes.CreateTransfers, AshTigerBeetle.Changes.CreateAccounts],
+        soft <- [false, true] do
+      test "#{inspect(change)} on a destroy action with soft? #{soft} does not compile" do
+        change = unquote(change)
+        soft = unquote(soft)
+        key = if change == AshTigerBeetle.Changes.CreateTransfers, do: :transfers, else: :accounts
+
+        body =
+          postgres_resource(
+            quote do
+              defaults [:read]
+
+              destroy :close do
+                soft? unquote(soft)
+                change {unquote(change), [{unquote(key), [[id: {:attribute, :id}]]}]}
+              end
+            end
+          )
+
+        assert_raise Spark.Error.DslError,
+                     ~r/not in destroy actions.*an update action that marks it closed/s,
+                     fn -> compile(body) end
+      end
+    end
+
+    test "a destroy action without the changes compiles" do
+      body = postgres_resource(quote(do: defaults([:read, :destroy])))
       assert {{:module, _, _, _}, _} = compile(body)
     end
   end
