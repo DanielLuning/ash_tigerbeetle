@@ -97,12 +97,12 @@ defmodule Recipes.BoundedPayment do
 
     create :pay_to_credit_balance do
       accept @accept
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: @credit_side}
+      change create_transfers(transfers: @credit_side)
     end
 
     create :pay_to_debit_balance do
       accept @accept
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: @debit_side}
+      change create_transfers(transfers: @debit_side)
     end
   end
 end

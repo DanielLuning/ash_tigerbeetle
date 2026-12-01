@@ -31,15 +31,16 @@ defmodule Recipes.Account do
       accept [:ledger, :code]
       argument :flags, {:array, :atom}, default: []
 
-      change {AshTigerBeetle.Changes.CreateAccounts,
-              accounts: [
-                [
-                  id: {:attribute, :id},
-                  ledger: {:attribute, :ledger},
-                  code: {:attribute, :code},
-                  flags: {:argument, :flags}
-                ]
-              ]}
+      change create_accounts(
+               accounts: [
+                 [
+                   id: {:attribute, :id},
+                   ledger: {:attribute, :ledger},
+                   code: {:attribute, :code},
+                   flags: {:argument, :flags}
+                 ]
+               ]
+             )
     end
   end
 end

@@ -7,6 +7,9 @@ TigerBeetle cannot undo an Account or a Transfer. When the row rolls back after
 TigerBeetle stored an event, the event stays, with no row that points to it. The patterns
 below keep that case rare.
 
+The examples write the changes with `create_transfers/1` and `create_accounts/1`. The
+extension imports them from `AshTigerBeetle.Resource.Builtins`.
+
 ## Several Transfers from a list argument
 
 An action can take its Transfers from a list argument of `AshTigerBeetle.Transfer`
@@ -18,14 +21,13 @@ create :pay_out do
   accept [:reference]
   argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
 
-  change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
+  change create_transfers(transfers: {:argument, :transfers})
 end
 ```
 
 Each element needs an `id` and an `amount`. To send an amount of 0, write 0. A key that
 is not a Transfer field is refused, so a misspelled key cannot send its field as 0. The
-same works for Accounts with `AshTigerBeetle.Account` and
-`AshTigerBeetle.Changes.CreateAccounts`.
+same works for Accounts with `AshTigerBeetle.Account` and `create_accounts/1`.
 
 An error on an element has the path `[:transfers, index]` and the struct field in
 `fields`, so a nested form can show it on the right row.
@@ -103,12 +105,13 @@ update :top_up do
   argument :amount, AshTigerBeetle.Type.Amount, allow_nil?: false
   change atomic_update(:deposit, expr(deposit + ^arg(:amount)))
 
-  change {AshTigerBeetle.Changes.CreateTransfers,
-          transfers: [
-            [id: {:argument, :transfer_id}, debit_account_id: {:argument, :from_account_id},
-             credit_account_id: {:attribute, :account_id}, amount: {:argument, :amount},
-             ledger: {:attribute, :ledger}, code: 3]
-          ]}
+  change create_transfers(
+           transfers: [
+             [id: {:argument, :transfer_id}, debit_account_id: {:argument, :from_account_id},
+              credit_account_id: {:attribute, :account_id}, amount: {:argument, :amount},
+              ledger: {:attribute, :ledger}, code: 3]
+           ]
+         )
 end
 ```
 
@@ -143,12 +146,13 @@ update :close do
   argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
   change set_attribute(:closed, true)
 
-  change {AshTigerBeetle.Changes.CreateTransfers,
-          transfers: [
-            [id: {:argument, :transfer_id}, debit_account_id: {:attribute, :account_id},
-             credit_account_id: {:argument, :to_account_id}, amount: {:attribute, :deposit},
-             ledger: {:attribute, :ledger}, code: 4]
-          ]}
+  change create_transfers(
+           transfers: [
+             [id: {:argument, :transfer_id}, debit_account_id: {:attribute, :account_id},
+              credit_account_id: {:argument, :to_account_id}, amount: {:attribute, :deposit},
+              ledger: {:attribute, :ledger}, code: 4]
+           ]
+         )
 end
 ```
 
@@ -166,11 +170,19 @@ generic actions. They send one request for a list argument, write no row and ope
 transaction:
 
 ```elixir
-action :create_transfers, {:array, :map} do
+action :send_transfers, {:array, :map} do
   argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
   run AshTigerBeetle.Actions.CreateTransfers
 end
 ```
+
+The example does not name the action `:create_transfers`. A code interface
+`define :create_transfers` on the resource would define `create_transfers/1` in the
+resource module, where the extension already imports `create_transfers/1`. A call to it
+without a module name then does not compile ("imported
+AshTigerBeetle.Resource.Builtins.create_transfers/1 conflicts with local function"). Give
+the action or the code interface another name, or call the function as
+`__MODULE__.create_transfers(...)`. `AshTigerBeetle.Resource.Builtins` lists the fixes.
 
 The action returns one result for each event, in list order. A stored event gives
 `%{id: id, timestamp: timestamp, status: status}` (`:created` or `:exists`); a refused event

@@ -38,21 +38,25 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       accept [:ledger, :deposit]
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateAccounts,
-              accounts: [[id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]]}
+      change create_accounts(
+               accounts: [
+                 [id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]
+               ]
+             )
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:attribute, :account_id},
-                  amount: {:attribute, :deposit},
-                  ledger: {:attribute, :ledger},
-                  code: 1,
-                  user_data_64: 42
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   amount: {:attribute, :deposit},
+                   ledger: {:attribute, :ledger},
+                   code: 1,
+                   user_data_64: 42
+                 ]
+               ]
+             )
     end
 
     # The same changes in the other order: the Transfer goes first and its credit Account
@@ -61,20 +65,24 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       accept [:ledger, :deposit]
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:attribute, :account_id},
-                  amount: {:attribute, :deposit},
-                  ledger: {:attribute, :ledger},
-                  code: 1
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   amount: {:attribute, :deposit},
+                   ledger: {:attribute, :ledger},
+                   code: 1
+                 ]
+               ]
+             )
 
-      change {AshTigerBeetle.Changes.CreateAccounts,
-              accounts: [[id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]]}
+      change create_accounts(
+               accounts: [
+                 [id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]
+               ]
+             )
     end
 
     # Every field source and a flag list, on Accounts.
@@ -83,24 +91,28 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       accept [:ledger, :deposit]
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateAccounts,
-              accounts: [[id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]]}
+      change create_accounts(
+               accounts: [
+                 [id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]
+               ]
+             )
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:attribute, :account_id},
-                  amount: {:attribute, :deposit},
-                  ledger: {:attribute, :ledger},
-                  code: 2,
-                  flags: [:pending],
-                  timeout: 3600,
-                  user_data_128: {:attribute, :account_id},
-                  user_data_32: 5
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   amount: {:attribute, :deposit},
+                   ledger: {:attribute, :ledger},
+                   code: 2,
+                   flags: [:pending],
+                   timeout: 3600,
+                   user_data_128: {:attribute, :account_id},
+                   user_data_32: 5
+                 ]
+               ]
+             )
     end
 
     create :open_with_sources do
@@ -108,18 +120,19 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       argument :code, :integer, allow_nil?: false
       argument :flags, {:array, :atom}, default: []
 
-      change {AshTigerBeetle.Changes.CreateAccounts,
-              accounts: [
-                [
-                  id: {:attribute, :account_id},
-                  ledger: {:attribute, :ledger},
-                  code: {:argument, :code},
-                  flags: {:argument, :flags},
-                  user_data_128: {:attribute, :id},
-                  user_data_64: &__MODULE__.deposit_times_two/2,
-                  user_data_32: 7
-                ]
-              ]}
+      change create_accounts(
+               accounts: [
+                 [
+                   id: {:attribute, :account_id},
+                   ledger: {:attribute, :ledger},
+                   code: {:argument, :code},
+                   flags: {:argument, :flags},
+                   user_data_128: {:attribute, :id},
+                   user_data_64: &__MODULE__.deposit_times_two/2,
+                   user_data_32: 7
+                 ]
+               ]
+             )
     end
 
     # S2.1: the Transfers come from a list argument of typed structs (design.md 4.1, item 4).
@@ -127,7 +140,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       accept [:ledger, :deposit]
       argument :transfers, {:array, AshTigerBeetle.Transfer}
 
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
+      change create_transfers(transfers: {:argument, :transfers})
     end
 
     # S2.5: the amount comes from an optional argument; nil must be an error, not 0.
@@ -137,17 +150,18 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:argument, :to_account_id},
-                  amount: {:argument, :amount},
-                  ledger: {:attribute, :ledger},
-                  code: 1
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:argument, :to_account_id},
+                   amount: {:argument, :amount},
+                   ledger: {:attribute, :ledger},
+                   code: 1
+                 ]
+               ]
+             )
     end
 
     # S2.3: the generic building blocks: no row, one request.
@@ -173,28 +187,30 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       argument :amount, AshTigerBeetle.Type.Amount, allow_nil?: false
       change atomic_update(:deposit, expr(deposit + ^arg(:amount)))
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-       transfers: [
-         [
-           id: {:argument, :transfer_id},
-           debit_account_id: {:argument, :from_account_id},
-           credit_account_id: {:attribute, :account_id},
-           amount: {:argument, :amount},
-           ledger: {:attribute, :ledger},
-           code: 3,
-           # Read after the write: the new deposit.
-           user_data_64: {:attribute, :deposit}
-         ]
-       ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:argument, :transfer_id},
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   amount: {:argument, :amount},
+                   ledger: {:attribute, :ledger},
+                   code: 3,
+                   # Read after the write: the new deposit.
+                   user_data_64: {:attribute, :deposit}
+                 ]
+               ]
+             )
     end
 
     update :add_account do
       argument :new_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateAccounts,
-              accounts: [
-                [id: {:argument, :new_account_id}, ledger: {:attribute, :ledger}, code: 11]
-              ]}
+      change create_accounts(
+               accounts: [
+                 [id: {:argument, :new_account_id}, ledger: {:attribute, :ledger}, code: 11]
+               ]
+             )
     end
 
     # research-6je.49: a close is an update that marks the row closed; a destroy action
@@ -204,17 +220,18 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
       change set_attribute(:closed, true)
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:argument, :transfer_id},
-                  debit_account_id: {:attribute, :account_id},
-                  credit_account_id: {:argument, :to_account_id},
-                  amount: {:attribute, :deposit},
-                  ledger: {:attribute, :ledger},
-                  code: 4
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:argument, :transfer_id},
+                   debit_account_id: {:attribute, :account_id},
+                   credit_account_id: {:argument, :to_account_id},
+                   amount: {:attribute, :deposit},
+                   ledger: {:attribute, :ledger},
+                   code: 4
+                 ]
+               ]
+             )
     end
 
     # S5.4: post or void the hold of :hold (its Transfer id is the row id). Accounts, ledger
@@ -223,29 +240,31 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       argument :post_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :amount, AshTigerBeetle.Type.Amount, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:argument, :post_id},
-                  pending_id: {:attribute, :id},
-                  amount: {:argument, :amount},
-                  flags: [:post_pending_transfer]
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:argument, :post_id},
+                   pending_id: {:attribute, :id},
+                   amount: {:argument, :amount},
+                   flags: [:post_pending_transfer]
+                 ]
+               ]
+             )
     end
 
     update :void_hold do
       argument :void_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:argument, :void_id},
-                  pending_id: {:attribute, :id},
-                  amount: 0,
-                  flags: [:void_pending_transfer]
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:argument, :void_id},
+                   pending_id: {:attribute, :id},
+                   amount: 0,
+                   flags: [:void_pending_transfer]
+                 ]
+               ]
+             )
     end
 
     # research-6je.43: the one-chain rule on every path. A list argument on an update action
@@ -254,7 +273,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
     update :fund_more do
       argument :transfers, {:array, AshTigerBeetle.Transfer}
 
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
+      change create_transfers(transfers: {:argument, :transfers})
     end
 
     create :pair_with_flag_argument do
@@ -264,26 +283,27 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: &__MODULE__.first_id/2,
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:argument, :to_account_id},
-                  amount: 1,
-                  ledger: {:attribute, :ledger},
-                  code: 1,
-                  flags: {:argument, :first_flags}
-                ],
-                [
-                  id: &__MODULE__.second_id/2,
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:argument, :to_account_id},
-                  amount: 1,
-                  ledger: {:attribute, :ledger},
-                  code: 1
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: &__MODULE__.first_id/2,
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:argument, :to_account_id},
+                   amount: 1,
+                   ledger: {:attribute, :ledger},
+                   code: 1,
+                   flags: {:argument, :first_flags}
+                 ],
+                 [
+                   id: &__MODULE__.second_id/2,
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:argument, :to_account_id},
+                   amount: 1,
+                   ledger: {:attribute, :ledger},
+                   code: 1
+                 ]
+               ]
+             )
     end
 
     create :pair_with_flag_function do
@@ -293,26 +313,27 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: &__MODULE__.first_id/2,
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:argument, :to_account_id},
-                  amount: 1,
-                  ledger: {:attribute, :ledger},
-                  code: 1,
-                  flags: &__MODULE__.first_flags/2
-                ],
-                [
-                  id: &__MODULE__.second_id/2,
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:argument, :to_account_id},
-                  amount: 1,
-                  ledger: {:attribute, :ledger},
-                  code: 1
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: &__MODULE__.first_id/2,
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:argument, :to_account_id},
+                   amount: 1,
+                   ledger: {:attribute, :ledger},
+                   code: 1,
+                   flags: &__MODULE__.first_flags/2
+                 ],
+                 [
+                   id: &__MODULE__.second_id/2,
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:argument, :to_account_id},
+                   amount: 1,
+                   ledger: {:attribute, :ledger},
+                   code: 1
+                 ]
+               ]
+             )
     end
 
     # S2.1: the Accounts come from a list argument of typed structs.
@@ -320,7 +341,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       accept [:ledger, :deposit]
       argument :accounts, {:array, AshTigerBeetle.Account}
 
-      change {AshTigerBeetle.Changes.CreateAccounts, accounts: {:argument, :accounts}}
+      change create_accounts(accounts: {:argument, :accounts})
     end
   end
 

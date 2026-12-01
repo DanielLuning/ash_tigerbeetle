@@ -5,13 +5,16 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
       create :open do
         accept [:wallet_account_id]
 
-        change {AshTigerBeetle.Changes.CreateAccounts,
-                accounts: [
-                  [id: {:attribute, :wallet_account_id}, ledger: 1, code: 10]
-                ]}
+        change create_accounts(
+                 accounts: [
+                   [id: {:attribute, :wallet_account_id}, ledger: 1, code: 10]
+                 ]
+               )
       end
 
-  The resource must use AshPostgres and list the `AshTigerBeetle.Resource` extension.
+  The resource must use AshPostgres and list the `AshTigerBeetle.Resource` extension. The
+  extension imports `AshTigerBeetle.Resource.Builtins.create_accounts/1`, which returns
+  `{AshTigerBeetle.Changes.CreateAccounts, opts}`. The tuple form also works.
 
   ## Options
 

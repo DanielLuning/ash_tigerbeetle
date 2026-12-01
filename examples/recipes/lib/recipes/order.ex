@@ -62,28 +62,29 @@ defmodule Recipes.Order do
         :fee
       ]
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:attribute, :payer_account_id},
-                  credit_account_id: {:attribute, :payee_account_id},
-                  amount: {:attribute, :amount},
-                  ledger: {:attribute, :ledger},
-                  code: @payment,
-                  user_data_128: {:attribute, :id},
-                  flags: [:linked]
-                ],
-                [
-                  id: {:attribute, :fee_transfer_id},
-                  debit_account_id: {:attribute, :payer_account_id},
-                  credit_account_id: {:attribute, :fee_account_id},
-                  amount: {:attribute, :fee},
-                  ledger: {:attribute, :ledger},
-                  code: @fee,
-                  user_data_128: {:attribute, :id}
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:attribute, :payer_account_id},
+                   credit_account_id: {:attribute, :payee_account_id},
+                   amount: {:attribute, :amount},
+                   ledger: {:attribute, :ledger},
+                   code: @payment,
+                   user_data_128: {:attribute, :id},
+                   flags: [:linked]
+                 ],
+                 [
+                   id: {:attribute, :fee_transfer_id},
+                   debit_account_id: {:attribute, :payer_account_id},
+                   credit_account_id: {:attribute, :fee_account_id},
+                   amount: {:attribute, :fee},
+                   ledger: {:attribute, :ledger},
+                   code: @fee,
+                   user_data_128: {:attribute, :id}
+                 ]
+               ]
+             )
     end
 
     update :correct do
@@ -95,28 +96,29 @@ defmodule Recipes.Order do
       change atomic_update(:amount, expr(amount - ^arg(:amount_correction)))
       change atomic_update(:fee, expr(fee - ^arg(:fee_correction)))
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:argument, :amount_transfer_id},
-                  debit_account_id: {:attribute, :payee_account_id},
-                  credit_account_id: {:attribute, :payer_account_id},
-                  amount: {:argument, :amount_correction},
-                  ledger: {:attribute, :ledger},
-                  code: @correction,
-                  user_data_128: {:attribute, :id},
-                  flags: [:linked]
-                ],
-                [
-                  id: {:argument, :fee_transfer_id},
-                  debit_account_id: {:attribute, :fee_account_id},
-                  credit_account_id: {:attribute, :payer_account_id},
-                  amount: {:argument, :fee_correction},
-                  ledger: {:attribute, :ledger},
-                  code: @correction,
-                  user_data_128: {:attribute, :id}
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:argument, :amount_transfer_id},
+                   debit_account_id: {:attribute, :payee_account_id},
+                   credit_account_id: {:attribute, :payer_account_id},
+                   amount: {:argument, :amount_correction},
+                   ledger: {:attribute, :ledger},
+                   code: @correction,
+                   user_data_128: {:attribute, :id},
+                   flags: [:linked]
+                 ],
+                 [
+                   id: {:argument, :fee_transfer_id},
+                   debit_account_id: {:attribute, :fee_account_id},
+                   credit_account_id: {:attribute, :payer_account_id},
+                   amount: {:argument, :fee_correction},
+                   ledger: {:attribute, :ledger},
+                   code: @correction,
+                   user_data_128: {:attribute, :id}
+                 ]
+               ]
+             )
     end
   end
 end

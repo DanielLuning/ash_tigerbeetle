@@ -85,12 +85,12 @@ defmodule Recipes.CheckedTransfer do
 
     create :credit_with_check do
       accept @accept
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: @credit_check}
+      change create_transfers(transfers: @credit_check)
     end
 
     create :debit_with_check do
       accept @accept
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: @debit_check}
+      change create_transfers(transfers: @debit_check)
     end
   end
 end

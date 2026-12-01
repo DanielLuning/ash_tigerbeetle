@@ -33,20 +33,20 @@ defmodule MyApp.Wallet do
       accept [:deposit]
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateAccounts,
-              accounts: [[id: {:attribute, :account_id}, ledger: 1, code: 10]]}
+      change create_accounts(accounts: [[id: {:attribute, :account_id}, ledger: 1, code: 10]])
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:argument, :from_account_id},
-                  credit_account_id: {:attribute, :account_id},
-                  amount: {:attribute, :deposit},
-                  ledger: 1,
-                  code: 1
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:argument, :from_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   amount: {:attribute, :deposit},
+                   ledger: 1,
+                   code: 1
+                 ]
+               ]
+             )
     end
   end
 end
@@ -54,6 +54,10 @@ end
 
 The action writes the row, creates the Account and moves the deposit with one request for
 each operation. When TigerBeetle refuses the Transfer, the row rolls back.
+
+The extension imports `create_accounts/1` and `create_transfers/1` from
+`AshTigerBeetle.Resource.Builtins` into the resource. They return the change tuple, for
+example `{AshTigerBeetle.Changes.CreateTransfers, opts}`, which also works.
 
 Add `AshTigerBeetle.Client` to your supervision tree after the Repo, and configure it:
 

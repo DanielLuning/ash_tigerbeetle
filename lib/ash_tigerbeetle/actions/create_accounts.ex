@@ -2,7 +2,7 @@ defmodule AshTigerBeetle.Actions.CreateAccounts do
   @moduledoc """
   A generic action that creates TigerBeetle Accounts and writes no row.
 
-      action :create_accounts, {:array, :map} do
+      action :send_accounts, {:array, :map} do
         argument :accounts, {:array, AshTigerBeetle.Account}, allow_nil?: false
 
         run AshTigerBeetle.Actions.CreateAccounts
@@ -33,6 +33,11 @@ defmodule AshTigerBeetle.Actions.CreateAccounts do
   returns `{:error, _}` only when nothing was sent or the outcome is unknown (an input
   error, a client error, a failed lookup); then retry with the same ids: a stored Account
   answers `exists`, which is success.
+
+  A code interface `define :create_accounts` on the resource defines a `create_accounts/1`
+  that clashes with the one the extension imports, when the resource calls it without a
+  module name. `AshTigerBeetle.Resource.Builtins` gives the fixes. The example above uses
+  another name.
 
   Declare `returns` on the action, for example `{:array, :map}`. With the
   `AshTigerBeetle.Resource` extension, the resource checks the argument, its type and the

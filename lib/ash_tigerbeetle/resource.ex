@@ -9,7 +9,13 @@ defmodule AshTigerBeetle.Resource do
           extensions: [AshTigerBeetle.Resource]
       end
 
-  It adds no DSL section. When the resource compiles, it:
+  It adds no DSL section. It imports `AshTigerBeetle.Resource.Builtins`, so an action writes
+  `change create_transfers(...)` and `change create_accounts(...)`. The import covers the
+  whole resource module: a resource that defines its own `create_transfers/1` or
+  `create_accounts/1` and calls it without a module name does not compile. The
+  `AshTigerBeetle.Resource.Builtins` moduledoc gives the fixes.
+
+  When the resource compiles, it:
 
     * refuses a resource whose data layer is not AshPostgres (ADR 0001): only a database
       transaction can roll back the row when TigerBeetle refuses an event;
@@ -24,6 +30,7 @@ defmodule AshTigerBeetle.Resource do
 
   use Spark.Dsl.Extension,
     sections: [],
+    imports: [AshTigerBeetle.Resource.Builtins],
     transformers: [AshTigerBeetle.Resource.Transformers.CompilePlans],
     verifiers: [AshTigerBeetle.Resource.Verifiers.Fields]
 end

@@ -14,23 +14,25 @@ releases it.
 create :hold do
   accept [:ledger, :amount, :debit_account_id, :credit_account_id]
 
-  change {AshTigerBeetle.Changes.CreateTransfers,
-          transfers: [
-            [id: {:attribute, :id}, debit_account_id: {:attribute, :debit_account_id},
-             credit_account_id: {:attribute, :credit_account_id}, amount: {:attribute, :amount},
-             ledger: {:attribute, :ledger}, code: 2, flags: [:pending], timeout: 3600]
-          ]}
+  change create_transfers(
+           transfers: [
+             [id: {:attribute, :id}, debit_account_id: {:attribute, :debit_account_id},
+              credit_account_id: {:attribute, :credit_account_id}, amount: {:attribute, :amount},
+              ledger: {:attribute, :ledger}, code: 2, flags: [:pending], timeout: 3600]
+           ]
+         )
 end
 
 update :capture do
   argument :post_id, AshTigerBeetle.Type.ID, allow_nil?: false
   argument :amount, AshTigerBeetle.Type.Amount, allow_nil?: false
 
-  change {AshTigerBeetle.Changes.CreateTransfers,
-          transfers: [
-            [id: {:argument, :post_id}, pending_id: {:attribute, :id},
-             amount: {:argument, :amount}, flags: [:post_pending_transfer]]
-          ]}
+  change create_transfers(
+           transfers: [
+             [id: {:argument, :post_id}, pending_id: {:attribute, :id},
+              amount: {:argument, :amount}, flags: [:post_pending_transfer]]
+           ]
+         )
 end
 ```
 

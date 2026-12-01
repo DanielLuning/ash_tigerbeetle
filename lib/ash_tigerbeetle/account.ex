@@ -7,7 +7,7 @@ defmodule AshTigerBeetle.Account do
       create :open_many do
         argument :accounts, {:array, AshTigerBeetle.Account}, allow_nil?: false
 
-        change {AshTigerBeetle.Changes.CreateAccounts, accounts: {:argument, :accounts}}
+        change create_accounts(accounts: {:argument, :accounts})
       end
 
   Field types:

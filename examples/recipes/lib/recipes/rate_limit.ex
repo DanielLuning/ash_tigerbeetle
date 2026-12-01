@@ -121,7 +121,7 @@ defmodule Recipes.LimitedPayment do
         :amount
       ]
 
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: [@limit, @payment]}
+      change create_transfers(transfers: [@limit, @payment])
     end
   end
 end

@@ -52,68 +52,71 @@ defmodule Recipes.AccountClosing do
     create :close_credit_balance do
       accept @accept
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :balancing_transfer_id},
-                  debit_account_id: {:attribute, :account_id},
-                  credit_account_id: {:attribute, :control_account_id},
-                  amount: @amount_max,
-                  ledger: {:attribute, :ledger},
-                  code: 1,
-                  flags: [:linked, :balancing_debit]
-                ],
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:attribute, :account_id},
-                  credit_account_id: {:attribute, :control_account_id},
-                  amount: 0,
-                  ledger: {:attribute, :ledger},
-                  code: 1,
-                  flags: [:pending, :closing_debit]
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :balancing_transfer_id},
+                   debit_account_id: {:attribute, :account_id},
+                   credit_account_id: {:attribute, :control_account_id},
+                   amount: @amount_max,
+                   ledger: {:attribute, :ledger},
+                   code: 1,
+                   flags: [:linked, :balancing_debit]
+                 ],
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:attribute, :account_id},
+                   credit_account_id: {:attribute, :control_account_id},
+                   amount: 0,
+                   ledger: {:attribute, :ledger},
+                   code: 1,
+                   flags: [:pending, :closing_debit]
+                 ]
+               ]
+             )
     end
 
     create :close_debit_balance do
       accept @accept
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :balancing_transfer_id},
-                  debit_account_id: {:attribute, :control_account_id},
-                  credit_account_id: {:attribute, :account_id},
-                  amount: @amount_max,
-                  ledger: {:attribute, :ledger},
-                  code: 1,
-                  flags: [:linked, :balancing_credit]
-                ],
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:attribute, :control_account_id},
-                  credit_account_id: {:attribute, :account_id},
-                  amount: 0,
-                  ledger: {:attribute, :ledger},
-                  code: 1,
-                  flags: [:pending, :closing_credit]
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :balancing_transfer_id},
+                   debit_account_id: {:attribute, :control_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   amount: @amount_max,
+                   ledger: {:attribute, :ledger},
+                   code: 1,
+                   flags: [:linked, :balancing_credit]
+                 ],
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:attribute, :control_account_id},
+                   credit_account_id: {:attribute, :account_id},
+                   amount: 0,
+                   ledger: {:attribute, :ledger},
+                   code: 1,
+                   flags: [:pending, :closing_credit]
+                 ]
+               ]
+             )
     end
 
     update :reopen do
       accept [:reopen_transfer_id]
       require_attributes [:reopen_transfer_id]
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :reopen_transfer_id},
-                  pending_id: {:attribute, :id},
-                  amount: 0,
-                  flags: [:void_pending_transfer]
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :reopen_transfer_id},
+                   pending_id: {:attribute, :id},
+                   amount: 0,
+                   flags: [:void_pending_transfer]
+                 ]
+               ]
+             )
     end
   end
 end
