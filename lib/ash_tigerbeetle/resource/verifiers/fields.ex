@@ -57,9 +57,10 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   end
 
   @doc """
-  The fields of a static spec as a map, field => source. Every check of a static spec reads
-  its fields through this function, so defaults for the specs (research-6je.33) need one
-  change here.
+  The fields of a static spec as a map, field => source. Defaults for the specs
+  (research-6je.33) need no change here: that branch merges the defaults into the specs in
+  the CompilePlans transformer before the plan is built, so the verifier already sees full
+  specs.
   """
   def spec_fields(event), do: Map.new(event)
 
@@ -69,18 +70,21 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
     specs = Enum.map(events, &spec_fields/1)
 
     per_spec =
-      for {spec, index} <- Enum.with_index(specs),
-          warning <- warnings(kind, spec, Enum.drop(specs, index + 1)),
+      for {event, index} <- Enum.with_index(events),
+          warning <- warnings(kind, event, Enum.drop(specs, index + 1)),
           do: {index, warning}
 
     per_spec ++ same_id_warnings(kind, specs)
   end
 
   @doc false
-  # The warnings of one spec; `later` are the specs after it in the same list.
-  def warnings(kind, spec, later \\ []) do
+  # The warnings of one spec (a plan event, the fields in the order the spec writes them);
+  # `later` are the specs after it in the same list, as maps.
+  def warnings(kind, event, later \\ []) do
+    spec = spec_fields(event)
+
     templates =
-      for {field, {:constant, value}} <- Enum.sort(spec), Plan.template?(value) do
+      for {field, {:constant, value}} <- event, Plan.template?(value) do
         "#{field} uses an Ash template (#{inspect(value)}); in a bulk action this makes Ash " <>
           "run the change once for each record. Use {:argument, name} or {:attribute, name}."
       end

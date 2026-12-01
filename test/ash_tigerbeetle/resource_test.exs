@@ -409,6 +409,26 @@ defmodule AshTigerBeetle.ResourceTest do
     assert warnings =~ "amount uses an Ash template"
   end
 
+  test "template warnings follow the order in which the spec writes its fields" do
+    body =
+      postgres_resource(
+        quote do
+          create :c do
+            argument :amt, :integer
+            argument :led, :integer
+
+            change {AshTigerBeetle.Changes.CreateTransfers,
+                    transfers: [[id: {:attribute, :id}, ledger: arg(:led), amount: arg(:amt)]]}
+          end
+        end
+      )
+
+    warnings = ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
+
+    assert warnings =~
+             ~r/transfers\[0\]: ledger uses an Ash template.*transfers\[0\]: amount uses/s
+  end
+
   # research-6je.34 (A4), Daniel 2026-12-01: the Transfer change runs last (item 1, a
   # compile error), one Account change for each action (item 2), and warnings for unsafe
   # static specs (items 4, 5 and 7). Items 2 (Transfers), 3 and 6 are the compile errors of
@@ -419,6 +439,16 @@ defmodule AshTigerBeetle.ResourceTest do
 
     signals do
       signal :paid do
+        argument :id, AshTigerBeetle.Type.ID, allow_nil?: false
+      end
+
+      signal :held do
+        phase :before_action
+        argument :id, AshTigerBeetle.Type.ID, allow_nil?: false
+      end
+
+      signal :settled do
+        phase :after_transaction
         argument :id, AshTigerBeetle.Type.ID, allow_nil?: false
       end
     end
@@ -462,10 +492,7 @@ defmodule AshTigerBeetle.ResourceTest do
                  {AshTigerBeetle.Changes.CreateAccounts,
                   accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]]}
                )
-           )},
-          # Ash turns an emit into a change in its place (ResolveEmits), so the rule for
-          # changes applies; a check for emit itself is not decided (research-6je.34).
-          {"an emit", quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :paid))}
+           )}
         ] do
       test "#{label} after the Transfer change is a compile error" do
         body = action([@transfer_change, unquote(Macro.escape(step))])
@@ -478,6 +505,63 @@ defmodule AshTigerBeetle.ResourceTest do
       test "#{label} before the Transfer change compiles" do
         body = action([unquote(Macro.escape(step)), @transfer_change])
         assert {{:module, _, _, _}, _} = compile(body)
+      end
+    end
+
+    # Ash turns a non-dynamic emit into an Ash.Resource.Change.EmitSignal change in its place
+    # (ResolveEmits). Daniel, 2026-12-01 (after the build): only an emit in phase
+    # :after_action, Ash's default, is refused after the Transfer change.
+    for {label, step} <- [
+          {"an emit with the default phase (:after_action)",
+           quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :paid))},
+          {"an emit with phase: :after_action",
+           quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :paid, phase: :after_action))}
+        ] do
+      test "#{label} after the Transfer change is a compile error" do
+        body = action([@transfer_change, unquote(Macro.escape(step))])
+
+        assert_raise Spark.Error.DslError,
+                     ~r/CreateTransfers must be the last change of the action, but the emit of AshTigerBeetle.ResourceTest.Signals :paid comes after it in phase :after_action.*Move the emit before the Transfer change/s,
+                     fn -> compile(body) end
+      end
+
+      test "#{label} before the Transfer change compiles" do
+        body = action([unquote(Macro.escape(step)), @transfer_change])
+        assert {{:module, _, _, _}, _} = compile(body)
+      end
+    end
+
+    for {label, step} <- [
+          {"an emit with phase: :before_action",
+           quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :held, phase: :before_action))},
+          {"an emit with phase: :after_transaction",
+           quote(
+             do: emit(AshTigerBeetle.ResourceTest.Signals, :settled, phase: :after_transaction)
+           )}
+        ] do
+      test "#{label} after the Transfer change compiles" do
+        body = action([@transfer_change, unquote(Macro.escape(step))])
+        output = warnings(body)
+        refute output =~ "must be the last change"
+        refute output =~ "is emitted during"
+      end
+
+      test "#{label} before the Transfer change compiles" do
+        body = action([unquote(Macro.escape(step)), @transfer_change])
+        assert {{:module, _, _, _}, _} = compile(body)
+      end
+    end
+
+    test "an :after_action emit after a :before_action emit after the Transfer change is a compile error" do
+      body =
+        action([
+          @transfer_change,
+          quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :held, phase: :before_action)),
+          quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :paid))
+        ])
+
+      assert_raise Spark.Error.DslError, ~r/the emit of .* :paid comes after it/, fn ->
+        compile(body)
       end
     end
 
@@ -579,6 +663,21 @@ defmodule AshTigerBeetle.ResourceTest do
 
       assert warnings(body) =~
                "accounts[1]: id has the same source as accounts[0] ({:constant, 7})"
+    end
+
+    test "an integer id and the same id as a UUID string give a warning (the wire value)" do
+      body =
+        transfers(
+          quote(
+            do: [
+              [id: 1, amount: 1, flags: [:linked]],
+              [id: "00000000-0000-0000-0000-000000000001", amount: 2]
+            ]
+          )
+        )
+
+      assert warnings(body) =~
+               "transfers[1]: id has the same source as transfers[0] ({:constant, 1})"
     end
 
     test "specs with their own id sources give no id warning" do

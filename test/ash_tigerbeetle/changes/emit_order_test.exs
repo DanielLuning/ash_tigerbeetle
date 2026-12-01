@@ -3,10 +3,11 @@ defmodule AshTigerBeetle.Changes.EmitOrderTest do
   # place among the action's changes (Ash.Resource.Transformers.ResolveEmits). Before the
   # Transfer change, its listener runs before TigerBeetle stores the Transfer, in a create
   # and in an atomic update, and a failed listener leaves nothing behind. After the Transfer
-  # change it is refused by the rule that the Transfer change is the last change
-  # (AshTigerBeetle.ResourceTest); a check for emit itself is not decided. In a probe on
-  # b9d51d4, an emit after the Transfer change ran its listener after the Transfer was
-  # stored, and a failed listener rolled back the row while the Transfer stayed (ADR 0002).
+  # change an emit in phase :after_action (the default, as here) is a compile error, and an
+  # emit in phase :before_action or :after_transaction compiles (Daniel, 2026-12-01;
+  # AshTigerBeetle.ResourceTest). In a probe on b9d51d4, an emit with the default phase after
+  # the Transfer change ran its listener after the Transfer was stored, and a failed listener
+  # rolled back the row while the Transfer stayed (ADR 0002).
   use AshTigerBeetle.Test.DataCase, async: true
 
   defmodule Signals do
