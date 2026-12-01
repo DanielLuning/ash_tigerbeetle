@@ -41,7 +41,15 @@ defmodule AshTigerBeetle.Resource.Builtins do
   the domain does not. The `change` call in an action always means the function of this
   module, also when the resource defines one of the same name.
 
-  Fix it in one of these ways:
+  An import of a module with the same names clashes too. `AshTigerBeetle.Client` has
+  `create_transfers/1` and `create_accounts/1` (the options have a default), so a resource
+  that imports it cannot call either name without a module name, also not in `change`:
+
+      conflicting create_transfers/1 import from modules AshTigerBeetle.Client and AshTigerBeetle.Resource.Builtins
+
+  Call the Client with its module name: `AshTigerBeetle.Client.create_transfers(list)`.
+
+  For a local function or a code interface, fix it in one of these ways:
 
     * call the local function with the module name: `__MODULE__.create_transfers(list)`;
     * give the code interface another name:
