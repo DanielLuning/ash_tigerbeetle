@@ -106,7 +106,7 @@ defmodule Recipes.CurrencyExchange do
     create :exchange do
       accept @accept
       change Recipes.CurrencyExchange.DestinationAmount
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: [@source, @destination]}
+      change create_transfers(transfers: [@source, @destination])
     end
 
     create :exchange_with_spread do
@@ -117,7 +117,7 @@ defmodule Recipes.CurrencyExchange do
 
       # The recipe's order: the source Transfer, the spread, then the destination Transfer
       # (the only one without linked).
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: [@source, @spread, @destination]}
+      change create_transfers(transfers: [@source, @spread, @destination])
     end
   end
 end

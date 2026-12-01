@@ -6,20 +6,23 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
         accept [:amount]
         argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-        change {AshTigerBeetle.Changes.CreateTransfers,
-                transfers: [
-                  [
-                    id: {:attribute, :id},
-                    debit_account_id: {:argument, :from_account_id},
-                    credit_account_id: {:attribute, :wallet_account_id},
-                    amount: {:attribute, :amount},
-                    ledger: 1,
-                    code: 1
-                  ]
-                ]}
+        change create_transfers(
+                 transfers: [
+                   [
+                     id: {:attribute, :id},
+                     debit_account_id: {:argument, :from_account_id},
+                     credit_account_id: {:attribute, :wallet_account_id},
+                     amount: {:attribute, :amount},
+                     ledger: 1,
+                     code: 1
+                   ]
+                 ]
+               )
       end
 
-  The resource must use AshPostgres and list the `AshTigerBeetle.Resource` extension.
+  The resource must use AshPostgres and list the `AshTigerBeetle.Resource` extension. The
+  extension imports `AshTigerBeetle.Resource.Builtins.create_transfers/1`, which returns
+  `{AshTigerBeetle.Changes.CreateTransfers, opts}`. The tuple form also works.
 
   ## Options
 

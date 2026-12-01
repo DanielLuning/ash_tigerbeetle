@@ -2,7 +2,7 @@ defmodule AshTigerBeetle.Actions.CreateTransfers do
   @moduledoc """
   A generic action that creates TigerBeetle Transfers and writes no row.
 
-      action :create_transfers, {:array, :map} do
+      action :send_transfers, {:array, :map} do
         argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
 
         run AshTigerBeetle.Actions.CreateTransfers
@@ -35,6 +35,11 @@ defmodule AshTigerBeetle.Actions.CreateTransfers do
   answers `exists`, which is success.
 
   You set `linked` yourself. There is no timeout.
+
+  A code interface `define :create_transfers` on the resource defines a `create_transfers/1`
+  that clashes with the one the extension imports, when the resource calls it without a
+  module name. `AshTigerBeetle.Resource.Builtins` gives the fixes. The example above uses
+  another name.
 
   Declare `returns` on the action, for example `{:array, :map}`. With the
   `AshTigerBeetle.Resource` extension, the resource checks the argument, its type and the

@@ -33,7 +33,7 @@ defmodule Recipes.JournalEntry do
     create :record do
       accept [:reference]
       argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
+      change create_transfers(transfers: {:argument, :transfers})
     end
   end
 end

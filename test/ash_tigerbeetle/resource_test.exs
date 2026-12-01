@@ -440,4 +440,48 @@ defmodule AshTigerBeetle.ResourceTest do
       |> Ash.Changeset.for_create(:c, %{id: AshTigerBeetle.ID.generate()})
     end
   end
+
+  describe "function-form twins (research-6je.31)" do
+    # The tuple-form cases above stay as coverage that the tuple form is valid. These twins
+    # check that the imported functions reach the same checks.
+    test "create_transfers/1 with a missing id does not compile" do
+      body =
+        postgres_resource(
+          quote(do: create(:c, do: change(create_transfers(transfers: [[amount: 1]]))))
+        )
+
+      assert_raise Spark.Error.DslError, ~r/the id field needs a source/, fn -> compile(body) end
+    end
+
+    test "create_accounts/1 on a destroy action does not compile" do
+      body =
+        postgres_resource(
+          quote do
+            defaults [:read]
+
+            destroy :close do
+              change create_accounts(accounts: [[id: {:attribute, :id}]])
+            end
+          end
+        )
+
+      assert_raise Spark.Error.DslError, ~r/not in destroy actions/, fn -> compile(body) end
+    end
+
+    test "two create_transfers/1 changes in one action are a compile error" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              change create_transfers(transfers: [[id: {:attribute, :id}, amount: 1]])
+              change create_transfers(transfers: [[id: {:attribute, :id}, amount: 2]])
+            end
+          end
+        )
+
+      assert_raise Spark.Error.DslError,
+                   ~r/takes one AshTigerBeetle.Changes.CreateTransfers change/,
+                   fn -> compile(body) end
+    end
+  end
 end

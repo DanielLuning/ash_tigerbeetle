@@ -33,8 +33,7 @@ attribute :id, AshTigerBeetle.Type.ID,
   allow_nil?: false,
   default: &AshTigerBeetle.ID.generate/0
 
-change {AshTigerBeetle.Changes.CreateTransfers,
-        transfers: [[id: {:attribute, :id}, ...]]}
+change create_transfers(transfers: [[id: {:attribute, :id}, ...]])
 ```
 
 A UUIDv7 key works the same way, with no conversion: its high 48 bits are the

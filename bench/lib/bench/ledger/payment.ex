@@ -33,17 +33,18 @@ defmodule Bench.Ledger.Payment do
     create :pay do
       accept [:amount, :ledger, :debit_account_id, :credit_account_id]
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:attribute, :debit_account_id},
-                  credit_account_id: {:attribute, :credit_account_id},
-                  amount: {:attribute, :amount},
-                  ledger: {:attribute, :ledger},
-                  code: 1
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:attribute, :debit_account_id},
+                   credit_account_id: {:attribute, :credit_account_id},
+                   amount: {:attribute, :amount},
+                   ledger: {:attribute, :ledger},
+                   code: 1
+                 ]
+               ]
+             )
     end
 
     create :pay_without do
@@ -55,17 +56,18 @@ defmodule Bench.Ledger.Payment do
       argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
       change atomic_update(:amount, expr(amount + 1))
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:argument, :transfer_id},
-                  debit_account_id: {:attribute, :credit_account_id},
-                  credit_account_id: {:attribute, :debit_account_id},
-                  amount: 1,
-                  ledger: {:attribute, :ledger},
-                  code: 2
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:argument, :transfer_id},
+                   debit_account_id: {:attribute, :credit_account_id},
+                   credit_account_id: {:attribute, :debit_account_id},
+                   amount: 1,
+                   ledger: {:attribute, :ledger},
+                   code: 2
+                 ]
+               ]
+             )
     end
 
     update :repay_without do

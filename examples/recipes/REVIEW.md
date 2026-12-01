@@ -9,7 +9,7 @@ TigerBeetle 0.17.9 and the extension after S5. Each note records:
   sufficient.
 * **Verdict** — nothing, a guide, or a new ticket.
 
-Shared code: `Recipes.Account` opens an Account with a row (one `CreateAccounts` change,
+Shared code: `Recipes.Account` opens an Account with a row (one `create_accounts/1` change,
 flags from an argument). Test setup funds Accounts with `AshTigerBeetle.Test.create_transfers!/1`
 and checks balances with `assert_account/2`, because reads come in S7.
 

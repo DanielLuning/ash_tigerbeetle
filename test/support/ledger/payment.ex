@@ -50,7 +50,7 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
       accept [:amount, :ledger, :organization_id]
       argument :debit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :credit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: @transfer}
+      change create_transfers(transfers: @transfer)
     end
 
     update :adjust do
@@ -59,17 +59,18 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
       argument :debit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :credit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:argument, :transfer_id},
-                  debit_account_id: {:argument, :debit_account_id},
-                  credit_account_id: {:argument, :credit_account_id},
-                  amount: {:attribute, :amount},
-                  ledger: {:attribute, :ledger},
-                  code: 1
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:argument, :transfer_id},
+                   debit_account_id: {:argument, :debit_account_id},
+                   credit_account_id: {:argument, :credit_account_id},
+                   amount: {:attribute, :amount},
+                   ledger: {:attribute, :ledger},
+                   code: 1
+                 ]
+               ]
+             )
     end
 
     # The same create, with a policy Ash decides before the write: a simple check that
@@ -78,7 +79,7 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
       accept [:amount, :ledger, :organization_id]
       argument :debit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :credit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
-      change {AshTigerBeetle.Changes.CreateTransfers, transfers: @transfer}
+      change create_transfers(transfers: @transfer)
     end
 
     # A generic action: one strict check for each call (design.md section 4.8, item 1).

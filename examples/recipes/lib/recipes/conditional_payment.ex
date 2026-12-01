@@ -74,53 +74,55 @@ defmodule Recipes.ConditionalPayment do
     create :pay_from_credit_balance do
       accept @accept
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :check_transfer_id},
-                  debit_account_id: {:attribute, :source_account_id},
-                  credit_account_id: {:attribute, :control_account_id},
-                  amount: {:attribute, :threshold},
-                  ledger: {:attribute, :ledger},
-                  code: 1,
-                  flags: [:linked, :pending]
-                ],
-                @void,
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:attribute, :source_account_id},
-                  credit_account_id: {:attribute, :destination_account_id},
-                  amount: {:attribute, :amount},
-                  ledger: {:attribute, :ledger},
-                  code: 1
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :check_transfer_id},
+                   debit_account_id: {:attribute, :source_account_id},
+                   credit_account_id: {:attribute, :control_account_id},
+                   amount: {:attribute, :threshold},
+                   ledger: {:attribute, :ledger},
+                   code: 1,
+                   flags: [:linked, :pending]
+                 ],
+                 @void,
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:attribute, :source_account_id},
+                   credit_account_id: {:attribute, :destination_account_id},
+                   amount: {:attribute, :amount},
+                   ledger: {:attribute, :ledger},
+                   code: 1
+                 ]
+               ]
+             )
     end
 
     create :pay_from_debit_balance do
       accept @accept
 
-      change {AshTigerBeetle.Changes.CreateTransfers,
-              transfers: [
-                [
-                  id: {:attribute, :check_transfer_id},
-                  debit_account_id: {:attribute, :control_account_id},
-                  credit_account_id: {:attribute, :source_account_id},
-                  amount: {:attribute, :threshold},
-                  ledger: {:attribute, :ledger},
-                  code: 1,
-                  flags: [:linked, :pending]
-                ],
-                @void,
-                [
-                  id: {:attribute, :id},
-                  debit_account_id: {:attribute, :destination_account_id},
-                  credit_account_id: {:attribute, :source_account_id},
-                  amount: {:attribute, :amount},
-                  ledger: {:attribute, :ledger},
-                  code: 1
-                ]
-              ]}
+      change create_transfers(
+               transfers: [
+                 [
+                   id: {:attribute, :check_transfer_id},
+                   debit_account_id: {:attribute, :control_account_id},
+                   credit_account_id: {:attribute, :source_account_id},
+                   amount: {:attribute, :threshold},
+                   ledger: {:attribute, :ledger},
+                   code: 1,
+                   flags: [:linked, :pending]
+                 ],
+                 @void,
+                 [
+                   id: {:attribute, :id},
+                   debit_account_id: {:attribute, :destination_account_id},
+                   credit_account_id: {:attribute, :source_account_id},
+                   amount: {:attribute, :amount},
+                   ledger: {:attribute, :ledger},
+                   code: 1
+                 ]
+               ]
+             )
     end
   end
 end

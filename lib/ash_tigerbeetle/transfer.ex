@@ -7,7 +7,7 @@ defmodule AshTigerBeetle.Transfer do
       create :pay_out do
         argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
 
-        change {AshTigerBeetle.Changes.CreateTransfers, transfers: {:argument, :transfers}}
+        change create_transfers(transfers: {:argument, :transfers})
       end
 
   Field types:
