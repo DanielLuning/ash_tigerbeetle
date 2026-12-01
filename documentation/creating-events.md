@@ -268,10 +268,10 @@ they are linked.
 ```elixir
 refused = for %AshTigerBeetle.Error.CreateTransfer{} = error <- results, do: error
 ```
- The action returns
-`{:error, _}` only when nothing was sent or the outcome is unknown; retry then with the same
-ids: a stored event answers `exists`, which is a success. A retry with new ids creates the
-stored events a second time.
+
+The action returns `{:error, _}` only when nothing was sent or the outcome is unknown; retry
+then with the same ids: a stored event answers `exists`, which is a success. A retry with
+new ids creates the stored events a second time.
 
 ## Size
 

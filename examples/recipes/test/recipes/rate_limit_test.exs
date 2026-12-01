@@ -46,7 +46,7 @@ defmodule Recipes.RateLimitTest do
     test "the window refills when the holds expire", ctx do
       # One call takes all ten units, so the expiry cannot start before the last hold.
       assert {:ok, [%CreateTransferResult{status: :created}]} = request(ctx, 10, @short_window)
-      assert {:ok, [%{status: :exceeds_credits}]} = request(ctx, 1, @window)
+      assert {:ok, [%Error.CreateTransfer{status: :exceeds_credits}]} = request(ctx, 1, @window)
 
       Process.sleep(@past_short_window)
       assert_account(ctx.user, debits_pending: 0, debits_posted: 0)
@@ -63,7 +63,7 @@ defmodule Recipes.RateLimitTest do
       request = fn bytes -> rate_limited(RateLimit.request(user, operator, ledger, bytes, 60)) end
 
       assert {:ok, [%CreateTransferResult{status: :created}]} = request.(6_000_000)
-      assert {:ok, [%{status: :exceeds_credits}]} = request.(5_000_000)
+      assert {:ok, [%Error.CreateTransfer{status: :exceeds_credits}]} = request.(5_000_000)
       assert {:ok, [%CreateTransferResult{status: :created}]} = request.(4_000_000)
       assert_account(user, debits_pending: 10_000_000)
     end

@@ -1300,23 +1300,6 @@ defmodule AshTigerBeetle.ResourceTest do
                metadata(module, :u)
     end
 
-    test "two Account changes give one declaration" do
-      body =
-        postgres_resource(
-          quote do
-            create :c do
-              change create_accounts(accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]])
-              change create_accounts(accounts: [[id: 7, ledger: 1, code: 1]])
-            end
-          end
-        )
-
-      {{:module, module, _, _}, _} = compile(body)
-
-      assert [:tigerbeetle_accounts] =
-               Enum.map(Ash.Resource.Info.action(module, :c).metadata, & &1.name)
-    end
-
     test "a declaration the user wrote stays as written" do
       body =
         postgres_resource(

@@ -7,7 +7,7 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
   import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2, refute_transfer: 1]
 
   alias AshTigerBeetle.Error
-  alias AshTigerBeetle.CreateTransferResult
+  alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
   alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
@@ -233,7 +233,11 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
           run(:create_accounts, %{accounts: chain})
         end)
 
-      assert {:ok, [%{status: :exists}, %{status: :exists}]} = result
+      assert {:ok,
+              [
+                %CreateAccountResult{status: :exists},
+                %CreateAccountResult{status: :exists}
+              ]} = result
     end
   end
 end

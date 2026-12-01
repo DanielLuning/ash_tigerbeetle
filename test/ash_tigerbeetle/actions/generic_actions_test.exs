@@ -132,6 +132,31 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     assert_account(b, code: 8, flags: [:history])
   end
 
+  test "a refused Account gives the error itself; the others are stored" do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: ID.generate()
+
+    assert {:ok, [%CreateAccountResult{status: :created}]} =
+             run(:create_accounts, %{accounts: [%{id: a, ledger: ledger, code: 7}]})
+
+    # The same id with another code, then a new Account (research-6je.35).
+    accounts = [%{id: a, ledger: ledger, code: 8}, %{id: b, ledger: ledger, code: 9}]
+
+    assert {:ok, [error, %CreateAccountResult{id: ^b, status: :created}]} =
+             run(:create_accounts, %{accounts: accounts})
+
+    assert %Error.CreateAccount{
+             status: :exists_with_different_code,
+             index: 0,
+             id: ^a,
+             fields: [:code],
+             path: [:accounts, 0]
+           } = error
+
+    assert_account(a, code: 7)
+    assert_account(b, code: 9)
+  end
+
   test "an element that is not the typed struct is refused before any call" do
     ledger = fresh_ledger()
     t = transfer(ledger, account!(ledger), account!(ledger), 1)
