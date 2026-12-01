@@ -144,6 +144,10 @@ update :close do
 end
 ```
 
+The `closed` attribute is the app's marker. To close the TigerBeetle Account too, send a
+pending Transfer with `closing_debit` or `closing_credit`: TigerBeetle then refuses new
+Transfers on that Account until the closing Transfer is voided.
+
 A destroy action without these changes is the app's business: the extension does not look
 at it.
 
