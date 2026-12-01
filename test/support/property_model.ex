@@ -54,7 +54,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   #   * Policies (design.md section 4.8; ADR 0005): with an actor on the Payment resource, a
   #     policy refusal is Ash.Error.Forbidden before any request, with no event stored and
   #     no row written; a policy that needs the inserted row refuses every actor with
-  #     CannotFilterCreates; an allowed actor's action is checked like any other.
+  #     CannotFilterCreates, and no actor with Forbidden.Policy (Ash 3.38.1); an allowed actor's action is checked like any other.
   #   * After the run, the balances of each Account agree with the model's Transfers.
   #
   # Ids, the ledger and every amount that depends on the state are made when a command
@@ -1726,7 +1726,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   end
 
   # :pay has a policy that needs the inserted row: Ash refuses the action for every actor
-  # with CannotFilterCreates, before any write (ADR 0005). :pay_checked has a simple check
+  # with CannotFilterCreates (with no actor, Forbidden.Policy), before any write (ADR 0005). :pay_checked has a simple check
   # that looks up the Organization: Ash decides it before the write.
   def pay(action, who, d, c, amount) do
     with {debit, credit} <- plain_pair(d, c) do

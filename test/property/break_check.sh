@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Break check for the property suite (build plan S6, research-6je.6.7). A development tool,
-# not CI: run it after a change to the property suite or to the lookup and `exists` rules.
+# not CI: run it after a change to the property suite, to the lookup and `exists` rules, or to the
+# ADR 0005 hook of the Transfer change.
 #
 # It plants one known break at a time in lib/ (a one-line patch), runs the property suite
 # with known gaps reported (PROPERTY_GAPS=report, so only a real problem can fail it), and
@@ -22,7 +23,7 @@ E=lib/ash_tigerbeetle/exists.ex
 T=lib/ash_tigerbeetle/changes/create_transfers.ex
 
 if ! git diff --quiet -- "$R" "$E" "$T"; then
-  echo "refusing to run: $R or $E has uncommitted changes" >&2
+  echo "refusing to run: $R, $E or $T has uncommitted changes" >&2
   exit 2
 fi
 
