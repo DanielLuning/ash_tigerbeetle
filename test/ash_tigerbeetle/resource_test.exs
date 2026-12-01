@@ -463,6 +463,8 @@ defmodule AshTigerBeetle.ResourceTest do
                   accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]]}
                )
            )},
+          # Ash turns an emit into a change in its place (ResolveEmits), so the rule for
+          # changes applies; a check for emit itself is not decided (research-6je.34).
           {"an emit", quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :paid))}
         ] do
       test "#{label} after the Transfer change is a compile error" do
@@ -661,6 +663,9 @@ defmodule AshTigerBeetle.ResourceTest do
     for {label, spec, arguments} <- [
           {"timeout: 0",
            quote(do: [[id: {:attribute, :id}, amount: 1, flags: [:pending], timeout: 0]]), []},
+          # A written timeout is a source, even nil (TigerBeetle reads nil as 0).
+          {"timeout: nil",
+           quote(do: [[id: {:attribute, :id}, amount: 1, flags: [:pending], timeout: nil]]), []},
           {"a timeout from an argument",
            quote(
              do: [[id: {:attribute, :id}, amount: 1, flags: [:pending], timeout: {:argument, :t}]]

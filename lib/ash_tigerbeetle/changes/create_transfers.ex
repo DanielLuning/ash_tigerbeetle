@@ -79,8 +79,9 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   The change must be the last change of the action, because a change after it runs after
   TigerBeetle stored the Transfers and, when it fails, rolls back the row while the
   Transfers stay (ADR 0002). A change after it does not compile; a validation after it is
-  allowed. An `emit` is a change. A resource-level change whose `on` covers the action runs
-  after it too, and gives a compile warning.
+  allowed. Ash turns an `emit` into a change in its place, so the same rule applies to it.
+  A resource-level change whose `on` covers the action runs after it too, and gives a
+  compile warning.
 
   Documented gap (ADR 0002): the database commit can fail after TigerBeetle stored the
   Transfer.

@@ -126,10 +126,10 @@ the order of changes in the second one.
 * **A step after the Transfer change.** When a change or an `after_action` hook that runs
   after the Transfer change fails, the Transfer stays and the row rolls back. Put the
   Transfer change last in the action. A change in the action after the Transfer change
-  does not compile, and an `emit` counts as a change; a validation after it is allowed. A
-  change in the resource-level `changes` section runs after the action's changes, so one
-  whose `on` covers the action gives a compile warning. The check reads the order of
-  the changes only.
+  does not compile; a validation after it is allowed. Ash turns an `emit` into a change in
+  its place, so the same rule refuses an `emit` after the Transfer change. A change in the
+  resource-level `changes` section runs after the action's changes, so one whose `on`
+  covers the action gives a compile warning. The check reads the order of the changes only.
 * **A commit that fails** after TigerBeetle answered (ADR 0002). This is rare.
 
 ## Bulk actions are not supported yet

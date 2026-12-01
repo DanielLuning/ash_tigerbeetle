@@ -1,11 +1,12 @@
 defmodule AshTigerBeetle.Changes.EmitOrderTest do
-  # research-6je.34: the after_action hooks run in change order. An `emit` (Ash signals,
-  # phase :after_action) is a change in its place among the action's changes
-  # (Ash.Resource.Transformers.ResolveEmits). Before the Transfer change, its listener runs
-  # before TigerBeetle stores the Transfer, and a failed listener leaves nothing behind.
-  # After the Transfer change it does not compile (AshTigerBeetle.ResourceTest): there the
-  # listener ran after the Transfer was stored, and a failed listener rolled back the row
-  # while the Transfer stayed (probe on b9d51d4, ADR 0002).
+  # research-6je.34: an `emit` (Ash signals, phase :after_action) becomes a change in its
+  # place among the action's changes (Ash.Resource.Transformers.ResolveEmits). Before the
+  # Transfer change, its listener runs before TigerBeetle stores the Transfer, in a create
+  # and in an atomic update, and a failed listener leaves nothing behind. After the Transfer
+  # change it is refused by the rule that the Transfer change is the last change
+  # (AshTigerBeetle.ResourceTest); a check for emit itself is not decided. In a probe on
+  # b9d51d4, an emit after the Transfer change ran its listener after the Transfer was
+  # stored, and a failed listener rolled back the row while the Transfer stayed (ADR 0002).
   use AshTigerBeetle.Test.DataCase, async: true
 
   defmodule Signals do
@@ -106,6 +107,27 @@ defmodule AshTigerBeetle.Changes.EmitOrderTest do
                  ]
                )
       end
+
+      update :repay do
+        argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
+        argument :from, AshTigerBeetle.Type.ID, allow_nil?: false
+        argument :to, AshTigerBeetle.Type.ID, allow_nil?: false
+
+        emit Signals, :paid, values: [id: arg(:transfer_id)]
+
+        change create_transfers(
+                 transfers: [
+                   [
+                     id: {:argument, :transfer_id},
+                     debit_account_id: {:argument, :from},
+                     credit_account_id: {:argument, :to},
+                     amount: 1,
+                     ledger: {:attribute, :ledger},
+                     code: 1
+                   ]
+                 ]
+               )
+      end
     end
   end
 
@@ -127,5 +149,19 @@ defmodule AshTigerBeetle.Changes.EmitOrderTest do
     assert_received {:listener, id, nil}
     assert lookup(:transfer, id) == nil
     assert Ash.get(Row, id) |> elem(0) == :error
+  end
+
+  test "a failed listener before the Transfer change of an atomic update leaves no Transfer" do
+    ledger = fresh_ledger()
+    assert {:ok, row} = pay(ledger)
+    assert_received {:listener, _id, nil}
+
+    Process.put(:fail_listener, true)
+    transfer_id = AshTigerBeetle.ID.generate()
+    input = %{transfer_id: transfer_id, from: account!(ledger), to: account!(ledger)}
+
+    assert {:error, _} = row |> Ash.Changeset.for_update(:repay, input) |> Ash.update()
+    assert_received {:listener, ^transfer_id, nil}
+    assert lookup(:transfer, transfer_id) == nil
   end
 end
