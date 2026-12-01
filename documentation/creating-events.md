@@ -133,8 +133,11 @@ the order of changes in the second one.
   the Transfer is sent) or `:after_transaction` (it runs after the commit) compiles in any
   position. An `emit` with `dynamic?: true` is not in the list of changes, so the check
   does not see it. A change in the resource-level `changes` section runs after the
-  action's changes, so one whose `on` covers the action gives a compile warning. The check
-  reads the order of the changes and the phase of an `emit` only.
+  action's changes, so one whose `on` covers the action gives a compile warning. To state
+  that it stays out of the action, add `where: [negate(action_is(:name))]` with the action's
+  name (Ash then never runs it there), or move it into the action before the Transfer
+  change. The check reads the order of the changes, the phase of an `emit`, and this
+  `where` form only.
 * **A commit that fails** after TigerBeetle answered (ADR 0002). This is rare.
 
 ## Bulk actions are not supported yet

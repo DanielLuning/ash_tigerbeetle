@@ -603,6 +603,56 @@ defmodule AshTigerBeetle.ResourceTest do
 
       refute warnings(body) =~ "resource-level change"
     end
+
+    # Daniel, 2026-12-01: Ash's own where form states that the change stays out of the action.
+    for {name, where} <- [
+          {"names the action", quote(do: [negate(action_is(:c))])},
+          {"lists the action", quote(do: [negate(action_is([:other, :c]))])},
+          {"is one of several entries", quote(do: [present(:name), negate(action_is(:c))])}
+        ] do
+      test "a resource-level change whose where #{name} with negate(action_is) gives no warning" do
+        where = unquote(Macro.escape(where))
+
+        body =
+          postgres_resource(
+            quote do
+              create :c do
+                unquote(@transfer_change)
+              end
+            end
+          )
+          |> with_global_change(
+            quote(do: change(set_attribute(:name, "x"), where: unquote(where)))
+          )
+
+        refute warnings(body) =~ "resource-level change"
+      end
+    end
+
+    for {name, where} <- [
+          {"negates another action", quote(do: [negate(action_is(:other))])},
+          {"holds another condition", quote(do: [present(:name)])},
+          {"names the action without negate", quote(do: [action_is(:c)])}
+        ] do
+      test "a resource-level change whose where #{name} still gives a warning" do
+        where = unquote(Macro.escape(where))
+
+        body =
+          postgres_resource(
+            quote do
+              create :c do
+                unquote(@transfer_change)
+              end
+            end
+          )
+          |> with_global_change(
+            quote(do: change(set_attribute(:name, "x"), where: unquote(where)))
+          )
+
+        assert warnings(body) =~
+                 ~r/action :c: the resource-level change Ash.Resource.Change.SetAttribute runs after .*where: \[negate\(action_is\(:c\)\)\]/
+      end
+    end
   end
 
   defp with_global_change({:__block__, meta, body}, change) do

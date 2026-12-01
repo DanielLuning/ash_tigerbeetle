@@ -84,7 +84,7 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   `:before_action` or `:after_transaction` compiles in any position. An `emit` with
   `dynamic?: true` is not in the list of changes, so the check does not see it. A
   resource-level change whose `on` covers the action runs after it too, and gives a
-  compile warning.
+  compile warning, unless its `where` holds `negate(action_is(...))` that names the action.
 
   Documented gap (ADR 0002): the database commit can fail after TigerBeetle stored the
   Transfer.

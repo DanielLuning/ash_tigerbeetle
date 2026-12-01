@@ -214,19 +214,35 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
 
   # Item 1 (Daniel, 2026-12-01): Ash runs the resource-level changes after the action's own
   # changes (Ash.Changeset run_action_changes/6), so each one whose `on` covers the action
-  # runs after the Transfer change. A warning, not an error.
+  # runs after the Transfer change. A warning, not an error. Silent when the change's `where`
+  # holds `negate(action_is(...))` that names this action: Ash then never runs it there
+  # (Daniel, 2026-12-01).
   defp global_change_warnings(action, changes, global_changes) do
     transfers? =
       Enum.any?(changes, &match?(%Ash.Resource.Change{change: {CreateTransfers, _}}, &1))
 
     for %Ash.Resource.Change{change: {module, _opts}} = change <- global_changes,
         transfers?,
-        action.type in List.wrap(change.on) do
+        action.type in List.wrap(change.on),
+        not left_out_by_where?(change.where, action.name) do
       "the resource-level change #{inspect(module)} runs after " <>
         "AshTigerBeetle.Changes.CreateTransfers: Ash runs the resource-level changes after " <>
         "the action's changes. When it fails, the row rolls back while the Transfers stay " <>
         "(ADR 0002). Move it into the action, before the Transfer change, or leave " <>
-        "#{action.type} out of its on: option"
+        "#{action.type} out of its on: option, or add where: [negate(action_is(:#{action.name}))]"
     end
+  end
+
+  # A change runs only when every `where` validation passes, so one
+  # `negate(action_is(...))` that names the action keeps it out of that action.
+  defp left_out_by_where?(where, action_name) do
+    Enum.any?(List.wrap(where), fn
+      {Ash.Resource.Validation.Negate, opts} ->
+        match?({Ash.Resource.Validation.ActionIs, _}, opts[:validation]) and
+          action_name in List.wrap(elem(opts[:validation], 1)[:action])
+
+      _other ->
+        false
+    end)
   end
 end
