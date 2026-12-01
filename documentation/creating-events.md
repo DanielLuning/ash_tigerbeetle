@@ -132,9 +132,9 @@ the order of changes in the second one.
   failed listener rolls back the row. An `emit` in phase `:before_action` (it runs before
   the Transfer is sent) or `:after_transaction` (it runs after the commit) compiles in any
   position. An `emit` with `dynamic?: true` is not in the list of changes, so the check
-  does not see it. A change in the
-  resource-level `changes` section runs after the action's changes, so one whose `on`
-  covers the action gives a compile warning. The check reads the order of the changes only.
+  does not see it. A change in the resource-level `changes` section runs after the
+  action's changes, so one whose `on` covers the action gives a compile warning. The check
+  reads the order of the changes and the phase of an `emit` only.
 * **A commit that fails** after TigerBeetle answered (ADR 0002). This is rare.
 
 ## Bulk actions are not supported yet
