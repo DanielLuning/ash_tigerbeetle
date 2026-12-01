@@ -75,8 +75,8 @@ defmodule AshTigerBeetle.Property.WritePathTest do
         do: IO.puts("gap #{ticket}: #{n} of #{runs} runs")
 
     # PROPERTY_COVERAGE=0 skips this check (CI on push, 50 runs: the rarest outcomes occur
-    # in about 6 to 8 of 100 runs, measured over 500 runs for research-6je.51, so 50 runs
-    # can miss one with no defect). On by default.
+    # in about 5 to 8 of 100 runs, measured over 800 pooled runs for research-6je.51, so 50
+    # runs can miss one with no defect). On by default.
     if System.get_env("PROPERTY_COVERAGE") != "0" do
       never = Enum.reject(PropertyModel.required(), &:ets.member(seen, &1))
       assert never == [], "never reached in #{runs} runs: #{inspect(never)}"

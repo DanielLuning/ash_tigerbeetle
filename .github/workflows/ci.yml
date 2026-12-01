@@ -71,7 +71,7 @@ jobs:
       - run: mix ash_tigerbeetle.start --detach
 
       # The property suite (test/property): 50 runs on each push; 500 runs with the
-      # coverage check each night (the rarest outcomes occur in about 6 to 8 of 100 runs).
+      # coverage check each night (the rarest outcomes occur in about 5 to 8 of 100 runs).
       - run: mix test
         env:
           PROPERTY_RUNS: ${{ github.event_name == 'schedule' && '500' || '50' }}
