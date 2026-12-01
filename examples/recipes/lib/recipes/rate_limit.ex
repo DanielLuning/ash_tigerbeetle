@@ -70,16 +70,9 @@ defmodule Recipes.LimitedPayment do
 
   attributes do
     # The id of the payment Transfer.
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :id, primary_key?: true
 
-    attribute :limit_transfer_id, AshTigerBeetle.Type.ID,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :limit_transfer_id
 
     attribute :limit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :limit_operator_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true

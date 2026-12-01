@@ -24,16 +24,9 @@ defmodule Recipes.Order do
 
   attributes do
     # The order's id: the id of the payment Transfer, and user_data_128 of every Transfer.
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :id, primary_key?: true
 
-    attribute :fee_transfer_id, AshTigerBeetle.Type.ID,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :fee_transfer_id
 
     attribute :payer_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :payee_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true

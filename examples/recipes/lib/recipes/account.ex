@@ -14,11 +14,7 @@ defmodule Recipes.Account do
   end
 
   attributes do
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :id, primary_key?: true
 
     attribute :ledger, :integer, allow_nil?: false, public?: true
     attribute :code, :integer, allow_nil?: false, public?: true

@@ -31,17 +31,10 @@ defmodule Recipes.BoundedPayment do
 
   attributes do
     # The id of the payment Transfer.
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :id, primary_key?: true
 
     for name <- @ids do
-      attribute name, AshTigerBeetle.Type.ID,
-        allow_nil?: false,
-        default: &AshTigerBeetle.ID.generate/0,
-        public?: true
+      tigerbeetle_id name
     end
 
     attribute :source_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true

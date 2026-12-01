@@ -27,17 +27,10 @@ defmodule Recipes.CheckedTransfer do
 
   attributes do
     # The id of the Transfer itself.
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :id, primary_key?: true
 
     for name <- [:check_transfer_id, :void_transfer_id] do
-      attribute name, AshTigerBeetle.Type.ID,
-        allow_nil?: false,
-        default: &AshTigerBeetle.ID.generate/0,
-        public?: true
+      tigerbeetle_id name
     end
 
     attribute :source_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true

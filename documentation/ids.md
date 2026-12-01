@@ -11,27 +11,66 @@ An attribute that supplies an id field (`id`, `debit_account_id`, `credit_accoun
 lower-case UUID string; the column is Postgres `uuid`. The build fails when the attribute
 has another type.
 
-## A default: `AshTigerBeetle.ID.generate/0`
+## The helper: `tigerbeetle_id`
+
+The `AshTigerBeetle.Resource` extension adds `tigerbeetle_id` to the `attributes`
+section:
+
+```elixir
+attributes do
+  tigerbeetle_id :id, primary_key?: true
+  tigerbeetle_id :account_id
+end
+```
+
+Add `:ash_tigerbeetle` to `import_deps` in `.formatter.exs`, so `mix format` writes it
+without parentheses.
+
+`tigerbeetle_id :account_id` is the same attribute as:
 
 ```elixir
 attribute :account_id, AshTigerBeetle.Type.ID,
   allow_nil?: false,
-  default: &AshTigerBeetle.ID.generate/0
+  default: &AshTigerBeetle.ID.generate/0,
+  public?: true
 ```
 
-`AshTigerBeetle.ID.generate/0` gives TigerBeetle's time-based id: unique, and ordered by
-millisecond, so the ids also sort by time in Postgres. Inside one millisecond, under
-concurrency, they are not strictly increasing.
+Its defaults:
+
+```elixir
+public? true
+writable? true
+primary_key? false
+default &AshTigerBeetle.ID.generate/0
+```
+
+It takes the other options of `attribute` too (`default`, `public?`, `writable?`,
+`description`, ...), but not `type` and `allow_nil?`: the type is always
+`AshTigerBeetle.Type.ID`, and the id is never nil. The attribute is writable, so a retry
+can pass the same id (see "Store the id before the send" below).
+
+For an id that may be nil, or that has no default (an Account id that the caller always
+passes), write `attribute` with the type:
+
+```elixir
+attribute :reopen_transfer_id, AshTigerBeetle.Type.ID, public?: true
+attribute :source_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
+```
+
+## A default: `AshTigerBeetle.ID.generate/0`
+
+`tigerbeetle_id` defaults to `AshTigerBeetle.ID.generate/0`. It gives TigerBeetle's
+time-based id: unique, and ordered by millisecond, so the ids also sort by time in
+Postgres. Inside one millisecond, under concurrency, they are not strictly increasing.
+
+The default is a building block of the app: the extension itself never fills an id.
 
 ## The primary key
 
 The row's own key can be the Transfer id. Then the row and its Transfer share one id:
 
 ```elixir
-attribute :id, AshTigerBeetle.Type.ID,
-  primary_key?: true,
-  allow_nil?: false,
-  default: &AshTigerBeetle.ID.generate/0
+tigerbeetle_id :id, primary_key?: true
 
 change create_transfers(transfers: [[id: {:attribute, :id}, ...]])
 ```
@@ -40,10 +79,7 @@ A UUIDv7 key works the same way, with no conversion: its high 48 bits are the
 millisecond, as in TigerBeetle's own ids.
 
 ```elixir
-attribute :id, AshTigerBeetle.Type.ID,
-  primary_key?: true,
-  allow_nil?: false,
-  default: &Ash.UUIDv7.generate/0
+tigerbeetle_id :id, primary_key?: true, default: &Ash.UUIDv7.generate/0
 ```
 
 Do not use an integer primary key from a database sequence as an id in tests: the

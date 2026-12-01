@@ -9,7 +9,26 @@ defmodule AshTigerBeetle.Resource do
           extensions: [AshTigerBeetle.Resource]
       end
 
-  It adds no DSL section. It imports `AshTigerBeetle.Resource.Builtins`, so an action writes
+  It adds no DSL section. It adds one entity to Ash's `attributes` section,
+  `tigerbeetle_id`, for an id attribute:
+
+      attributes do
+        tigerbeetle_id :id, primary_key?: true
+        tigerbeetle_id :account_id
+      end
+
+  `tigerbeetle_id :account_id` is the same attribute as
+
+      attribute :account_id, AshTigerBeetle.Type.ID,
+        allow_nil?: false,
+        default: &AshTigerBeetle.ID.generate/0,
+        public?: true
+
+  It takes the options of `attribute`, except `type` and `allow_nil?`. It stays writable, so
+  a retry can send the same id. The default is a building block: the extension itself never
+  generates an id (ADR 0004). The ids guide shows when a retry must pass the id instead.
+
+  It imports `AshTigerBeetle.Resource.Builtins`, so an action writes
   `change create_transfers(...)` and `change create_accounts(...)`. The import covers the
   whole resource module: a resource that defines its own `create_transfers/1` or
   `create_accounts/1` and calls it without a module name does not compile. The
@@ -28,8 +47,54 @@ defmodule AshTigerBeetle.Resource do
       keeping a bulk action in one batch.
   """
 
+  # research-6je.32: `tigerbeetle_id`, added to Ash's attributes section as uuid_primary_key
+  # is (ash: lib/ash/resource/dsl.ex). The defaults are Daniel's decision of 2026-12-01.
+  # The type and allow_nil? are fixed; every other option of `attribute` stays open.
+  @tigerbeetle_id_schema Ash.Resource.Attribute.attribute_schema()
+                         |> Spark.Options.Helpers.set_default!(:public?, true)
+                         |> Spark.Options.Helpers.set_default!(:writable?, true)
+                         |> Spark.Options.Helpers.set_default!(:primary_key?, false)
+                         |> Spark.Options.Helpers.set_default!(
+                           :default,
+                           &AshTigerBeetle.ID.generate/0
+                         )
+                         |> Keyword.drop([:type, :allow_nil?])
+                         |> Ash.OptionsHelpers.hide_all_except([:name])
+
+  @tigerbeetle_id %Spark.Dsl.Entity{
+    name: :tigerbeetle_id,
+    describe: """
+    Declares an attribute of type `AshTigerBeetle.Type.ID` that is never nil and defaults to
+    `AshTigerBeetle.ID.generate/0`.
+
+    Accepts the options of `d:Ash.Resource.Dsl.attributes.attribute`, except `type` and
+    `allow_nil?`, with these defaults:
+
+    ```elixir
+    public? true
+    writable? true
+    primary_key? false
+    default &AshTigerBeetle.ID.generate/0
+    ```
+
+    The attribute is writable, so a retry can send the same id again.
+    """,
+    examples: [
+      "tigerbeetle_id :id, primary_key?: true",
+      "tigerbeetle_id :account_id"
+    ],
+    args: [:name],
+    target: Ash.Resource.Attribute,
+    schema: @tigerbeetle_id_schema,
+    auto_set_fields: [type: AshTigerBeetle.Type.ID, allow_nil?: false],
+    transform: {Ash.Resource.Attribute, :transform, []}
+  }
+
   use Spark.Dsl.Extension,
     sections: [],
+    dsl_patches: [
+      %Spark.Dsl.Patch.AddEntity{section_path: [:attributes], entity: @tigerbeetle_id}
+    ],
     imports: [AshTigerBeetle.Resource.Builtins],
     transformers: [AshTigerBeetle.Resource.Transformers.CompilePlans],
     verifiers: [AshTigerBeetle.Resource.Verifiers.Fields]

@@ -25,21 +25,10 @@ defmodule Recipes.ConditionalPayment do
 
   attributes do
     # The id of the payment Transfer.
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :id, primary_key?: true
 
-    attribute :check_transfer_id, AshTigerBeetle.Type.ID,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
-
-    attribute :void_transfer_id, AshTigerBeetle.Type.ID,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :check_transfer_id
+    tigerbeetle_id :void_transfer_id
 
     attribute :source_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :destination_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true

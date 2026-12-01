@@ -23,17 +23,10 @@ defmodule Recipes.CurrencyExchange do
 
   attributes do
     # The id of the source Transfer (T1).
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :id, primary_key?: true
 
     # The id of the destination Transfer (T2).
-    attribute :destination_transfer_id, AshTigerBeetle.Type.ID,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :destination_transfer_id
 
     # The id of the spread Transfer; set only by :exchange_with_spread.
     attribute :spread_transfer_id, AshTigerBeetle.Type.ID, public?: true
