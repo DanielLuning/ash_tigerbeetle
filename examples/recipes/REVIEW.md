@@ -220,6 +220,11 @@ at index 2, chain `0..4`, all five ids not stored).
 **Verdict.** Nothing for the extension. The length of static spec lists is now the main
 friction (R1, R4, R5); decided after R8, with the id-column note of R1.
 
+**Note (2026-12-01, `research-6je.33`).** The text above describes R5 as first written.
+Since `research-6je.33`, the five specs take `ledger` and `code` from the `defaults`
+option of `create_transfers`, and R5 uses `Recipes.Spec` only for the void. The same holds
+where the summary below says that `Recipes.Spec` made R5 read like the recipe table.
+
 ## R6 Balance-invariant transfers (`research-6je.22`)
 
 Outcome: **done.** Every feature it needs is built.

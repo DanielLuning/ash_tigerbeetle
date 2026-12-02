@@ -204,8 +204,13 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
       {:ok, kind} ->
         option = Plan.option(kind)
 
+        lookup = &lookup(dsl, action, &1)
+
+        # research-6je.33: the defaults go into the specs first, so every later check (the
+        # plan, one linked chain, the verifier's warnings) and the run step see full specs.
         with :ok <- known_options(opts, option),
-             {:ok, plan} <- Plan.compile(kind, opts[option], &lookup(dsl, action, &1)) do
+             {:ok, specs} <- Plan.apply_defaults(kind, opts[option], opts[:defaults], lookup),
+             {:ok, plan} <- Plan.compile(kind, specs, lookup) do
           {:ok, %{change | change: {module, Keyword.put(opts, :__plan__, plan)}}}
         else
           {:error, message} -> {:error, "#{inspect(module)}: #{message}"}
@@ -219,9 +224,13 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   defp compile_change(_dsl, _action, other), do: {:ok, other}
 
   defp known_options(opts, option) do
-    case Keyword.keys(opts) -- [option, :__plan__] do
-      [] -> :ok
-      unknown -> {:error, "unknown options #{inspect(unknown)}; the option is #{inspect(option)}"}
+    case Keyword.keys(opts) -- [option, :defaults, :__plan__] do
+      [] ->
+        :ok
+
+      unknown ->
+        {:error,
+         "unknown options #{inspect(unknown)}; the options are #{inspect([option, :defaults])}"}
     end
   end
 

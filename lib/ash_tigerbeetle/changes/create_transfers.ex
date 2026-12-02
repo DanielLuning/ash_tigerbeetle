@@ -47,6 +47,26 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
       from a source). An action takes one Transfer change. For independent Transfers, use
       `AshTigerBeetle.Actions.CreateTransfers`, which writes no row.
 
+    * `:defaults` - fields that every static spec takes when it does not set them itself,
+      with the same sources: `debit_account_id`, `credit_account_id`, `ledger`, `code`,
+      `user_data_128`, `user_data_64` and `user_data_32`. A field a spec sets wins.
+      `id`, `amount`, `flags`, `pending_id`, `timeout` and `timestamp` cannot have a
+      default (a compile error): each spec names its own. Defaults also go into a post or
+      void spec, so their `ledger`, `code` and account ids must equal the pending
+      Transfer's; TigerBeetle 0.17.9 accepts equal values. A list argument takes
+      no defaults (a compile error); `defaults: []` is no defaults.
+
+          change create_transfers(
+                   transfers: [
+                     [id: {:attribute, :id}, debit_account_id: {:argument, :from},
+                      credit_account_id: {:attribute, :account_id}, amount: {:attribute, :amount},
+                      flags: [:linked]],
+                     [id: {:argument, :fee_id}, debit_account_id: {:argument, :from},
+                      credit_account_id: {:argument, :fees}, amount: {:argument, :fee}]
+                   ],
+                   defaults: [ledger: {:attribute, :ledger}, code: 1]
+                 )
+
   ## Behaviour
 
   The change sends one `create_transfers` request in an `after_action` hook, inside the
