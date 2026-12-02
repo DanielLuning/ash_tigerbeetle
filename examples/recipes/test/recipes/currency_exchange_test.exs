@@ -4,7 +4,7 @@ defmodule Recipes.CurrencyExchangeTest do
 
   require Ash.Expr
 
-  alias AshTigerBeetle.Error
+  alias AshTigerBeetle.{CreateTransferResult, Error}
 
   # The recipe's example: 100.00 USD at 1.00 USD = 82.42135 INR, both at asset scale 2.
   @rate Decimal.new("82.42135")
@@ -133,7 +133,7 @@ defmodule Recipes.CurrencyExchangeTest do
                  Recipes.exchange(ctx.retry, upsert?: true)
                end)
 
-      assert [%{status: :exists}, %{status: :exists}] =
+      assert [%CreateTransferResult{status: :exists}, %CreateTransferResult{status: :exists}] =
                exchange.__metadata__.tigerbeetle_transfers
 
       assert_account(ctx.a1, debits_posted: 10_000)
@@ -172,7 +172,7 @@ defmodule Recipes.CurrencyExchangeTest do
                  Recipes.exchange(ctx.retry, opts)
                end)
 
-      assert [%{status: :exists}, %{status: :exists}] =
+      assert [%CreateTransferResult{status: :exists}, %CreateTransferResult{status: :exists}] =
                exchange.__metadata__.tigerbeetle_transfers
 
       # A rate that rounds to the same destination amount: TigerBeetle would answer exists,

@@ -7,6 +7,7 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
     only: [assert_tigerbeetle_calls: 2, refute_transfer: 1, refute_account: 1]
 
   alias AshTigerBeetle.Error
+  alias AshTigerBeetle.CreateTransferResult
   alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
@@ -41,8 +42,10 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
 
     assert {:ok, wallet} = result
 
-    assert [%{id: id1, status: :created}, %{id: id2, status: :created}] =
-             wallet.__metadata__.tigerbeetle_transfers
+    assert [
+             %CreateTransferResult{id: id1, status: :created},
+             %CreateTransferResult{id: id2, status: :created}
+           ] = wallet.__metadata__.tigerbeetle_transfers
 
     assert {id1, id2} == {t1.id, t2.id}
     assert lookup(:transfer, t1.id).user_data_64 == 9

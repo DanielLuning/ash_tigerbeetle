@@ -7,6 +7,7 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     only: [assert_tigerbeetle_calls: 2, refute_transfer: 1, assert_account: 2]
 
   alias AshTigerBeetle.Error
+  alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
   alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
@@ -39,8 +40,11 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
         run(:create_transfers, %{transfers: [t1, t2]})
       end)
 
-    assert {:ok, [%{id: id1, status: :created, timestamp: ts1}, %{id: id2, status: :created}]} =
-             result
+    assert {:ok,
+            [
+              %CreateTransferResult{id: id1, status: :created, timestamp: ts1},
+              %CreateTransferResult{id: id2, status: :created}
+            ]} = result
 
     assert {id1, id2} == {t1.id, t2.id}
     assert ts1 == lookup(:transfer, t1.id).timestamp
@@ -62,9 +66,9 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     good = transfer(ledger, a, b, 1)
     bad = transfer(ledger, ID.generate(), b, 1)
 
-    # One result for each event (research-6je.46): the stored one, then the refused one.
-    assert {:ok,
-            [%{id: good_id, status: :created}, %{status: :debit_account_not_found, error: error}]} =
+    # One result for each event (research-6je.46): the stored one, then the refused one,
+    # which is the error itself (research-6je.35).
+    assert {:ok, [%CreateTransferResult{id: good_id, status: :created}, error]} =
              run(:create_transfers, %{transfers: [good, bad]})
 
     assert good_id == good.id
@@ -119,10 +123,38 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
       %{id: b, ledger: ledger, code: 8, flags: [:history]}
     ]
 
-    assert {:ok, [%{id: ^a, status: :created}, %{id: ^b, status: :created}]} =
-             run(:create_accounts, %{accounts: accounts})
+    assert {:ok,
+            [
+              %CreateAccountResult{id: ^a, status: :created},
+              %CreateAccountResult{id: ^b, status: :created}
+            ]} = run(:create_accounts, %{accounts: accounts})
 
     assert_account(b, code: 8, flags: [:history])
+  end
+
+  test "a refused Account gives the error itself; the others are stored" do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: ID.generate()
+
+    assert {:ok, [%CreateAccountResult{status: :created}]} =
+             run(:create_accounts, %{accounts: [%{id: a, ledger: ledger, code: 7}]})
+
+    # The same id with another code, then a new Account (research-6je.35).
+    accounts = [%{id: a, ledger: ledger, code: 8}, %{id: b, ledger: ledger, code: 9}]
+
+    assert {:ok, [error, %CreateAccountResult{id: ^b, status: :created}]} =
+             run(:create_accounts, %{accounts: accounts})
+
+    assert %Error.CreateAccount{
+             status: :exists_with_different_code,
+             index: 0,
+             id: ^a,
+             fields: [:code],
+             path: [:accounts, 0]
+           } = error
+
+    assert_account(a, code: 7)
+    assert_account(b, code: 9)
   end
 
   test "an element that is not the typed struct is refused before any call" do

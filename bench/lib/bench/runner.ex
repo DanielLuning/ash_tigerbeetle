@@ -111,12 +111,9 @@ defmodule Bench.Runner do
 
   defp failed?({:error, _}), do: true
 
-  defp failed?({:ok, results}) when is_list(results),
-    do:
-      Enum.any?(
-        results,
-        &(is_map(&1) and Map.get(&1, :status, :created) not in [:created, :exists])
-      )
+  # A refused event of a generic action is its AshTigerBeetle.Error.CreateTransfer or
+  # CreateAccount itself (research-6je.35).
+  defp failed?({:ok, results}) when is_list(results), do: Enum.any?(results, &is_exception/1)
 
   defp failed?(_result), do: false
 

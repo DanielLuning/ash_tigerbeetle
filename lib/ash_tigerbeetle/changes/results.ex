@@ -15,7 +15,7 @@ defmodule AshTigerBeetle.Changes.Results do
   #     lookup request for all such chains, with the events after each cause and the
   #     pending Transfer of each post or void among them, compared by AshTigerBeetle.Exists.
 
-  alias AshTigerBeetle.{Client, Error, Exists}
+  alias AshTigerBeetle.{Client, CreateAccountResult, CreateTransferResult, Error, Exists}
   alias AshTigerBeetle.Type.ID
 
   @success [:created, :exists]
@@ -37,10 +37,10 @@ defmodule AshTigerBeetle.Changes.Results do
 
   @doc """
   For a generic action (research-6je.46): `{:ok, results}` with one result for each event,
-  in list order. A stored event gives `%{id, timestamp, status}` (`created` or `exists`); an
-  event that was not stored gives `%{id, status, error}`, where `error` is the
-  `AshTigerBeetle.Error.CreateTransfer` or `CreateAccount` that names it. `{:error, errors}`
-  only when the outcome is unknown (a failed lookup).
+  in list order. A stored event gives an `AshTigerBeetle.CreateTransferResult` or
+  `CreateAccountResult` (`created` or `exists`); an event that was not stored gives the
+  `AshTigerBeetle.Error.CreateTransfer` or `CreateAccount` that names it (research-6je.35).
+  `{:error, errors}` only when the outcome is unknown (a failed lookup).
   """
   def per_event(kind, events, results) do
     with {:ok, outcomes} <- outcomes(kind, events, results) do
@@ -49,7 +49,7 @@ defmodule AshTigerBeetle.Changes.Results do
        |> per_item()
        |> Enum.map(fn
          {:stored, entry} -> entry
-         {:refused, error} -> %{id: error.id, status: error.status, error: error}
+         {:refused, error} -> error
        end)}
     end
   end
@@ -114,7 +114,10 @@ defmodule AshTigerBeetle.Changes.Results do
   defp outcome(kind, group) do
     cond do
       not failed?(group) ->
-        %{items: Enum.map(group, &entry(&1, &1.result.timestamp, &1.result.status)), reported: []}
+        %{
+          items: Enum.map(group, &entry(kind, &1, &1.result.timestamp, &1.result.status)),
+          reported: []
+        }
 
       not chain?(group) ->
         [item] = group
@@ -194,7 +197,7 @@ defmodule AshTigerBeetle.Changes.Results do
 
     items =
       Enum.map(verdicts, fn
-        {item, :exists} -> entry(item, timestamp.(item), :exists)
+        {item, :exists} -> entry(kind, item, timestamp.(item), :exists)
         {item, status} -> {item.index, {:refused, error(kind, item, status, range(group))}}
       end)
 
@@ -230,11 +233,27 @@ defmodule AshTigerBeetle.Changes.Results do
   defp range(group), do: hd(group).index..List.last(group).index
 
   # With the event index, so the results of settled and looked-up groups sort into event
-  # order.
-  defp entry(item, timestamp, status),
+  # order. A struct literal (research-6je.35): the fields come from TigerBeetle and need no
+  # cast.
+  defp entry(:account, item, timestamp, status),
     do:
       {item.index,
-       {:stored, %{id: ID.from_wire(item.struct.id), timestamp: timestamp, status: status}}}
+       {:stored,
+        %CreateAccountResult{
+          id: ID.from_wire(item.struct.id),
+          timestamp: timestamp,
+          status: status
+        }}}
+
+  defp entry(:transfer, item, timestamp, status),
+    do:
+      {item.index,
+       {:stored,
+        %CreateTransferResult{
+          id: ID.from_wire(item.struct.id),
+          timestamp: timestamp,
+          status: status
+        }}}
 
   defp error(kind, item, status, chain) do
     {operation, module} =

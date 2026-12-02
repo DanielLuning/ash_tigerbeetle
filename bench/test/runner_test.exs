@@ -86,7 +86,13 @@ defmodule Bench.RunnerTest do
 
   # A generic action returns {:ok, results}, one for each event (research-6je.46).
   test "a variant whose result holds a refused event stops the case" do
-    refused = fn _ -> {:ok, [%{status: :created}, %{status: :exceeds_credits}]} end
+    refused = fn _ ->
+      {:ok,
+       [
+         %AshTigerBeetle.CreateTransferResult{id: 1, timestamp: 1, status: :created},
+         %AshTigerBeetle.Error.CreateTransfer{status: :exceeds_credits, index: 1, id: 2}
+       ]}
+    end
 
     for concurrency <- [1, 3] do
       c = case_with(concurrency: concurrency, variants: %{with: refused, without: sleeping(1)})

@@ -79,7 +79,7 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
     end
 
     # A generic action: one strict check for each call (design.md section 4.8, item 1).
-    action :pay_many, {:array, :map} do
+    action :pay_many, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :organization_id, :uuid, allow_nil?: false
       argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
       run AshTigerBeetle.Actions.CreateTransfers

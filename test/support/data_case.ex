@@ -37,8 +37,15 @@ defmodule AshTigerBeetle.Test.DataCase do
     id
   end
 
-  @doc "The errors of the refused results of a generic action, in index order (research-6je.46)."
-  def refusals(results), do: for(%{error: error} <- results, do: error)
+  @doc """
+  The refused results of a generic action, in index order (research-6je.46): each is the
+  `AshTigerBeetle.Error.CreateTransfer` or `CreateAccount` itself (research-6je.35).
+  """
+  def refusals(results) do
+    for %error{} = result <- results,
+        error in [AshTigerBeetle.Error.CreateTransfer, AshTigerBeetle.Error.CreateAccount],
+        do: result
+  end
 
   @doc "Looks up one Account or Transfer by id; nil when it does not exist."
   def lookup(:account, id), do: lookup(&AshTigerBeetle.Client.lookup_accounts/1, id)

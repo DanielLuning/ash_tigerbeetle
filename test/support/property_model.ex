@@ -2072,7 +2072,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       check_results(kind, source, events, results, before)
       check_prediction(prediction, {:results, results})
 
-      refusals = for %{error: error} <- results, do: error
+      # A refusal is the TigerBeetle error itself (research-6je.35).
+      refusals = for %{__exception__: true} = error <- results, do: error
       reply = if refusals == [], do: {:ok, %{kind => results}}, else: {:error, refusals}
       {reply, calls}
     else
@@ -2091,7 +2092,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
       for {{e, i}, r} <- Enum.zip(indexed, results) do
         case r do
-          %{error: error} ->
+          # A refusal is the error itself (research-6je.35): its id and status are the
+          # result's.
+          %{__exception__: true} = error ->
             group = Enum.find(groups_of(indexed), fn g -> Enum.any?(g, &(elem(&1, 1) == i)) end)
             range = elem(hd(group), 1)..elem(List.last(group), 1)
             chain? = length(group) > 1 or :linked in flags(elem(hd(group), 0))
@@ -2100,14 +2103,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
               not tb_error?(error) ->
                 problem("result #{i}: error #{inspect(error.__struct__)}")
 
-              r.id != e.id or error.id != e.id ->
-                problem("result #{i} names #{inspect(r.id)}, the event is #{inspect(e.id)}")
+              error.id != e.id ->
+                problem("result #{i} names #{inspect(error.id)}, the event is #{inspect(e.id)}")
 
               error.index != i ->
                 problem("result #{i}: error index #{error.index}")
-
-              r.status != error.status ->
-                problem("result #{i}: status #{r.status}, error #{error.status}")
 
               chain? and error.chain != range ->
                 problem(
@@ -2152,7 +2152,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       # A group of new events: all stored or all refused (a linked chain is one unit).
       for g <- groups_of(indexed),
           Enum.all?(g, fn {e, _} -> not MapSet.member?(before, {kind, e.id}) end) do
-        refused = Enum.count(g, fn {_, i} -> match?(%{error: _}, Enum.at(results, i)) end)
+        refused =
+          Enum.count(g, fn {_, i} -> match?(%{__exception__: true}, Enum.at(results, i)) end)
 
         if refused not in [0, length(g)],
           do:
@@ -2785,10 +2786,17 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
             matches? =
               case {want, got} do
-                {{:exists, ts}, %{status: :exists, timestamp: ts}} -> true
-                {:exists, %{status: :exists}} -> true
-                {{:refused, status, chain}, %{status: status, error: %{chain: chain}}} -> true
-                _ -> false
+                {{:exists, ts}, %{status: :exists, timestamp: ts}} ->
+                  true
+
+                {:exists, %{status: :exists}} ->
+                  true
+
+                {{:refused, status, chain}, %{__exception__: true, status: status, chain: chain}} ->
+                  true
+
+                _ ->
+                  false
               end
 
             matches? or
@@ -2867,7 +2875,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     Process.put(:confirmed_groups, Enum.reject(confirmed, &is_nil/1))
   end
 
-  defp summary_result(%{error: e} = r), do: %{status: r.status, index: e.index, chain: e.chain}
+  defp summary_result(%{__exception__: true} = e),
+    do: %{status: e.status, index: e.index, chain: e.chain}
+
   defp summary_result(r), do: r
 
   defp in_range(errors, range), do: Enum.filter(errors, &(tb_error?(&1) and &1.index in range))

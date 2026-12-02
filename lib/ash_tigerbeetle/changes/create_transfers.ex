@@ -73,8 +73,10 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   database transaction, with the values of the written record. A Transfer that TigerBeetle
   refuses rolls back the row: the action fails with one
   `AshTigerBeetle.Error.CreateTransfer` for each Transfer that was not created. On success
-  the record's metadata `:tigerbeetle_transfers` holds `%{id: id, timestamp: timestamp,
-  status: status}` for each Transfer, in list order. There is no timeout.
+  the record's metadata `:tigerbeetle_transfers` holds an
+  `AshTigerBeetle.CreateTransferResult` (`id`, `timestamp`, `status`) for each Transfer, in
+  list order. With the `AshTigerBeetle.Resource` extension, the action declares that
+  metadata, unless you declared it yourself (research-6je.35). There is no timeout.
 
   The change must be the last change of the action, because a change after it runs after
   TigerBeetle stored the Transfers and, when it fails, rolls back the row while the

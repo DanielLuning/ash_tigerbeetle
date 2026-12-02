@@ -7,6 +7,7 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
   import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2, refute_transfer: 1]
 
   alias AshTigerBeetle.Error
+  alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
   alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
@@ -66,10 +67,14 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
       alone = t(ctx)
       open = linked(t(ctx))
 
-      assert {:ok, [%{status: :created}, %{status: :linked_event_chain_open, error: error}]} =
-               transfers([alone, open])
+      assert {:ok, [%CreateTransferResult{status: :created}, error]} = transfers([alone, open])
 
-      assert %Error.CreateTransfer{index: 1, chain: 1..1, fields: [:flags]} = error
+      assert %Error.CreateTransfer{
+               status: :linked_event_chain_open,
+               index: 1,
+               chain: 1..1,
+               fields: [:flags]
+             } = error
 
       # The event before it is not part of the chain and is stored.
       assert lookup(:transfer, alone.id).amount == 7
@@ -93,14 +98,23 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
   describe "a chain whose cause is exists (S5.3)" do
     test "a true retry of a stored chain is a success, with one create and one lookup", ctx do
       chain = [linked(t(ctx)), t(ctx)]
-      assert {:ok, [%{status: :created}, %{status: :created, timestamp: ts}]} = transfers(chain)
+
+      assert {:ok,
+              [
+                %CreateTransferResult{status: :created},
+                %CreateTransferResult{status: :created, timestamp: ts}
+              ]} = transfers(chain)
 
       result =
         assert_tigerbeetle_calls([create_transfers: 1, lookup_transfers: 1], fn ->
           transfers(chain)
         end)
 
-      assert {:ok, [%{status: :exists}, %{status: :exists, timestamp: ^ts}]} = result
+      assert {:ok,
+              [
+                %CreateTransferResult{status: :exists},
+                %CreateTransferResult{status: :exists, timestamp: ^ts}
+              ]} = result
     end
 
     test "an id reused with another second event: that event was not created", ctx do
@@ -109,10 +123,8 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
       other = t(ctx)
 
       # The first event is stored (exists); the new second one was not created.
-      assert {:ok, [%{status: :exists}, %{status: :linked_event_failed, error: error}]} =
-               transfers([first, other])
-
-      assert %Error.CreateTransfer{index: 1, chain: 0..1} = error
+      assert {:ok, [%CreateTransferResult{status: :exists}, error]} = transfers([first, other])
+      assert %Error.CreateTransfer{status: :linked_event_failed, index: 1, chain: 0..1} = error
       refute_transfer(other.id)
     end
 
@@ -120,10 +132,14 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
       [first, second] = [linked(t(ctx)), t(ctx)]
       assert {:ok, _} = transfers([first, second])
 
-      assert {:ok, [%{status: :exists}, %{status: :exists_with_different_amount, error: error}]} =
+      assert {:ok, [%CreateTransferResult{status: :exists}, error]} =
                transfers([first, %{second | amount: 99}])
 
-      assert %Error.CreateTransfer{index: 1, fields: [:amount]} = error
+      assert %Error.CreateTransfer{
+               status: :exists_with_different_amount,
+               index: 1,
+               fields: [:amount]
+             } = error
     end
 
     test "a cause in the middle: the events before it were not created", ctx do
@@ -133,9 +149,9 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
 
       assert {:ok,
               [
-                %{status: :linked_event_failed, error: error},
-                %{status: :exists},
-                %{status: :exists}
+                %Error.CreateTransfer{status: :linked_event_failed} = error,
+                %CreateTransferResult{status: :exists},
+                %CreateTransferResult{status: :exists}
               ]} = transfers([before, stored, tail])
 
       assert %Error.CreateTransfer{index: 0, chain: 0..2} = error
@@ -217,7 +233,11 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
           run(:create_accounts, %{accounts: chain})
         end)
 
-      assert {:ok, [%{status: :exists}, %{status: :exists}]} = result
+      assert {:ok,
+              [
+                %CreateAccountResult{status: :exists},
+                %CreateAccountResult{status: :exists}
+              ]} = result
     end
   end
 end

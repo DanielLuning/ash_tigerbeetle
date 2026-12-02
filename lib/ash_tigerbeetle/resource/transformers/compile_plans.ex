@@ -1,7 +1,8 @@
 defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   @moduledoc false
-  # Refuses every data layer but AshPostgres (ADR 0001), and compiles the field plan of each
-  # Account and Transfer change into its options (design.md section 9, item 13).
+  # Refuses every data layer but AshPostgres (ADR 0001), compiles the field plan of each
+  # Account and Transfer change into its options (design.md section 9, item 13), and declares
+  # the record metadata the changes put on each action with a change (research-6je.35).
 
   use Spark.Dsl.Transformer
 
@@ -13,6 +14,20 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   @actions %{
     AshTigerBeetle.Actions.CreateAccounts => :account,
     AshTigerBeetle.Actions.CreateTransfers => :transfer
+  }
+
+  # research-6je.35: the typed results the changes put in the record metadata.
+  @results %{
+    account: AshTigerBeetle.CreateAccountResult,
+    transfer: AshTigerBeetle.CreateTransferResult
+  }
+  @metadata_descriptions %{
+    account:
+      "The AshTigerBeetle.CreateAccountResult of each Account that " <>
+        "AshTigerBeetle.Changes.CreateAccounts sent, in list order.",
+    transfer:
+      "The AshTigerBeetle.CreateTransferResult of each Transfer that " <>
+        "AshTigerBeetle.Changes.CreateTransfers sent, in list order."
   }
 
   # research-6je.45 (ADR 0005): see the opt-in clause in check_transfer_changes/3.
@@ -107,7 +122,9 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
              inspect(Changes.Run.generic_options())}
 
         action.returns == nil ->
-          {:error, "the action must declare a return type, for example {:array, :map}"}
+          {:error,
+           "the action must declare a return type, for example " <>
+             "{:array, AshTigerBeetle.CreateTransferResult}"}
 
         true ->
           Plan.compile(kind, {:argument, name}, &lookup(dsl, action, &1))
@@ -200,7 +217,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
         {:error, error(resource, action, @post_action_message)}
 
       true ->
-        {:ok, %{action | changes: changes}}
+        declare_metadata(%{action | changes: changes})
     end
   end
 
@@ -252,6 +269,35 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
       "#{inspect(module)} comes after it. A later change runs after TigerBeetle stored the " <>
       "Transfers, and when it fails, the row rolls back while the Transfers stay (ADR 0002). " <>
       "Move #{inspect(module)} before the Transfer change; a validation may stay after it"
+  end
+
+  # research-6je.35 (Daniel, 2026-12-01): each action with a change declares the record
+  # metadata the change puts (AshTigerBeetle.Changes.Run.metadata_key/1), with the typed
+  # results, so Ash.Resource.Info and API extensions see it. A declaration the user wrote
+  # with the same name stays as written.
+  defp declare_metadata(action) do
+    declared = Enum.map(action.metadata, & &1.name)
+
+    kinds =
+      for %Ash.Resource.Change{change: {module, _}} <- action.changes,
+          kind = Map.get(@changes, module),
+          kind != nil,
+          do: kind
+
+    metadata =
+      for kind <- kinds, Changes.Run.metadata_key(kind) not in declared do
+        # Fixed arguments: the build cannot fail.
+        {:ok, metadata} =
+          Ash.Resource.Builder.build_action_metadata(
+            Changes.Run.metadata_key(kind),
+            {:array, @results[kind]},
+            description: @metadata_descriptions[kind]
+          )
+
+        metadata
+      end
+
+    {:ok, %{action | metadata: action.metadata ++ metadata}}
   end
 
   defp static_not_one_chain?(kind: :transfer, events: events) do

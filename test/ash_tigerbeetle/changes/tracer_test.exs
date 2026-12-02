@@ -5,6 +5,7 @@ defmodule AshTigerBeetle.Changes.TracerTest do
   import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
 
   alias AshTigerBeetle.Error
+  alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
   alias AshTigerBeetle.Test.Ledger.{Organization, Payment, Wallet}
   alias AshTigerBeetle.Type.ID
 
@@ -39,13 +40,13 @@ defmodule AshTigerBeetle.Changes.TracerTest do
     assert transfer.amount == 250
     assert transfer.user_data_64 == 42
 
-    assert [%{id: account_id, status: :created, timestamp: ts1}] =
+    assert [%CreateAccountResult{id: account_id, status: :created, timestamp: ts1}] =
              wallet.__metadata__.tigerbeetle_accounts
 
     assert account_id == wallet.account_id
     assert ts1 == account.timestamp
 
-    assert [%{id: transfer_id, status: :created, timestamp: ts2}] =
+    assert [%CreateTransferResult{id: transfer_id, status: :created, timestamp: ts2}] =
              wallet.__metadata__.tigerbeetle_transfers
 
     assert transfer_id == wallet.id

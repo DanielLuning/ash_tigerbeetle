@@ -10,6 +10,23 @@ below keep that case rare.
 The examples write the changes with `create_transfers/1` and `create_accounts/1`. The
 extension imports them from `AshTigerBeetle.Resource.Builtins`.
 
+## Results on the record
+
+When every event is stored, the record's metadata holds one result for each event, in
+list order: `:tigerbeetle_transfers` holds `AshTigerBeetle.CreateTransferResult` structs,
+`:tigerbeetle_accounts` holds `AshTigerBeetle.CreateAccountResult` structs. Each has the
+event's `id`, and TigerBeetle's `timestamp` and `status` (`:created`, or `:exists` for a
+retry with the same fields).
+
+```elixir
+[%AshTigerBeetle.CreateTransferResult{id: id, timestamp: timestamp, status: :created}] =
+  payment.__metadata__.tigerbeetle_transfers
+```
+
+The resource declares the metadata on each action with a change, so
+`Ash.Resource.Info.action/2` lists it. A `metadata` declaration you write yourself with
+the same name stays as you wrote it.
+
 ## Several Transfers from a list argument
 
 An action can take its Transfers from a list argument of `AshTigerBeetle.Transfer`
@@ -227,7 +244,7 @@ generic actions. They send one request for a list argument, write no row and ope
 transaction:
 
 ```elixir
-action :send_transfers, {:array, :map} do
+action :send_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
   argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
   run AshTigerBeetle.Actions.CreateTransfers
 end
@@ -241,14 +258,20 @@ AshTigerBeetle.Resource.Builtins.create_transfers/1 conflicts with local functio
 the action or the code interface another name, or call the function as
 `__MODULE__.create_transfers(...)`. `AshTigerBeetle.Resource.Builtins` lists the fixes.
 
-The action returns one result for each event, in list order. A stored event gives
-`%{id: id, timestamp: timestamp, status: status}` (`:created` or `:exists`); a refused event
-gives `%{id: id, status: status, error: error}` with the `AshTigerBeetle.Error.CreateTransfer`
-that names it. A refusal is a result, not an action error, so check each `status`: some
-events can be stored while others are refused, unless they are linked. The action returns
-`{:error, _}` only when nothing was sent or the outcome is unknown; retry then with the same
-ids: a stored event answers `exists`, which is a success. A retry with new ids creates the
-stored events a second time.
+The action returns one result for each event, in list order. A stored event gives an
+`AshTigerBeetle.CreateTransferResult` (`id`, `timestamp`, `status` `:created` or
+`:exists`); a refused event gives the `AshTigerBeetle.Error.CreateTransfer` that names it
+(`id`, `status`, `index`, `chain`, `path`). A refusal is a result, not an action error, so
+match each result's struct: some events can be stored while others are refused, unless
+they are linked.
+
+```elixir
+refused = for %AshTigerBeetle.Error.CreateTransfer{} = error <- results, do: error
+```
+
+The action returns `{:error, _}` only when nothing was sent or the outcome is unknown; retry
+then with the same ids: a stored event answers `exists`, which is a success. A retry with
+new ids creates the stored events a second time.
 
 ## Size
 
