@@ -350,10 +350,12 @@ defmodule AshTigerBeetle.ResourceTest do
         postgres_resource(
           quote do
             create :c do
+              argument :second_id, AshTigerBeetle.Type.ID
+
               change {AshTigerBeetle.Changes.CreateTransfers,
                       transfers: [
                         [id: {:attribute, :id}, amount: 1, flags: [:linked]],
-                        [id: {:attribute, :id}, amount: 1]
+                        [id: {:argument, :second_id}, amount: 1]
                       ]}
             end
           end
@@ -405,6 +407,478 @@ defmodule AshTigerBeetle.ResourceTest do
 
     warnings = ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
     assert warnings =~ "amount uses an Ash template"
+  end
+
+  test "template warnings follow the order in which the spec writes its fields" do
+    body =
+      postgres_resource(
+        quote do
+          create :c do
+            argument :amt, :integer
+            argument :led, :integer
+
+            change {AshTigerBeetle.Changes.CreateTransfers,
+                    transfers: [[id: {:attribute, :id}, ledger: arg(:led), amount: arg(:amt)]]}
+          end
+        end
+      )
+
+    warnings = ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
+
+    assert warnings =~
+             ~r/transfers\[0\]: ledger uses an Ash template.*transfers\[0\]: amount uses/s
+  end
+
+  # research-6je.34 (A4), Daniel 2026-12-01: the Transfer change runs last (item 1, a
+  # compile error), one Account change for each action (item 2), and warnings for unsafe
+  # static specs (items 4, 5 and 7). Items 2 (Transfers), 3 and 6 are the compile errors of
+  # research-6je.43 above.
+  defmodule Signals do
+    @moduledoc false
+    use Ash.Signals
+
+    signals do
+      signal :paid do
+        argument :id, AshTigerBeetle.Type.ID, allow_nil?: false
+      end
+
+      signal :held do
+        phase :before_action
+        argument :id, AshTigerBeetle.Type.ID, allow_nil?: false
+      end
+
+      signal :settled do
+        phase :after_transaction
+        argument :id, AshTigerBeetle.Type.ID, allow_nil?: false
+      end
+    end
+  end
+
+  @transfer_change quote(
+                     do:
+                       change(
+                         {AshTigerBeetle.Changes.CreateTransfers,
+                          transfers: [[id: {:attribute, :id}, amount: 1]]}
+                       )
+                   )
+
+  @account_change quote(
+                    do:
+                      change(
+                        {AshTigerBeetle.Changes.CreateAccounts,
+                         accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]]}
+                      )
+                  )
+
+  defp action(steps) do
+    postgres_resource(
+      quote do
+        create :c do
+          (unquote_splicing(steps))
+        end
+      end
+    )
+  end
+
+  defp warnings(body), do: ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
+
+  describe "the Transfer change runs last (research-6je.34, item 1)" do
+    for {label, step} <- [
+          {"a change", quote(do: change(set_attribute(:name, "x")))},
+          {"an Account change",
+           quote(
+             do:
+               change(
+                 {AshTigerBeetle.Changes.CreateAccounts,
+                  accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]]}
+               )
+           )}
+        ] do
+      test "#{label} after the Transfer change is a compile error" do
+        body = action([@transfer_change, unquote(Macro.escape(step))])
+
+        assert_raise Spark.Error.DslError,
+                     ~r/CreateTransfers must be the last change of the action.*Move .* before the Transfer change/s,
+                     fn -> compile(body) end
+      end
+
+      test "#{label} before the Transfer change compiles" do
+        body = action([unquote(Macro.escape(step)), @transfer_change])
+        assert {{:module, _, _, _}, _} = compile(body)
+      end
+    end
+
+    # Ash turns a non-dynamic emit into an Ash.Resource.Change.EmitSignal change in its place
+    # (ResolveEmits). Daniel, 2026-12-01 (after the build): only an emit in phase
+    # :after_action, Ash's default, is refused after the Transfer change.
+    for {label, step} <- [
+          {"an emit with the default phase (:after_action)",
+           quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :paid))},
+          {"an emit with phase: :after_action",
+           quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :paid, phase: :after_action))}
+        ] do
+      test "#{label} after the Transfer change is a compile error" do
+        body = action([@transfer_change, unquote(Macro.escape(step))])
+
+        assert_raise Spark.Error.DslError,
+                     ~r/CreateTransfers must be the last change of the action, but the emit of AshTigerBeetle.ResourceTest.Signals :paid comes after it in phase :after_action.*Move the emit before the Transfer change/s,
+                     fn -> compile(body) end
+      end
+
+      test "#{label} before the Transfer change compiles" do
+        body = action([unquote(Macro.escape(step)), @transfer_change])
+        assert {{:module, _, _, _}, _} = compile(body)
+      end
+    end
+
+    for {label, step} <- [
+          {"an emit with phase: :before_action",
+           quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :held, phase: :before_action))},
+          {"an emit with phase: :after_transaction",
+           quote(
+             do: emit(AshTigerBeetle.ResourceTest.Signals, :settled, phase: :after_transaction)
+           )}
+        ] do
+      test "#{label} after the Transfer change compiles" do
+        body = action([@transfer_change, unquote(Macro.escape(step))])
+        output = warnings(body)
+        refute output =~ "must be the last change"
+        refute output =~ "is emitted during"
+      end
+
+      test "#{label} before the Transfer change compiles" do
+        body = action([unquote(Macro.escape(step)), @transfer_change])
+        assert {{:module, _, _, _}, _} = compile(body)
+      end
+    end
+
+    test "an :after_action emit after a :before_action emit after the Transfer change is a compile error" do
+      body =
+        action([
+          @transfer_change,
+          quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :held, phase: :before_action)),
+          quote(do: emit(AshTigerBeetle.ResourceTest.Signals, :paid))
+        ])
+
+      assert_raise Spark.Error.DslError, ~r/the emit of .* :paid comes after it/, fn ->
+        compile(body)
+      end
+    end
+
+    test "a validation after the Transfer change compiles" do
+      body = action([@transfer_change, quote(do: validate(present(:name)))])
+      assert {{:module, _, _, _}, _} = compile(body)
+    end
+
+    test "a change after the Account change compiles: an unreferenced Account is normal" do
+      body = action([@account_change, quote(do: change(set_attribute(:name, "x")))])
+      assert {{:module, _, _, _}, _} = compile(body)
+    end
+
+    test "a resource-level change whose on covers the action gives a warning" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              unquote(@transfer_change)
+            end
+          end
+        )
+        |> with_global_change(quote(do: change(set_attribute(:name, "x"))))
+
+      assert warnings(body) =~
+               ~r/action :c: the resource-level change Ash.Resource.Change.SetAttribute runs after AshTigerBeetle.Changes.CreateTransfers/
+    end
+
+    test "a resource-level change whose on leaves the action out gives no warning" do
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              unquote(@transfer_change)
+            end
+          end
+        )
+        |> with_global_change(quote(do: change(set_attribute(:name, "x"), on: [:update])))
+
+      refute warnings(body) =~ "resource-level change"
+    end
+
+    # Daniel, 2026-12-01: Ash's own where form states that the change stays out of the action.
+    for {name, where} <- [
+          {"names the action", quote(do: [negate(action_is(:c))])},
+          {"lists the action", quote(do: [negate(action_is([:other, :c]))])},
+          {"is one of several entries", quote(do: [present(:name), negate(action_is(:c))])}
+        ] do
+      test "a resource-level change whose where #{name} with negate(action_is) gives no warning" do
+        where = unquote(Macro.escape(where))
+
+        body =
+          postgres_resource(
+            quote do
+              create :c do
+                unquote(@transfer_change)
+              end
+            end
+          )
+          |> with_global_change(
+            quote(do: change(set_attribute(:name, "x"), where: unquote(where)))
+          )
+
+        refute warnings(body) =~ "resource-level change"
+      end
+    end
+
+    for {name, where} <- [
+          {"negates another action", quote(do: [negate(action_is(:other))])},
+          {"holds another condition", quote(do: [present(:name)])},
+          {"names the action without negate", quote(do: [action_is(:c)])}
+        ] do
+      test "a resource-level change whose where #{name} still gives a warning" do
+        where = unquote(Macro.escape(where))
+
+        body =
+          postgres_resource(
+            quote do
+              create :c do
+                unquote(@transfer_change)
+              end
+            end
+          )
+          |> with_global_change(
+            quote(do: change(set_attribute(:name, "x"), where: unquote(where)))
+          )
+
+        assert warnings(body) =~
+                 ~r/action :c: the resource-level change Ash.Resource.Change.SetAttribute runs after .*where: \[negate\(action_is\(:c\)\)\]/
+      end
+    end
+  end
+
+  defp with_global_change({:__block__, meta, body}, change) do
+    {:__block__, meta, body ++ [quote(do: changes(do: unquote(change)))]}
+  end
+
+  describe "one Account change for each action (research-6je.34, item 2)" do
+    test "two Account changes in one action are a compile error" do
+      body = action([@account_change, @account_change])
+
+      assert_raise Spark.Error.DslError,
+                   ~r/takes one AshTigerBeetle.Changes.CreateAccounts change/,
+                   fn -> compile(body) end
+    end
+  end
+
+  describe "static spec warnings (research-6je.34, items 4, 5 and 7)" do
+    defp transfers(specs, arguments \\ []) do
+      arguments = for name <- arguments, do: quote(do: argument(unquote(name), :string))
+
+      action(
+        arguments ++
+          [
+            quote(do: change({AshTigerBeetle.Changes.CreateTransfers, transfers: unquote(specs)}))
+          ]
+      )
+    end
+
+    test "two specs with the same id source give a warning" do
+      body =
+        transfers(
+          quote(
+            do: [
+              [id: {:attribute, :id}, amount: 1, flags: [:linked]],
+              [id: {:attribute, :id}, amount: 2]
+            ]
+          )
+        )
+
+      assert warnings(body) =~
+               "transfers[1]: id has the same source as transfers[0] ({:attribute, :id})"
+    end
+
+    test "two Account specs with the same constant id give a warning" do
+      body =
+        action([
+          quote(
+            do:
+              change(
+                {AshTigerBeetle.Changes.CreateAccounts,
+                 accounts: [
+                   [id: 7, ledger: 1, code: 1, flags: [:linked]],
+                   [id: 7, ledger: 1, code: 1]
+                 ]}
+              )
+          )
+        ])
+
+      assert warnings(body) =~
+               "accounts[1]: id has the same source as accounts[0] ({:constant, 7})"
+    end
+
+    test "an integer id and the same id as a UUID string give a warning (the wire value)" do
+      body =
+        transfers(
+          quote(
+            do: [
+              [id: 1, amount: 1, flags: [:linked]],
+              [id: "00000000-0000-0000-0000-000000000001", amount: 2]
+            ]
+          )
+        )
+
+      assert warnings(body) =~
+               "transfers[1]: id has the same source as transfers[0] ({:constant, 1})"
+    end
+
+    test "specs with their own id sources give no id warning" do
+      body =
+        transfers(
+          quote(
+            do: [
+              [id: {:attribute, :id}, amount: 1, flags: [:linked]],
+              [id: {:argument, :second}, amount: 2]
+            ]
+          ),
+          [:second]
+        )
+
+      refute warnings(body) =~ "id has the same source"
+    end
+
+    test "the same source for both accounts gives a warning" do
+      body =
+        transfers(
+          quote(
+            do: [
+              [
+                id: {:attribute, :id},
+                debit_account_id: {:argument, :acc},
+                credit_account_id: {:argument, :acc},
+                amount: 1
+              ]
+            ]
+          ),
+          [:acc]
+        )
+
+      assert warnings(body) =~
+               "transfers[0]: debit_account_id and credit_account_id have the same source " <>
+                 "({:argument, :acc}); TigerBeetle refuses a Transfer whose accounts are the " <>
+                 "same (accounts_must_be_different)"
+    end
+
+    # research-6je.33: the transformer merges defaults into each spec before the plan
+    # compiles, so the check sees an account id that comes from defaults.
+    test "an account from defaults with the same source as the spec's gives a warning" do
+      body =
+        action([
+          quote(do: argument(:acc, :string)),
+          quote(
+            do:
+              change(
+                {AshTigerBeetle.Changes.CreateTransfers,
+                 transfers: [
+                   [id: {:attribute, :id}, credit_account_id: {:argument, :acc}, amount: 1]
+                 ],
+                 defaults: [debit_account_id: {:argument, :acc}]}
+              )
+          )
+        ])
+
+      assert warnings(body) =~
+               "transfers[0]: debit_account_id and credit_account_id have the same source " <>
+                 "({:argument, :acc})"
+    end
+
+    for {label, accounts} <- [
+          {"different sources",
+           quote(do: [debit_account_id: {:argument, :a}, credit_account_id: {:argument, :b}])},
+          {"no accounts (a post or a void)", quote(do: [])},
+          {"both accounts a constant 0", quote(do: [debit_account_id: 0, credit_account_id: 0])}
+        ] do
+      test "#{label} give no accounts warning" do
+        spec = [id: {:attribute, :id}, amount: 1] ++ unquote(accounts)
+        body = transfers([spec], [:a, :b])
+        refute warnings(body) =~ "accounts_must_be_different"
+      end
+    end
+
+    test "a pending Transfer with no timeout source gives a warning" do
+      body = transfers(quote(do: [[id: {:attribute, :id}, amount: 1, flags: [:pending]]]))
+
+      assert warnings(body) =~
+               "transfers[0]: a pending Transfer with no timeout source: if the row rolls back"
+
+      assert warnings(body) =~ "write timeout: 0 for a pending Transfer with no timeout"
+    end
+
+    test "a pending Transfer whose later post takes pending_id from another source gives a warning" do
+      body =
+        transfers(
+          quote(
+            do: [
+              [id: {:attribute, :id}, amount: 1, flags: [:linked, :pending]],
+              [
+                id: {:argument, :post},
+                pending_id: {:argument, :other},
+                amount: 1,
+                flags: [:post_pending_transfer]
+              ]
+            ]
+          ),
+          [:post, :other]
+        )
+
+      assert warnings(body) =~ "transfers[0]: a pending Transfer with no timeout source"
+    end
+
+    for {label, spec, arguments} <- [
+          {"timeout: 0",
+           quote(do: [[id: {:attribute, :id}, amount: 1, flags: [:pending], timeout: 0]]), []},
+          # A written timeout is a source, even nil (TigerBeetle reads nil as 0).
+          {"timeout: nil",
+           quote(do: [[id: {:attribute, :id}, amount: 1, flags: [:pending], timeout: nil]]), []},
+          {"a timeout from an argument",
+           quote(
+             do: [[id: {:attribute, :id}, amount: 1, flags: [:pending], timeout: {:argument, :t}]]
+           ), [:t]},
+          {"closing_debit",
+           quote(do: [[id: {:attribute, :id}, amount: 0, flags: [:pending, :closing_debit]]]),
+           []},
+          {"closing_credit",
+           quote(do: [[id: {:attribute, :id}, amount: 0, flags: [:pending, :closing_credit]]]),
+           []},
+          {"imported",
+           quote(
+             do: [
+               [
+                 id: {:attribute, :id},
+                 amount: 1,
+                 flags: [:pending, :imported],
+                 timestamp: {:argument, :ts}
+               ]
+             ]
+           ), [:ts]},
+          {"a later spec that posts it",
+           quote(
+             do: [
+               [id: {:attribute, :id}, amount: 1, flags: [:linked, :pending]],
+               [
+                 id: {:argument, :post},
+                 pending_id: {:attribute, :id},
+                 amount: 1,
+                 flags: [:post_pending_transfer]
+               ]
+             ]
+           ), [:post]},
+          {"flags from an argument",
+           quote(do: [[id: {:attribute, :id}, amount: 1, flags: {:argument, :f}]]), [:f]}
+        ] do
+      test "a pending Transfer with #{label} gives no timeout warning" do
+        body = transfers(unquote(Macro.escape(spec)), unquote(arguments))
+        refute warnings(body) =~ "no timeout source"
+      end
+    end
   end
 
   defmodule Domain do

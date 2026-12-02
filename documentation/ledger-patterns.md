@@ -44,6 +44,9 @@ end
   commits; if the row rolls back after TigerBeetle stored the hold (ADR 0002), nothing
   posts or voids it. A `timeout` (in seconds) releases it then. Choose it longer than your
   slowest normal capture. A post after the timeout gets `pending_transfer_expired`.
+  A static pending Transfer with no `timeout` source gives a compile warning, unless it
+  is a closing or an imported Transfer, or a later Transfer of the same list posts or voids
+  it. For a hold with no timeout, write `timeout: 0`.
 * A second post or void of the same hold gets `pending_transfer_already_posted` or
   `pending_transfer_already_voided`.
 

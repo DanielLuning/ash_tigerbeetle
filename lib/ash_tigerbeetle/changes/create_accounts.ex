@@ -58,6 +58,9 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   that was not created, and the row rolls back. An Account created before a later rollback
   stays in TigerBeetle as an unreferenced Account, which is normal.
 
+  An action takes one Account change (a compile error otherwise, research-6je.34): put all
+  Accounts in one change.
+
   ## Bulk actions
 
   Ash bulk actions are not supported yet. In a bulk call the change adds

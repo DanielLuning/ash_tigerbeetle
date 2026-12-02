@@ -52,32 +52,6 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
              )
     end
 
-    # The same changes in the other order: the Transfer goes first and its credit Account
-    # does not exist yet. Pins the order of the after_action hooks.
-    create :open_transfer_first do
-      accept [:ledger, :deposit]
-      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
-
-      change create_transfers(
-               transfers: [
-                 [
-                   id: {:attribute, :id},
-                   debit_account_id: {:argument, :from_account_id},
-                   credit_account_id: {:attribute, :account_id},
-                   amount: {:attribute, :deposit},
-                   ledger: {:attribute, :ledger},
-                   code: 1
-                 ]
-               ]
-             )
-
-      change create_accounts(
-               accounts: [
-                 [id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]
-               ]
-             )
-    end
-
     # Every field source and a flag list, on Accounts.
     # A pending Transfer with a static flag list and more Transfer fields.
     create :hold do
