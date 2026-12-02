@@ -24,16 +24,9 @@ defmodule Recipes.AccountClosing do
 
   attributes do
     # The id of the pending closing Transfer.
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :id, primary_key?: true
 
-    attribute :balancing_transfer_id, AshTigerBeetle.Type.ID,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :balancing_transfer_id
 
     # The id of the void that opened the Account again.
     attribute :reopen_transfer_id, AshTigerBeetle.Type.ID, public?: true

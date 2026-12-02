@@ -18,11 +18,7 @@ defmodule Recipes.JournalEntry do
   end
 
   attributes do
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :id, primary_key?: true
 
     attribute :reference, :string, allow_nil?: false, public?: true
   end

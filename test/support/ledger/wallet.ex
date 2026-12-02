@@ -13,16 +13,9 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
   end
 
   attributes do
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :id, primary_key?: true
 
-    attribute :account_id, AshTigerBeetle.Type.ID,
-      allow_nil?: false,
-      default: &AshTigerBeetle.ID.generate/0,
-      public?: true
+    tigerbeetle_id :account_id
 
     attribute :ledger, :integer, allow_nil?: false, public?: true
     attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true

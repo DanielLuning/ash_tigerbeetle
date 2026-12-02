@@ -19,11 +19,8 @@ defmodule MyApp.Wallet do
   end
 
   attributes do
-    attribute :id, AshTigerBeetle.Type.ID,
-      primary_key?: true, allow_nil?: false, default: &AshTigerBeetle.ID.generate/0
-
-    attribute :account_id, AshTigerBeetle.Type.ID,
-      allow_nil?: false, default: &AshTigerBeetle.ID.generate/0
+    tigerbeetle_id :id, primary_key?: true
+    tigerbeetle_id :account_id
 
     attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false
   end
@@ -58,6 +55,11 @@ each operation. When TigerBeetle refuses the Transfer, the row rolls back.
 The extension imports `create_accounts/1` and `create_transfers/1` from
 `AshTigerBeetle.Resource.Builtins` into the resource. They return the change tuple, for
 example `{AshTigerBeetle.Changes.CreateTransfers, opts}`, which also works.
+
+The extension also adds `tigerbeetle_id` to the `attributes` section: an
+`AshTigerBeetle.Type.ID` attribute that is never nil and defaults to
+`AshTigerBeetle.ID.generate/0`. The ids guide shows its options. Add `:ash_tigerbeetle` to
+`import_deps` in `.formatter.exs`, so `mix format` writes it without parentheses.
 
 Add `AshTigerBeetle.Client` to your supervision tree after the Repo, and configure it:
 

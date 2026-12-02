@@ -8,6 +8,7 @@ defmodule AshTigerBeetle do
   Work in progress (phase 1). What exists:
 
     * `AshTigerBeetle.Resource` - the extension a resource lists;
+    * `tigerbeetle_id` - an id attribute in the `attributes` section, added by the extension;
     * `AshTigerBeetle.Resource.Builtins` - `create_accounts/1` and `create_transfers/1`, which
       the extension imports for `change` in an action;
     * `AshTigerBeetle.Changes.CreateAccounts` and `AshTigerBeetle.Changes.CreateTransfers` -
