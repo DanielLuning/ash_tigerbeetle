@@ -48,7 +48,10 @@ It takes the other options of `attribute` too (`default`, `public?`, `writable?`
 `description`, ...), but not `type` and `allow_nil?`: the type is always
 `AshTigerBeetle.Type.ID`, and the id is never nil. The attribute is writable, so an
 action that accepts it can take the same id on a retry (see "Store the id before the send"
-below).
+below). It is also public, so `default_accept :*` takes it into every action
+without its own `accept`, an update included. A changed id leaves the row without its
+Transfer or Account, and the ledger cannot change. Set `writable?: false` on an id that no
+action may take, or give each update action its own `accept`.
 
 For an id that may be nil, or that has no default (an Account id that the caller always
 passes), write `attribute` with the type:
