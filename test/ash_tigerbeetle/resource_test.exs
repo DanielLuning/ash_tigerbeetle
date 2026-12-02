@@ -767,6 +767,29 @@ defmodule AshTigerBeetle.ResourceTest do
                  "same (accounts_must_be_different)"
     end
 
+    # research-6je.33: the transformer merges defaults into each spec before the plan
+    # compiles, so the check sees an account id that comes from defaults.
+    test "an account from defaults with the same source as the spec's gives a warning" do
+      body =
+        action([
+          quote(do: argument(:acc, :string)),
+          quote(
+            do:
+              change(
+                {AshTigerBeetle.Changes.CreateTransfers,
+                 transfers: [
+                   [id: {:attribute, :id}, credit_account_id: {:argument, :acc}, amount: 1]
+                 ],
+                 defaults: [debit_account_id: {:argument, :acc}]}
+              )
+          )
+        ])
+
+      assert warnings(body) =~
+               "transfers[0]: debit_account_id and credit_account_id have the same source " <>
+                 "({:argument, :acc})"
+    end
+
     for {label, accounts} <- [
           {"different sources",
            quote(do: [debit_account_id: {:argument, :a}, credit_account_id: {:argument, :b}])},
