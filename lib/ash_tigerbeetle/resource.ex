@@ -47,9 +47,9 @@ defmodule AshTigerBeetle.Resource do
       as `{:array, AshTigerBeetle.CreateTransferResult}`, `:tigerbeetle_accounts` as
       `{:array, AshTigerBeetle.CreateAccountResult}`, unless the action declares it itself
       (research-6je.35);
-    * warns about a static flag list that TigerBeetle must refuse, and about a field that
-      uses an Ash template (`arg/1`, `context/1`), because such a template stops Ash from
-      keeping a bulk action in one Ash batch.
+    * refuses the Ash template `arg/1` as the source of a field: an argument has one form,
+      `{:argument, name}`;
+    * warns about a static flag list that TigerBeetle must refuse.
   """
 
   # research-6je.32: `tigerbeetle_id`, added to Ash's attributes section as uuid_primary_key
