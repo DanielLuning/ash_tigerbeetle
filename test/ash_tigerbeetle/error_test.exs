@@ -42,7 +42,7 @@ defmodule AshTigerBeetle.ErrorTest do
     for {operation, kind} <- [create_transfers: :transfer, create_accounts: :account],
         status <- statuses(operation) do
       known =
-        Keyword.keys(AshTigerBeetle.Plan.fields(kind)) ++
+        Keyword.keys(AshTigerBeetle.Plan.Fields.fields(kind)) ++
           [:debits_pending, :debits_posted, :credits_pending, :credits_posted]
 
       assert fields_for_status(operation, status) -- known == [], inspect({operation, status})

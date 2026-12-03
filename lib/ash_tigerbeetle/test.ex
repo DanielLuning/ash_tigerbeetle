@@ -27,7 +27,8 @@ defmodule AshTigerBeetle.Test do
 
   import ExUnit.Assertions
 
-  alias AshTigerBeetle.{Client, Plan}
+  alias AshTigerBeetle.Client
+  alias AshTigerBeetle.Plan.Fields
   alias AshTigerBeetle.Type.ID
 
   @check_timeout 10_000
@@ -136,7 +137,7 @@ defmodule AshTigerBeetle.Test do
   end
 
   defp wire_id!(id) do
-    case Plan.convert(:transfer, :id, id) do
+    case Fields.convert(:transfer, :id, id) do
       {:ok, wire} -> wire
       {:error, message} -> raise ArgumentError, message
     end
@@ -166,7 +167,7 @@ defmodule AshTigerBeetle.Test do
   defp expected_value(_kind, :flags, flags) when is_list(flags), do: Enum.sort(flags)
 
   defp expected_value(kind, field, value) do
-    case Plan.fields(kind)[field] do
+    case Fields.fields(kind)[field] do
       :id -> ID.from_wire(wire_id!(value))
       _ -> value
     end
@@ -217,13 +218,13 @@ defmodule AshTigerBeetle.Test do
     if kind == :transfer and Keyword.get(fields, :amount) == nil,
       do: raise(ArgumentError, "every transfer needs an amount; write amount: 0 to send 0")
 
-    known = Plan.fields(kind)
+    known = Fields.fields(kind)
 
     values =
       Map.new(fields, fn {field, value} ->
         type = known[field] || raise ArgumentError, "unknown #{kind} field #{inspect(field)}"
 
-        case Plan.convert(kind, type, value) do
+        case Fields.convert(kind, type, value) do
           {:ok, converted} -> {field, converted}
           {:error, message} -> raise ArgumentError, "#{field}: #{message}"
         end

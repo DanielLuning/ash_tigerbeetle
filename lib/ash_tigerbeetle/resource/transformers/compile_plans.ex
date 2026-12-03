@@ -112,7 +112,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   defp compile_action(dsl, resource, %{type: :action, run: {module, opts}} = action)
        when is_map_key(@actions, module) do
     kind = Map.fetch!(@actions, module)
-    name = Keyword.get(opts, :argument, Plan.option(kind))
+    name = Keyword.get(opts, :argument, Plan.Fields.option(kind))
 
     result =
       cond do
@@ -127,7 +127,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
              "{:array, AshTigerBeetle.CreateTransferResult}"}
 
         true ->
-          Plan.compile(kind, {:argument, name}, &lookup(dsl, action, &1))
+          Plan.Compile.compile(kind, {:argument, name}, &lookup(dsl, action, &1))
       end
 
     case result do
@@ -175,7 +175,8 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   defp check_transfer_changes(resource, action, changes) do
     plans =
       for %Ash.Resource.Change{change: {Changes.CreateTransfers, opts}} <- changes,
-          do: opts[:__plan__]
+          {:ok, plan} <- [Plan.fetch(opts)],
+          do: plan
 
     account_changes =
       Enum.count(changes, &match?(%Ash.Resource.Change{change: {Changes.CreateAccounts, _}}, &1))
@@ -300,7 +301,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     {:ok, %{action | metadata: action.metadata ++ metadata}}
   end
 
-  defp static_not_one_chain?(kind: :transfer, events: events) do
+  defp static_not_one_chain?(%Plan{kind: :transfer, events: events}) when is_list(events) do
     case Chain.static_links(events) do
       {:ok, links} -> not Chain.one_chain?(links)
       :unknown -> false
@@ -315,16 +316,17 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   defp compile_change(dsl, action, %Ash.Resource.Change{change: {module, opts}} = change) do
     case Map.fetch(@changes, module) do
       {:ok, kind} ->
-        option = Plan.option(kind)
+        option = Plan.Fields.option(kind)
 
         lookup = &lookup(dsl, action, &1)
 
         # research-6je.33: the defaults go into the specs first, so every later check (the
         # plan, one linked chain, the verifier's warnings) and the run step see full specs.
         with :ok <- known_options(opts, option),
-             {:ok, specs} <- Plan.apply_defaults(kind, opts[option], opts[:defaults], lookup),
-             {:ok, plan} <- Plan.compile(kind, specs, lookup) do
-          {:ok, %{change | change: {module, Keyword.put(opts, :__plan__, plan)}}}
+             {:ok, specs} <-
+               Plan.Compile.apply_defaults(kind, opts[option], opts[:defaults], lookup),
+             {:ok, plan} <- Plan.Compile.compile(kind, specs, lookup) do
+          {:ok, %{change | change: {module, Plan.put(opts, plan)}}}
         else
           {:error, message} -> {:error, "#{inspect(module)}: #{message}"}
         end
@@ -337,7 +339,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   defp compile_change(_dsl, _action, other), do: {:ok, other}
 
   defp known_options(opts, option) do
-    case Keyword.keys(opts) -- [option, :defaults, :__plan__] do
+    case Keyword.keys(opts) -- [option, :defaults, Plan.key()] do
       [] ->
         :ok
 

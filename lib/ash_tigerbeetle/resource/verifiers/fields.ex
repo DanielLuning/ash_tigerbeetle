@@ -13,6 +13,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
 
   alias AshTigerBeetle.Changes.CreateTransfers
   alias AshTigerBeetle.Plan
+  alias AshTigerBeetle.Plan.Fields
   alias Spark.Dsl.Verifier
 
   # TigerBeetle 0.17.9: create_transfers flags_are_mutually_exclusive and
@@ -37,13 +38,12 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
       changes = Map.get(action, :changes, [])
 
       for %Ash.Resource.Change{change: {_module, opts}} <- changes,
-          plan = opts[:__plan__],
-          plan != nil,
-          # A list argument (plan[:list]) has no static events to check.
-          {index, warning} <- event_warnings(plan[:kind], plan[:events] || []) do
+          {:ok, plan} <- [Plan.fetch(opts)],
+          # A list argument (plan.list) has no static events to check.
+          {index, warning} <- event_warnings(plan.kind, plan.events || []) do
         IO.warn(
           "#{inspect(resource)} action #{inspect(action.name)}, " <>
-            "#{Plan.option(plan[:kind])}[#{index}]: #{warning}",
+            "#{Fields.option(plan.kind)}[#{index}]: #{warning}",
           []
         )
       end
@@ -84,7 +84,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
     spec = spec_fields(event)
 
     templates =
-      for {field, {:constant, value}} <- event, Plan.template?(value) do
+      for {field, {:constant, value}} <- event, Fields.template?(value) do
         "#{field} uses an Ash template (#{inspect(value)}); in a bulk action this makes Ash " <>
           "run the change once for each record. Use {:argument, name} or {:attribute, name}."
       end
@@ -141,7 +141,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
     |> Enum.flat_map(fn {_source, [{first, first_index} | rest]} ->
       for {_spec, index} <- rest do
         {index,
-         "id has the same source as #{Plan.option(kind)}[#{first_index}] " <>
+         "id has the same source as #{Fields.option(kind)}[#{first_index}] " <>
            "(#{inspect(first[:id])}); one id is one #{kind} in TigerBeetle, so this spec " <>
            "does not create a second one. Give each spec its own id source"}
       end
@@ -205,9 +205,9 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   # A source in the form that compares: a constant as its wire value, so 1 and its UUID
   # string are the same id.
   defp same_source(kind, field, {:constant, value} = source) do
-    if Plan.template?(value),
+    if Fields.template?(value),
       do: source,
-      else: {:constant, Plan.convert(kind, Plan.fields(kind)[field], value)}
+      else: {:constant, Fields.convert(kind, Fields.fields(kind)[field], value)}
   end
 
   defp same_source(_kind, _field, source), do: source

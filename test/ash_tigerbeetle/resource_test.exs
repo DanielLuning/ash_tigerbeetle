@@ -1118,8 +1118,7 @@ defmodule AshTigerBeetle.ResourceTest do
 
       for action <- Ash.Resource.Info.actions(module),
           %Ash.Resource.Change{change: {_, opts}} <- Map.get(action, :changes, []),
-          plan = opts[:__plan__],
-          plan != nil,
+          {:ok, plan} <- [AshTigerBeetle.Plan.fetch(opts)],
           into: %{},
           do: {action.name, plan}
     end
@@ -1142,7 +1141,8 @@ defmodule AshTigerBeetle.ResourceTest do
           end
         )
 
-      assert %{c: [kind: :transfer, events: [first, second]]} = compiled_events(body)
+      assert %{c: %AshTigerBeetle.Plan{kind: :transfer, events: [first, second]}} =
+               compiled_events(body)
 
       assert first == [
                id: {:attribute, :id},
@@ -1176,7 +1176,8 @@ defmodule AshTigerBeetle.ResourceTest do
           end
         )
 
-      assert %{c: [kind: :account, events: [first, second]]} = compiled_events(body)
+      assert %{c: %AshTigerBeetle.Plan{kind: :account, events: [first, second]}} =
+               compiled_events(body)
 
       assert first == [
                id: {:attribute, :id},
@@ -1212,8 +1213,12 @@ defmodule AshTigerBeetle.ResourceTest do
         )
 
       assert %{
-               c: [kind: :transfer, events: [[id: {:attribute, :id}, amount: {:constant, 1}]]],
-               l: [kind: :transfer, list: :transfers]
+               c: %AshTigerBeetle.Plan{
+                 kind: :transfer,
+                 events: [[id: {:attribute, :id}, amount: {:constant, 1}]],
+                 list: nil
+               },
+               l: %AshTigerBeetle.Plan{kind: :transfer, events: nil, list: :transfers}
              } = compiled_events(body)
     end
 
