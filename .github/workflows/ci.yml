@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # The long property run (build plan S6): 500 runs with the coverage check.
+  # The long property run each night: 500 runs with the coverage check.
   schedule:
     - cron: "0 2 * * *"
   workflow_dispatch:
@@ -67,7 +67,8 @@ jobs:
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
 
-      # The test replica (design.md section 13, item 4): started once, before mix test.
+      # The test replica: started once, before mix test, because each start reformats the
+      # data file.
       - run: mix ash_tigerbeetle.start --detach
 
       # The property suite (test/property): 50 runs on each push; 500 runs with the
@@ -83,8 +84,8 @@ jobs:
         run: cat _build/tigerbeetle/test/tigerbeetle.log || true
 
   recipes:
-    # The recipe demos (build plan, section 5): a separate project on the public API, with
-    # its own replica, so a later slice cannot break a finished recipe.
+    # The recipe demos (examples/recipes): a separate project on the public API, with
+    # its own replica, so a later change cannot break a finished recipe.
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     env:

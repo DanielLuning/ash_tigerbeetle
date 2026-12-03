@@ -1,5 +1,5 @@
 # Used by "mix format"
-# research-6je.32: tigerbeetle_id is an entity added to Ash's attributes section; export it,
+# tigerbeetle_id is an entity added to Ash's attributes section; export it,
 # so a project with import_deps: [:ash_tigerbeetle] writes it without parens.
 locals_without_parens = [tigerbeetle_id: 1, tigerbeetle_id: 2]
 
