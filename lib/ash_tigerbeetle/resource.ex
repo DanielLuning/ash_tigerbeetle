@@ -47,8 +47,8 @@ defmodule AshTigerBeetle.Resource do
       as `{:array, AshTigerBeetle.CreateTransferResult}`, `:tigerbeetle_accounts` as
       `{:array, AshTigerBeetle.CreateAccountResult}`, unless the action declares it itself
       (research-6je.35);
-    * refuses the Ash template `arg/1` as the source of a field: an argument has one form,
-      `{:argument, name}`;
+    * refuses the Ash templates `arg/1` and `tenant/0` as the source of a field: an
+      argument has one form, `{:argument, name}`, and a function reads the tenant;
     * warns about a static flag list that TigerBeetle must refuse.
   """
 

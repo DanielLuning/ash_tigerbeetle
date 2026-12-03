@@ -11,8 +11,8 @@ defmodule AshTigerBeetle.Plan do
   #   * a list argument: `list` is the name of the argument, and `events` is nil.
   #
   # A source is one of `{:argument, name}`, `{:attribute, name}`, `{:constant, value}` and
-  # `{:function, fun}`. A constant can be an Ash template (`actor/1`, `context/1`,
-  # `tenant/0`); the compile step refuses `arg/1`.
+  # `{:function, fun}`. A constant can be an Ash template (`actor/1`, `context/1`); the
+  # compile step refuses `arg/1` and `tenant/0`.
   #
   # A plan has two forms. The code works with this struct. The options of the change hold a
   # plain map (`to_stored/1`), because Ash fills the templates in the options before the

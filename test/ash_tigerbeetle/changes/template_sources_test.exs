@@ -9,7 +9,8 @@ end
 
 defmodule AshTigerBeetle.Changes.TemplateSourcesTest.TemplateWallet do
   @moduledoc false
-  # Fields from the Ash templates actor/1 and tenant/0. Same table as Wallet.
+  # Fields from the Ash template actor/1, and the ledger from a function that reads the
+  # tenant of the changeset. Same table as Wallet.
   use Ash.Resource,
     domain: AshTigerBeetle.Changes.TemplateSourcesTest.Domain,
     data_layer: AshPostgres.DataLayer,
@@ -39,7 +40,7 @@ defmodule AshTigerBeetle.Changes.TemplateSourcesTest.TemplateWallet do
                accounts: [
                  [
                    id: {:attribute, :account_id},
-                   ledger: tenant(),
+                   ledger: &__MODULE__.tenant_ledger/2,
                    code: 1,
                    user_data_128: actor(:id)
                  ]
@@ -53,7 +54,7 @@ defmodule AshTigerBeetle.Changes.TemplateSourcesTest.TemplateWallet do
                    debit_account_id: {:argument, :from_account_id},
                    credit_account_id: {:attribute, :account_id},
                    amount: {:attribute, :deposit},
-                   ledger: tenant(),
+                   ledger: &__MODULE__.tenant_ledger/2,
                    code: 1,
                    user_data_128: actor(:id),
                    user_data_64: actor(:number)
@@ -62,12 +63,17 @@ defmodule AshTigerBeetle.Changes.TemplateSourcesTest.TemplateWallet do
              )
     end
   end
+
+  # The form that the compile error for tenant/0 names: a function reads the tenant that
+  # the caller gave.
+  def tenant_ledger(changeset, _record), do: changeset.tenant
 end
 
 defmodule AshTigerBeetle.Changes.TemplateSourcesTest do
-  # The Ash templates that a field can take as its source: actor/1 and tenant/0 here
-  # (context/1 is in more_sources_test.exs and one_chain_test.exs). Ash fills a template
-  # before the change runs, so the extension gets a plain value.
+  # The Ash template actor/1 as the source of a field (context/1 is in
+  # more_sources_test.exs and one_chain_test.exs). Ash fills a template before the change
+  # runs, so the extension gets a plain value. The tenant comes from a function:
+  # tenant/0 does not compile as a source.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test
@@ -90,7 +96,7 @@ defmodule AshTigerBeetle.Changes.TemplateSourcesTest do
     {result, from}
   end
 
-  test "actor/1 with a UUID id and tenant/0: the Account and the Transfer get the values" do
+  test "actor/1 with a UUID id, and the tenant from a function: both events get the values" do
     ledger = fresh_ledger()
     actor_id = AshTigerBeetle.ID.generate()
 
@@ -142,19 +148,6 @@ defmodule AshTigerBeetle.Changes.TemplateSourcesTest do
     assert {:error, %Ash.Error.Invalid{errors: [error]}} = result
     assert %Ash.Error.Changes.InvalidChanges{message: message} = error
     assert message =~ "user_data_128: expected an id"
-    assert Ash.read!(TemplateWallet) == []
-    assert lookup(:account, from).debits_posted == 0
-  end
-
-  # tenant/0 gives nil, the ledger is 0, and TigerBeetle refuses a ledger of 0. The
-  # template is not an attribute or an argument, so the error names no field.
-  test "no tenant: TigerBeetle refuses the ledger of 0, and the row rolls back" do
-    ledger = fresh_ledger()
-
-    assert {{:error, %Ash.Error.Invalid{errors: [error]}}, from} =
-             open(ledger, actor: %{id: 1})
-
-    assert %Error.CreateAccount{status: :ledger_must_not_be_zero, fields: []} = error
     assert Ash.read!(TemplateWallet) == []
     assert lookup(:account, from).debits_posted == 0
   end

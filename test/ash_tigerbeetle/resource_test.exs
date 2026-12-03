@@ -487,8 +487,29 @@ defmodule AshTigerBeetle.ResourceTest do
                  fn -> compile(body) end
   end
 
+  # The tenant has its own rules for the ledger, and a template gives the tenant after Ash
+  # converts it for the resource, so tenant/0 is a compile error for every field.
+  for field <- [:ledger, :user_data_64] do
+    test "tenant/0 as the source of #{field} does not compile" do
+      spec = [{:id, {:attribute, :id}}, {:amount, 1}, {unquote(field), quote(do: tenant())}]
+
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              change {AshTigerBeetle.Changes.CreateTransfers, transfers: [unquote(spec)]}
+            end
+          end
+        )
+
+      assert_raise Spark.Error.DslError,
+                   ~r/transfers\[0\]: #{unquote(field)}: tenant\(\) is an Ash template.*changeset\.tenant/s,
+                   fn -> compile(body) end
+    end
+  end
+
   # These templates have no other form, so they compile, and with no warning.
-  test "the templates actor/1, context/1 and tenant/0 compile with no warning" do
+  test "the templates actor/1 and context/1 compile with no warning" do
     body =
       postgres_resource(
         quote do
@@ -498,7 +519,6 @@ defmodule AshTigerBeetle.ResourceTest do
                       [
                         id: {:attribute, :id},
                         amount: context(:amount),
-                        ledger: tenant(),
                         user_data_128: actor(:id)
                       ]
                     ]}

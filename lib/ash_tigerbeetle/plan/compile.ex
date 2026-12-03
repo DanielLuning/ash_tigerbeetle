@@ -206,8 +206,19 @@ defmodule AshTigerBeetle.Plan.Compile do
        "write {:argument, #{inspect(name)}}"}
   end
 
-  # The other Ash templates (`actor/1`, `context/1`, `tenant/0`) have no second form. Ash
-  # fills them before the change runs, so the value is checked at run time.
+  # The template `tenant/0` is refused for every field. Ash fills it with the tenant after
+  # it converts the tenant for this resource (`Ash.ToTenant`), so one tenant can give
+  # different values on different resources. A function reads the tenant that the caller
+  # gave.
+  defp compile_source(_kind, _field, _type, tenant, _lookup)
+       when tenant in [:_tenant, {:_tenant}] do
+    {:error,
+     "tenant() is an Ash template, and it is not a source of a field; to read the tenant, " <>
+       "write a function of the changeset and the record that returns changeset.tenant"}
+  end
+
+  # The other Ash templates (`actor/1`, `context/1`) have no second form. Ash fills them
+  # before the change runs, so the value is checked at run time.
   defp compile_source(kind, _field, type, value, _lookup) do
     if template?(value) do
       {:ok, {:constant, value}}
