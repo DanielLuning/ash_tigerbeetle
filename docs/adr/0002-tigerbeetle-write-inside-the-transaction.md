@@ -57,10 +57,11 @@ is the opposite of the gap above: the row stays, with no Transfer or no Account 
   No run-time guard exists for a call option of the same name. Ash 3.38.1 reads an
   internal option `transaction?` when it runs a create or an update
   (`lib/ash/actions/create/create.ex:577`, `lib/ash/actions/update/update.ex:716`), but
-  the public calls do not let it through. Four forms are measured, and a test holds each:
-  Ash refuses the option on a call with a changeset
+  the public calls do not let it through. Four forms are measured for a create, and a
+  test holds each: Ash refuses the option on a call with a changeset
   (`Ash.create(changeset, transaction?: false)`), raises on a code interface function, and
-  drops it on the changeset builder and on a call with parameters. When a later Ash
+  drops it on the changeset builder and on a call with parameters. For an update, the
+  three forms with no code interface function are measured, with the same results. When a later Ash
   version lets the option through, that test fails, and a run-time guard is necessary.
   (Corrected on 2026-12-03: the probe of 2026-12-02 measured only the call with a
   changeset, and this text said "Ash refuses it".)

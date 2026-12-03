@@ -184,6 +184,12 @@ A policy on a field or a calculation of a resource. It restricts what a calculat
 Ash does not authorise what a calculation reads.
 [Ash docs: policies](https://hexdocs.pm/ash/policies.html#field-policies)
 
+**template**:
+A placeholder in the options of a change, which Ash fills when the action runs: `arg/1`,
+`actor/1`, `context/1` and `tenant/0`. As the source of a field of an event, the extension
+takes `actor/1` and `context/1`. It refuses `arg/1` (write `{:argument, name}`) and
+`tenant/0` (write a function that returns `changeset.tenant`) when the resource compiles.
+
 **tenant**:
 The value that an Ash caller gives with `tenant:`. AshPostgres turns it into a column filter
 (`:attribute`) or a schema (`:context`). TigerBeetle has no tenant.

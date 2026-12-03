@@ -151,4 +151,17 @@ defmodule AshTigerBeetle.Changes.TemplateSourcesTest do
     assert Ash.read!(TemplateWallet) == []
     assert lookup(:account, from).debits_posted == 0
   end
+
+  # The function gives what the caller gave. With no tenant it gives nil, the ledger is 0,
+  # and TigerBeetle refuses a ledger of 0. The error names no field, because a function is
+  # not an attribute or an argument. A function that must have a tenant raises by itself.
+  test "the tenant from a function, with no tenant: TigerBeetle refuses the ledger of 0" do
+    ledger = fresh_ledger()
+
+    assert {{:error, %Ash.Error.Invalid{errors: [error]}}, from} = open(ledger, actor: %{id: 1})
+
+    assert %Error.CreateAccount{status: :ledger_must_not_be_zero, fields: []} = error
+    assert Ash.read!(TemplateWallet) == []
+    assert lookup(:account, from).debits_posted == 0
+  end
 end
