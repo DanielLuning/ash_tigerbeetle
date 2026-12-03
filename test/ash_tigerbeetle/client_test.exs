@@ -74,4 +74,22 @@ defmodule AshTigerBeetle.ClientTest do
     assert {:error, %Error.Client{operation: :lookup_accounts, reason: :not_running}} =
              Client.lookup_accounts([ID.generate()], name: :no_such_client)
   end
+
+  # The outcome of such a call is unknown: TigerBeetle possibly stored the events. The
+  # caller gets an error value and sends the same ids again.
+  test "a call that waits when the client stops fails with :connection_stopped" do
+    # No replica listens on this port, so the call gets no reply and waits.
+    {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+    {:ok, port} = :inet.port(socket)
+    :gen_tcp.close(socket)
+
+    name = start_client!(addresses: ["127.0.0.1:#{port}"])
+    call = Task.async(fn -> Client.lookup_accounts([ID.generate()], name: name) end)
+    assert Task.yield(call, 500) == nil
+
+    :ok = stop_supervised({Client, name})
+
+    assert {:error, %Error.Client{operation: :lookup_accounts, reason: :connection_stopped}} =
+             Task.await(call, 5_000)
+  end
 end
