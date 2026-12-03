@@ -15,6 +15,12 @@ defmodule AshTigerBeetle.Test.Facts do
 
   def addresses, do: Application.fetch_env!(:ash_tigerbeetle, :addresses)
 
+  @doc """
+  The number of events that the test replica takes in one request. The replica runs with
+  `--development`, which sets a request size of 32 KiB: 253 events of 128 bytes.
+  """
+  def request_limit, do: 253
+
   @doc "Starts a tigerbeetlex Connection owned by the test, with its own session."
   def connection!(opts \\ []) do
     name = :"facts_#{System.unique_integer([:positive])}"
