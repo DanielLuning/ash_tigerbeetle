@@ -1,0 +1,242 @@
+# Glossary
+
+The extension joins two systems, TigerBeetle and Ash, and uses their words. This page
+lists the TigerBeetle terms and the Ash terms that the documentation uses, each with the
+definition of its own system. It also marks where the two systems use one word for two
+things. Where they collide, the documentation puts the system name before the word
+("TigerBeetle batch", "Ash batch"). The documentation adds only the few words in the
+section "Words of this documentation".
+
+## TigerBeetle
+
+**Account**:
+A TigerBeetle record that holds debit and credit balances on one `ledger`. Nothing owns an
+Account in TigerBeetle; how an Ash resource refers to Accounts is your choice.
+[TigerBeetle docs: Account](https://docs.tigerbeetle.com/reference/account/)
+
+**Transfer**:
+An immutable TigerBeetle record that moves `amount` from a debit Account to a credit Account
+on the same `ledger`.
+[TigerBeetle docs: Transfer](https://docs.tigerbeetle.com/reference/transfer/)
+
+**AccountBalance**:
+A record of an Account's four balance fields at the timestamp of the Transfer that changed
+them. TigerBeetle keeps it only for Accounts with `flags.history`.
+[TigerBeetle docs: AccountBalance (0.17.9)](https://github.com/tigerbeetle/tigerbeetle/blob/0.17.9/docs/reference/account-balance.md)
+
+**id**:
+A u128 that the client supplies. It identifies an Account or a Transfer and is its
+idempotency key: a re-send with the same id returns `exists`. An id must not be zero or
+2^128 - 1. The other u128 fields that hold an id (`pending_id`, `user_data_128`, the account
+ids of a post or void Transfer) use zero for "none" or "inherit".
+[TigerBeetle docs: reliable transaction submission](https://docs.tigerbeetle.com/coding/reliable-transaction-submission/)
+
+**ledger**:
+A non-zero u32 field that partitions Accounts. A Transfer moves value only between Accounts
+on the same ledger. The documentation does not say "the ledger" for the whole database;
+that is the fintech sense of the word, not this field.
+[TigerBeetle docs: data modeling](https://docs.tigerbeetle.com/coding/data-modeling/)
+
+**code**:
+A non-zero u16 field that the application defines: on an Account, the category of the
+Account; on a Transfer, the reason of the Transfer. On a post or void Transfer, `ledger`
+and `code` can be 0, which means "the same as the pending Transfer".
+[TigerBeetle docs: data modeling](https://docs.tigerbeetle.com/coding/data-modeling/)
+
+**amount**:
+A u128 count of the smallest useful unit of the ledger's asset. TigerBeetle stores no
+currency and no decimal point.
+[TigerBeetle docs: Transfer](https://docs.tigerbeetle.com/reference/transfer/)
+
+**asset scale**:
+The power of ten between an asset's unit and `amount` (USD cents: 2, JPY: 0; it can be
+negative). It is not a TigerBeetle field: the application keeps it for each ledger, and it
+cannot change later without a new ledger. The documentation does not say "digits",
+"precision" or "exponent" for it: ex_money uses those words for settings that are related
+but different.
+[TigerBeetle docs: data modeling](https://docs.tigerbeetle.com/coding/data-modeling/)
+
+**flags**:
+The bit field on an Account or a Transfer (`linked`, `pending`, `history`, `imported`,
+`closing_debit`, ...). The extension writes it as a list of TigerBeetle flag atoms.
+
+**user_data_128 / user_data_64 / user_data_32**:
+Optional indexed fields that TigerBeetle stores and does not interpret.
+[TigerBeetle docs: data modeling](https://docs.tigerbeetle.com/coding/data-modeling/)
+
+**pending Transfer**:
+A Transfer with `flags.pending` that reserves an amount until a post or void Transfer
+resolves it, or its `timeout` expires.
+[TigerBeetle docs: two-phase transfers](https://docs.tigerbeetle.com/coding/two-phase-transfers/)
+
+**linked events**:
+Events chained by `flags.linked` inside one request. The chain succeeds or fails as a whole.
+This documentation also says "linked chain" or "chain".
+[TigerBeetle docs: linked events](https://docs.tigerbeetle.com/coding/linked-events/)
+
+**imported**:
+A flag that lets the application set the `timestamp` of an Account or a Transfer, for a
+migration.
+
+**timestamp**:
+A u64 count of nanoseconds of cluster time. TigerBeetle sets it, unless the event is
+`imported`.
+[TigerBeetle docs: time (0.17.9)](https://github.com/tigerbeetle/tigerbeetle/blob/0.17.9/docs/coding/time.md)
+
+**event**:
+One Account or Transfer inside a request.
+[TigerBeetle docs: requests](https://docs.tigerbeetle.com/coding/requests/)
+
+**request**:
+One operation (`create_transfers`, `lookup_accounts`, ...) with its events. One request
+holds at most as many events as the replica accepts: 8189 in TigerBeetle's default
+configuration, and 253 on a replica that runs with `--development`. A client has one
+request in flight at a time, and it merges calls of the same operation that wait at the
+same time into one request.
+[TigerBeetle docs: requests](https://docs.tigerbeetle.com/coding/requests/) ·
+[TigerBeetle docs: sessions](https://docs.tigerbeetle.com/reference/sessions/)
+
+**status**:
+The outcome of one create event (`created`, `exists`, `exceeds_credits`, ...). TigerBeetle
+answers with one status for each event of a request. The documentation does not say
+"result code" or "result" for a status; see "result" below.
+[TigerBeetle docs: create_transfers](https://docs.tigerbeetle.com/reference/requests/create_transfers/)
+
+**transient status**:
+One of seven Transfer statuses that depend on the state of the database at that moment:
+`debit_account_not_found`, `credit_account_not_found`, `pending_transfer_not_found`,
+`exceeds_credits`, `exceeds_debits`, `debit_account_already_closed` and
+`credit_account_already_closed`. After such a status, the same id cannot succeed later:
+TigerBeetle answers `id_already_failed`. A new try needs a new id.
+[TigerBeetle docs: create_transfers](https://docs.tigerbeetle.com/reference/requests/create_transfers/)
+
+**client**:
+The TigerBeetle client library (`tb_client`), reached from Elixir through tigerbeetlex. One
+client is one session with the cluster.
+
+## Ash
+
+**resource**:
+An Ash module that declares attributes, actions, calculations and a data layer.
+
+**data layer**:
+The module that stores the records of a resource. The extension needs AshPostgres.
+
+**action**:
+A named operation on a resource: create, read, update, destroy, or generic.
+[Ash docs: actions](https://hexdocs.pm/ash/actions.html)
+
+**generic action**:
+An action with typed arguments and a `run` function, and no record of its own.
+
+**bulk action**:
+An action that runs over many inputs or records at once (`Ash.bulk_create/4`, ...), in Ash
+batches of `batch_size`.
+
+**change**:
+A module that alters a changeset or adds hooks to it (`change/3`, `batch_change/3`,
+`after_batch/3`, `atomic/3`).
+
+**calculation**:
+A value that Ash computes when a record is loaded. A module calculation gets many records
+in one `calculate/3` call.
+
+**extension**:
+A Spark DSL module that adds sections, transformers and verifiers to a resource.
+[Spark docs](https://hexdocs.pm/spark/get-started-with-spark.html)
+
+**transformer / verifier**:
+Compile-time steps of an extension. A transformer error stops the build; a verifier error is
+a warning.
+[Spark docs: transformer](https://hexdocs.pm/spark/Spark.Dsl.Transformer.html)
+
+**error class**:
+One of Ash's four classes (`forbidden`, `invalid`, `framework`, `unknown`); Splode groups
+errors by it.
+[Ash docs: error handling](https://hexdocs.pm/ash/error-handling.html)
+
+**typed struct**:
+`Ash.TypedStruct`, a type for a struct with typed fields.
+[Ash docs: Ash.TypedStruct](https://hexdocs.pm/ash/Ash.TypedStruct.html)
+
+**policy / check**:
+An authorisation rule of `Ash.Policy.Authorizer` on a resource or a domain. A check is
+simple (decided before the action), filter (a filter on the data) or manual (`check/4`).
+[Ash docs: policies](https://hexdocs.pm/ash/policies.html)
+
+**filter check on create (post-insert authorisation)**:
+A filter check on a create that needs the inserted row. Ash defers it: it runs inside the
+transaction after the insert and after the `after_action` hooks, and a miss rolls back with
+`Ash.Error.Forbidden`.
+[Ash docs: policies](https://hexdocs.pm/ash/policies.html#filter-checks-on-create-actions)
+
+**allow_post_action_authorization?**:
+An option of a create action. Without it, Ash refuses a deferred filter check on a create
+that has a `before_transaction` or `around_transaction` hook (`CannotFilterCreates`). With
+it, the hook runs before the check. The Transfer change counts as such a hook, because
+TigerBeetle cannot undo a Transfer when the check fails afterwards. For the same reason
+the option does not compile on an action with the Transfer change. An action with only the
+Account change can use it.
+[Ash docs: policies](https://hexdocs.pm/ash/policies.html#filter-checks-on-create-actions)
+
+**field policy**:
+A policy on a field or a calculation of a resource. It restricts what a calculation shows.
+Ash does not authorise what a calculation reads.
+[Ash docs: policies](https://hexdocs.pm/ash/policies.html#field-policies)
+
+**tenant**:
+The value that an Ash caller gives with `tenant:`. AshPostgres turns it into a column filter
+(`:attribute`) or a schema (`:context`). TigerBeetle has no tenant.
+[Ash docs: multitenancy](https://hexdocs.pm/ash/multitenancy.html)
+
+## Words of this documentation
+
+**row action**:
+A create action or an update action. It writes a row of the resource, in contrast to a
+generic action, which writes none.
+
+**the Transfer change / the Account change**:
+The changes `AshTigerBeetle.Changes.CreateTransfers` and
+`AshTigerBeetle.Changes.CreateAccounts`.
+
+**result**:
+The entry that an action returns for one event, for example an
+`AshTigerBeetle.CreateTransferResult`. The status is one field of it.
+
+## Collisions
+
+**batch**:
+A TigerBeetle batch is the events of one request. An Ash batch is the `batch_size` records
+that a bulk action handles at once. Always put the system name before the word.
+
+**transaction**:
+In Ash and Postgres, a database transaction. TigerBeetle has no transaction in this sense; a
+linked chain is the closest TigerBeetle concept. A Transfer is never called a transaction.
+
+**account**:
+Always a TigerBeetle Account. An Ash resource that refers to Accounts keeps its own name,
+which you choose.
+
+**pending**:
+In TigerBeetle, a two-phase Transfer that reserves an amount. The word is never used for a
+Transfer that is not yet sent.
+
+**action**:
+Always an Ash action. TigerBeetle calls its calls "requests" or "operations".
+
+**event**:
+A TigerBeetle event is one Account or Transfer in a request. "Event" is used only in this
+sense.
+
+## Rejected terms
+
+The documentation does not use these words:
+
+- **account holder, system account, chart of accounts, transfer action.** They describe an
+  imagined application. The extension gives building blocks, and the application chooses
+  its own names.
+- **`balance`, `available_balance`** as the name of a field. The extension has no such
+  field: it gives the four balance fields of a TigerBeetle Account (`debits_pending`,
+  `debits_posted`, `credits_pending`, `credits_posted`), and the application computes the
+  number that it needs from them.
+- **result code** for a status.

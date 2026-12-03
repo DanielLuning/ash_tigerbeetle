@@ -50,7 +50,7 @@ It takes the other options of `attribute` too (`default`, `public?`, `writable?`
 action that accepts it can take the same id on a retry (see "Store the id before the send"
 below). It is also public, so `default_accept :*` takes it into every action
 without its own `accept`, an update included. A changed id leaves the row without its
-Transfer or Account, and the ledger cannot change. Set `writable?: false` on an id that no
+Transfer or Account, and a stored event cannot change. Set `writable?: false` on an id that no
 action may take, or give each update action its own `accept`.
 
 For an id that may be nil, or that has no default (an Account id that the caller always
@@ -206,7 +206,7 @@ money moves twice. TigerBeetle deduplicates by id only; it cannot see the app's 
 
 Ash has no upsert for an update. A retry of a committed update runs the update again:
 TigerBeetle answers `exists`, but an expression such as `amount + ^arg(:by)` changes the
-row a second time. Then the row and the ledger disagree.
+row a second time. Then the row and TigerBeetle disagree.
 
 So keep one row for each Transfer that moves money: a money move that changes row values is
 a create of its own row, and the create pattern above covers its retry. Use an update only

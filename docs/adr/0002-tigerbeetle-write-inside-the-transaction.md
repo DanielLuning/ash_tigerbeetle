@@ -1,0 +1,51 @@
+# The TigerBeetle write runs inside the database transaction
+
+The Transfer change and the Account change call TigerBeetle in `after_action` /
+`after_batch`, inside the AshPostgres transaction of the action. A TigerBeetle rejection
+then rolls back the row, so the row and the ledger agree in the common case. We accept the
+documented gap: when the commit fails after TigerBeetle accepted a Transfer, the Transfer
+stays and the row is gone. Decided on 2026-11-24.
+
+The first plan for this library said the opposite ("never call TB from after_action inside
+a PG transaction"); this ADR records why the library does it anyway.
+
+## Considered Options
+
+- **An outbox row in the same transaction, sent after commit.** Moved to phase 2: it
+  needs Oban and a second resource.
+
+## Consequences
+
+- The transaction stays open while TigerBeetle answers, and Postgres sets the time under
+  concurrency. A measurement on 2026-11-24 (one developer machine under load, TigerBeetle
+  0.17.9 with one replica, Postgres 18.6, 100 concurrent single creates with one Transfer
+  each) gave 32 to 33 ms for the creates without TigerBeetle, 35 ms with the change at a
+  pool size of 50, and 47 ms at a pool size of 10. The same 100 calls to TigerBeetle alone
+  took 2.1 ms.
+- Accounts are created the same way. An Account left after a rollback is an unreferenced
+  Account, which is normal.
+- The implementer must store the Transfer ids where a retry can find them, because the
+  rolled-back row cannot hold them (ADR 0004).
+
+## Two more triggers of the gap (2026-11-28)
+
+The gap has two more triggers that are ordinary, not rare. Both are accepted as documented
+gaps; the guide `documentation/creating-events.md` names them.
+
+- **Several creates in one outer transaction.** `Ash.create` calls inside
+  `Ash.transaction/3` or `Repo.transaction/2` share one database transaction. When a later
+  call fails, every row rolls back, and the Transfers of the earlier calls stay.
+- **A step after the Transfer change.** In one action, when a change or an `after_action`
+  hook that runs after the Transfer change fails, the Transfer stays and the row rolls
+  back.
+
+The change cannot detect the first case: Ecto joins a nested transaction to the outer one,
+and the test sandbox wraps every test in a transaction, so a check would refuse every test.
+The guide says: for all-or-nothing, link the events in one record instead of wrapping
+several creates in one transaction, and put the Transfer change last in the action.
+Ash bulk actions, which have the same kind of trigger, are refused instead (ADR 0008).
+
+## Update 2026-12-03: the hook in use
+
+Ash bulk actions are refused since 2026-11-28 (ADR 0008), so no `after_batch` call exists.
+The two changes call TigerBeetle in the `after_action` hook only.
