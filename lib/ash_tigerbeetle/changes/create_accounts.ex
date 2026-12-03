@@ -29,8 +29,9 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
       * a function of two arguments, the changeset and the record (escape hatch).
       * one of the Ash templates `actor/1`, `context/1` and `tenant/0`, for a value that
         is not an argument or an attribute, for example `user_data_128: actor(:id)`. Ash
-        fills the template before the change runs. The template `arg/1` does not
-        compile: write `{:argument, name}`.
+        fills the template before the change runs. A template that gives `nil` is 0, as
+        for an argument: with no actor, `actor(:id)` stores 0 and the action does not
+        fail. The template `arg/1` does not compile: write `{:argument, name}`.
 
       `id` needs a source: the extension never generates an id. An attribute that supplies
       an id field must have the type `AshTigerBeetle.Type.ID`. `flags` is a list of flag
