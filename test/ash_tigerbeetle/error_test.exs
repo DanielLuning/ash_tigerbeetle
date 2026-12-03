@@ -70,6 +70,32 @@ defmodule AshTigerBeetle.ErrorTest do
     end
   end
 
+  describe "the message of a client error" do
+    alias AshTigerBeetle.Error.Client
+
+    test "too_much_data gives the count of events of the request" do
+      error = Client.exception(operation: :create_transfers, reason: :too_much_data, events: 8190)
+
+      assert Exception.message(error) ==
+               "TigerBeetle create_transfers failed: too_much_data (8190 events in one request)"
+    end
+
+    test "too_much_data on a lookup gives the count of ids" do
+      error = Client.exception(operation: :lookup_accounts, reason: :too_much_data, events: 300)
+
+      assert Exception.message(error) ==
+               "TigerBeetle lookup_accounts failed: too_much_data (300 ids in one request)"
+    end
+
+    test "another reason, or an error built with no count, gives the operation and the reason" do
+      error = Client.exception(operation: :create_accounts, reason: :client_evicted, events: 3)
+      assert Exception.message(error) == "TigerBeetle create_accounts failed: client_evicted"
+
+      error = Client.exception(operation: :create_accounts, reason: :too_much_data)
+      assert Exception.message(error) == "TigerBeetle create_accounts failed: too_much_data"
+    end
+  end
+
   test "every field a status names is a TigerBeetle field of its operation" do
     # The status lists must not be empty, or this test checks nothing.
     assert :exceeds_credits in statuses(:create_transfers)

@@ -292,7 +292,10 @@ new ids creates the stored events a second time.
 
 The replica sets how many events one request can hold. A larger list gets
 `AshTigerBeetle.Error.Client` with the reason `:too_much_data`, and nothing is stored. The
-extension does not split a list.
+extension does not split a list. The error gives the count of events of the request in its
+field `events` and in its message:
+
+    TigerBeetle create_transfers failed: too_much_data (8190 events in one request)
 
 Two limits are measured with TigerBeetle 0.17.9:
 

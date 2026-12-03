@@ -148,7 +148,7 @@ defmodule AshTigerBeetle.Client do
 
   defp request(operation, name, payload) do
     case Gate.state(name) do
-      {:blocked, reason, _since} -> error(operation, reason)
+      {:blocked, reason, _since} -> error(operation, reason, payload)
       :open -> send_request(operation, name, payload)
     end
   end
@@ -177,19 +177,21 @@ defmodule AshTigerBeetle.Client do
 
       {:error, reason} when reason in @release ->
         Gate.block(name, reason)
-        error(operation, reason)
+        error(operation, reason, payload)
 
       {:error, reason} when reason in @stop_on and is_pid(pid) ->
         stop(pid, reason)
-        error(operation, reason)
+        error(operation, reason, payload)
 
       {:error, reason} ->
-        error(operation, reason)
+        error(operation, reason, payload)
     end
   end
 
-  defp error(operation, reason),
-    do: {:error, Error.Client.exception(operation: operation, reason: reason)}
+  defp error(operation, reason, payload) do
+    {:error,
+     Error.Client.exception(operation: operation, reason: reason, events: length(payload))}
+  end
 
   defp partition_lookup?(stacktrace),
     do: Enum.any?(stacktrace, &match?({PartitionSupervisor, _, _, _}, &1))

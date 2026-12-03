@@ -174,7 +174,12 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
       assert_tigerbeetle_calls([create_transfers: 1], fn -> fund_many(ledger, transfers) end)
 
     assert {:error, error} = result
-    assert [%Error.Client{reason: :too_much_data}] = error.errors
+    assert [%Error.Client{reason: :too_much_data, events: 254} = client_error] = error.errors
+
+    # Ash puts the bread crumbs of the action before the text.
+    assert Exception.message(client_error) =~
+             "TigerBeetle create_transfers failed: too_much_data (254 events in one request)"
+
     assert Ash.read!(Wallet) == []
     assert lookup(:account, b).credits_posted == 0
   end

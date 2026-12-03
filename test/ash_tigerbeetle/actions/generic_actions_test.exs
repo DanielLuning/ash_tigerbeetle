@@ -255,7 +255,7 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
                run(:create_transfers, %{transfers: transfers})
              end)
 
-    assert %Error.Client{reason: :too_much_data} = hd(error.errors)
+    assert %Error.Client{reason: :too_much_data, events: 254} = hd(error.errors)
     assert lookup(:account, b).credits_posted == 0
   end
 end
