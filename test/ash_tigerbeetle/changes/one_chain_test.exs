@@ -72,9 +72,9 @@ defmodule AshTigerBeetle.Changes.OneChainTest.TemplateWallet do
 end
 
 defmodule AshTigerBeetle.Changes.OneChainTest do
-  # research-6je.43: no hidden partial state. A row action sends several Transfers only as
-  # one linked chain (design.md section 4.1, item 4), so a failed row action leaves no
-  # stored Transfer behind its rolled-back row. Each refusal comes before any request.
+  # No hidden partial state. A row action sends several Transfers only as one linked chain, so a
+  # failed row action leaves no stored Transfer behind its rolled-back row. Each refusal comes
+  # before any request.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2, refute_transfer: 1]

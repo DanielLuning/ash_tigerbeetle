@@ -1,9 +1,9 @@
 defmodule AshTigerBeetle.Facts.ExistsRulesTest do
   # Fact: TigerBeetle's exists rules at 0.17.9 (src/state_machine.zig, create_account_exists,
-  # create_transfer_exists, post_or_void_pending_transfer_exists), design.md section 9,
-  # item 14. Each case stores an event, sends a changed retry as a single event, and checks
-  # that TigerBeetle's status is the expected one AND that AshTigerBeetle.Exists gives the
-  # same status from the stored values (research-6je.5.1).
+  # create_transfer_exists, post_or_void_pending_transfer_exists), which the lookup of a
+  # chain answered `exists` copies. Each case stores an event, sends a changed retry as a
+  # single event, and checks that TigerBeetle's status is the expected one AND that
+  # AshTigerBeetle.Exists gives the same status from the stored values.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Exists

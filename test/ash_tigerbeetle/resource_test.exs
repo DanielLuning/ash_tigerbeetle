@@ -13,7 +13,7 @@ defmodule AshTigerBeetle.ResourceTest do
     )
   end
 
-  test "a resource on another data layer does not compile (ADR 0001)" do
+  test "a resource on another data layer does not compile" do
     assert_raise Spark.Error.DslError, ~r/needs the AshPostgres data layer/, fn ->
       compile(
         quote do
@@ -218,10 +218,10 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
-  # research-6je.49: the ledger is immutable; a destroy action would delete the row that
-  # holds the event ids. A soft destroy keeps the row, but is refused too: one rule.
-  # research-6je.45 (ADR 0005): with the opt-in, Ash runs a deferred policy check after the
-  # Transfer is written; the row would roll back while the Transfer stays.
+  # The ledger is immutable; a destroy action would delete the row that holds the event ids.
+  # A soft destroy keeps the row, but is refused too: one rule.
+  # With the opt-in, Ash runs a deferred policy check after the Transfer is written; the row
+  # would roll back while the Transfer stays.
   describe "allow_post_action_authorization?" do
     test "does not compile on an action with the Transfer change" do
       body =
@@ -349,7 +349,7 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
-  describe "one linked chain for each row action (research-6je.43)" do
+  describe "one linked chain for each row action" do
     for {name, transfers} <- [
           {"an unlinked static list",
            quote(do: [[id: {:attribute, :id}, amount: 1], [id: {:attribute, :id}, amount: 1]])},
@@ -531,10 +531,10 @@ defmodule AshTigerBeetle.ResourceTest do
     refute warnings =~ "transfers[0]"
   end
 
-  # research-6je.34 (A4), Daniel 2026-12-01: the Transfer change runs last (item 1, a
-  # compile error), one Account change for each action (item 2), and warnings for unsafe
-  # static specs (items 4, 5 and 7). Items 2 (Transfers), 3 and 6 are the compile errors of
-  # research-6je.43 above.
+  # The order of an action: the Transfer change runs last (a compile error), one Account
+  # change for each action (a compile error), and warnings for unsafe static specs. A second
+  # Transfer change and a static list that is not one linked chain are the compile errors of
+  # "one linked chain for each row action" above.
   defmodule Signals do
     @moduledoc false
     use Ash.Signals
@@ -584,7 +584,7 @@ defmodule AshTigerBeetle.ResourceTest do
 
   defp warnings(body), do: ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
 
-  describe "the Transfer change runs last (research-6je.34, item 1)" do
+  describe "the Transfer change runs last" do
     for {label, step} <- [
           {"a change", quote(do: change(set_attribute(:name, "x")))},
           {"an Account change",
@@ -761,7 +761,7 @@ defmodule AshTigerBeetle.ResourceTest do
     {:__block__, meta, body ++ [quote(do: changes(do: unquote(change)))]}
   end
 
-  describe "one Account change for each action (research-6je.34, item 2)" do
+  describe "one Account change for each action" do
     test "two Account changes in one action are a compile error" do
       body = action([@account_change, @account_change])
 
@@ -771,7 +771,7 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
-  describe "static spec warnings (research-6je.34, items 4, 5 and 7)" do
+  describe "static spec warnings" do
     defp transfers(specs, arguments \\ []) do
       arguments = for name <- arguments, do: quote(do: argument(unquote(name), :string))
 
@@ -869,8 +869,8 @@ defmodule AshTigerBeetle.ResourceTest do
                  "same (accounts_must_be_different)"
     end
 
-    # research-6je.33: the transformer merges defaults into each spec before the plan
-    # compiles, so the check sees an account id that comes from defaults.
+    # The transformer merges defaults into each spec before the plan compiles, so the check sees
+    # an account id that comes from defaults.
     test "an account from defaults with the same source as the spec's gives a warning" do
       body =
         action([
@@ -1017,7 +1017,7 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
-  describe "function-form twins (research-6je.31)" do
+  describe "function-form twins" do
     # The tuple-form cases above stay as coverage that the tuple form is valid. These twins
     # check that the imported functions reach the same checks.
     test "create_transfers/1 with a missing id does not compile" do
@@ -1061,7 +1061,7 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
-  describe "the defaults option (research-6je.33)" do
+  describe "the defaults option" do
     for {label, change, pattern} <- [
           {"a default id",
            quote(
@@ -1349,9 +1349,9 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
-  # research-6je.35 (Daniel, 2026-12-01): the resource declares the record metadata that the
-  # changes put, unless the user declared it; then the user's declaration stays.
-  describe "result metadata on the action (research-6je.35)" do
+  # The resource declares the record metadata that the changes put, unless the user declared
+  # it; then the user's declaration stays.
+  describe "result metadata on the action" do
     defp metadata(module, action) do
       module
       |> Ash.Resource.Info.action(action)

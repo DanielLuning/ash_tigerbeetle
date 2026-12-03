@@ -1,6 +1,6 @@
 defmodule AshTigerBeetle.Changes.FeaturesTest do
-  # S5.4: two-phase Transfers, balancing, closing and imported through the extension
-  # (design.md sections 4.5, 5 items 2 to 4, 9 item 12).
+  # Two-phase Transfers, balancing, closing and imported through the extension: TigerBeetle's
+  # flags pass through as they are.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test, only: [assert_account: 2]
@@ -154,7 +154,7 @@ defmodule AshTigerBeetle.Changes.FeaturesTest do
                }
              ])
 
-    # The entry does not carry the moved amount (design.md 4.6, item 2): look it up.
+    # The create result does not carry the moved amount: look it up.
     assert lookup(:transfer, balancing).amount == 8
     assert_account(limited, debits_posted: 8, credits_posted: 8)
   end

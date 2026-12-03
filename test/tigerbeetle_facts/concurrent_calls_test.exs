@@ -1,9 +1,9 @@
 defmodule AshTigerBeetle.Facts.ConcurrentCallsTest do
-  # Fact: design.md section 7, items 1 and 3 (research-o7a.2, research-o7a.20). Concurrent
-  # calls on one client: tb_client merges pending calls of the same operation, and each
-  # caller still gets the results of its own events only, in its own order, with its own
-  # linked chain kept apart. The extension relies on this instead of a batcher of its own
-  # (ADR 0006). Last checked on 0.17.9.
+  # Fact: concurrent calls on one client: tb_client merges pending calls of the same
+  # operation, and each caller still gets the results of its own events only, in its own
+  # order, with its own linked chain kept apart. The extension relies on this instead of a
+  # batcher of its own, which would add wait time inside the Postgres transaction. Last
+  # checked on 0.17.9.
   #
   # The merge is visible in the timestamps: TigerBeetle gives the events of one request
   # consecutive timestamps (a gap of 1 ns), while two requests get wall-clock timestamps

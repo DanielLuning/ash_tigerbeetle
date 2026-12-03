@@ -17,7 +17,7 @@ defmodule AshTigerBeetle.Test.DataCase do
     :ok
   end
 
-  @doc "A ledger number of its own for one test (design.md section 13, item 1)."
+  @doc "A ledger number of its own for one test, so a query by ledger sees no other test."
   def fresh_ledger, do: Enum.random(1_000..4_000_000_000)
 
   @doc "Creates a plain Account through the client and returns its id."
@@ -38,8 +38,8 @@ defmodule AshTigerBeetle.Test.DataCase do
   end
 
   @doc """
-  The refused results of a generic action, in index order (research-6je.46): each is the
-  `AshTigerBeetle.Error.CreateTransfer` or `CreateAccount` itself (research-6je.35).
+  The refused results of a generic action, in index order: each is the
+  `AshTigerBeetle.Error.CreateTransfer` or `CreateAccount` itself.
   """
   def refusals(results) do
     for %error{} = result <- results,

@@ -1,9 +1,9 @@
 defmodule AshTigerBeetle.Changes.RetryTest do
-  # research-6je.29: a retry with the same ids after the first try saved its row and its
-  # events, and only the reply was lost. The extension has no retry code: the app writes
-  # the comparison (documentation/ids.md, "Retries"). These tests pin that pattern and the
-  # cases around it. The rule: the same ids and the same input give the stored result;
-  # other input gives an error and changes nothing.
+  # A retry with the same ids after the first try saved its row and its events, and only the reply
+  # was lost. The extension has no retry code: the app writes the comparison
+  # (documentation/ids.md, "Retries"). These tests pin that pattern and the cases around it. The
+  # rule: the same ids and the same input give the stored result; other input gives an error and
+  # changes nothing.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test,
@@ -275,7 +275,7 @@ defmodule AshTigerBeetle.Changes.RetryTest do
   end
 
   describe "a linked chain retried after its row was saved" do
-    test "exists for each event, one lookup (ADR 0007), and success", ctx do
+    test "exists for each event, one lookup settles the chain, and success", ctx do
       input = Map.put(ctx.input, :fee_transfer_id, ID.generate())
       assert {:ok, _} = create(:open_retry_chain, input)
       before = stored(input.id)
@@ -306,8 +306,7 @@ defmodule AshTigerBeetle.Changes.RetryTest do
                end)
     end
 
-    test "a filter check that needs the row refuses even a first create, before any write (ADR 0005)",
-         ctx do
+    test "a filter check that needs the row refuses even a first create, before any write", ctx do
       # No row exists yet: the action is refused before the data layer, so a retry is
       # refused the same way. As for a plain create (tracer_test.exs): Ash raises this.
       owner = %{id: Ash.UUID.generate()}

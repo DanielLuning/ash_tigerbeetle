@@ -1,6 +1,6 @@
 defmodule AshTigerBeetle.Changes.ListSourceTest do
-  # S2.1: a list argument of AshTigerBeetle.Transfer or AshTigerBeetle.Account typed structs
-  # as the events of a change (design.md section 4.1, item 4; section 4.2, item 5).
+  # A list argument of AshTigerBeetle.Transfer or AshTigerBeetle.Account typed structs as the
+  # events of a change. List order is send order, and an error names the element path.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test,
@@ -55,7 +55,7 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
   test "a refused element names its index and path, and the row rolls back" do
     ledger = fresh_ledger()
     [a, b] = for _ <- 1..2, do: account!(ledger)
-    # A row action sends several Transfers only as one linked chain (research-6je.43).
+    # A row action sends several Transfers only as one linked chain.
     good = transfer(ledger, a, b, 1, flags: [:linked])
     bad = transfer(ledger, ID.generate(), b, 1)
 
@@ -165,7 +165,7 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
     ledger = fresh_ledger()
     [a, b] = for _ <- 1..2, do: account!(ledger)
     # 254 is over the batch size of the test replica (--development).
-    # One linked chain, so the list passes the one-chain rule (research-6je.43).
+    # One linked chain, so the list passes the one-chain rule.
     transfers =
       for i <- 1..254,
           do: transfer(ledger, a, b, 1, flags: if(i < 254, do: [:linked], else: []))

@@ -1,5 +1,5 @@
 defmodule AshTigerBeetle.Resource.TigerBeetleIdTest do
-  # research-6je.32: the tigerbeetle_id helper in the attributes section. Compile only.
+  # The tigerbeetle_id helper in the attributes section. Compile only.
   use ExUnit.Case, async: true
 
   defp compile(attributes, actions \\ nil) do

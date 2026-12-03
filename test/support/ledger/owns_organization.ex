@@ -1,9 +1,10 @@
 defmodule AshTigerBeetle.Test.Ledger.OwnsOrganization do
   @moduledoc false
-  # A simple check that does its own lookup before the action (design.md section 4.8,
-  # item 4): the actor owns the Organization named by the changeset's `organization_id`
-  # attribute or the action input's `organization_id` argument. Ash decides it before any
-  # write, so the Transfer change runs only for an allowed actor.
+  # A simple check that does its own lookup before the action, the way out for a policy on
+  # related data that a create cannot check on the saved row: the actor owns the
+  # Organization named by the changeset's `organization_id` attribute or the action input's
+  # `organization_id` argument. Ash decides it before any write, so the Transfer change runs
+  # only for an allowed actor.
   use Ash.Policy.SimpleCheck
 
   alias AshTigerBeetle.Test.Ledger.Organization

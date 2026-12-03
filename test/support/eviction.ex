@@ -5,11 +5,10 @@ defmodule AshTigerBeetle.Test.Facts.Eviction do
   #
   # The shared default client of test_helper.exs is idle while the sync eviction tests run,
   # so a plain run would evict it too, and the next sync test that uses it (ImportedTest)
-  # would fail (research-6je.30). The helper therefore calls the shared client before the
-  # run and after every 10 new sessions: TigerBeetle evicts the session with the oldest
-  # reply, so the shared client stays among the newest 64. The victim of each eviction
-  # test is still evicted, because it is older than the 70 new sessions and the shared
-  # client together.
+  # would fail. The helper therefore calls the shared client before the run and after every
+  # 10 new sessions: TigerBeetle evicts the session with the oldest reply, so the shared
+  # client stays among the newest 64. The victim of each eviction test is still evicted,
+  # because it is older than the 70 new sessions and the shared client together.
 
   alias AshTigerBeetle.Test.Facts
   alias TigerBeetlex.{Connection, ID}

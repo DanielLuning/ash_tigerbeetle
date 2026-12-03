@@ -1,6 +1,6 @@
 defmodule AshTigerBeetle.Actions.GenericActionsTest do
-  # S2.3: AshTigerBeetle.Actions.CreateTransfers and CreateAccounts (design.md section 4.1,
-  # items 2 and 3; section 4.6, item 1; section 6, item 7).
+  # The generic actions AshTigerBeetle.Actions.CreateTransfers and CreateAccounts: each sends a
+  # list of typed structs in one request, writes no row, and returns one result for each event.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test,
@@ -66,8 +66,8 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     good = transfer(ledger, a, b, 1)
     bad = transfer(ledger, ID.generate(), b, 1)
 
-    # One result for each event (research-6je.46): the stored one, then the refused one,
-    # which is the error itself (research-6je.35).
+    # One result for each event: the stored one, then the refused one, which is the error
+    # itself.
     assert {:ok, [%CreateTransferResult{id: good_id, status: :created}, error]} =
              run(:create_transfers, %{transfers: [good, bad]})
 
@@ -139,7 +139,7 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     assert {:ok, [%CreateAccountResult{status: :created}]} =
              run(:create_accounts, %{accounts: [%{id: a, ledger: ledger, code: 7}]})
 
-    # The same id with another code, then a new Account (research-6je.35).
+    # The same id with another code, then a new Account.
     accounts = [%{id: a, ledger: ledger, code: 8}, %{id: b, ledger: ledger, code: 9}]
 
     assert {:ok, [error, %CreateAccountResult{id: ^b, status: :created}]} =

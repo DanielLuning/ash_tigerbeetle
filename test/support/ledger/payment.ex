@@ -2,7 +2,7 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
   @moduledoc false
   # A policy that needs the inserted row (a filter through a relationship): Ash defers it
   # to after the insert, so the Transfer change's before_transaction hook makes Ash refuse
-  # it (design.md section 4.8, ADR 0005).
+  # it before any write, so no Transfer stays when the row rolls back.
   use Ash.Resource,
     domain: AshTigerBeetle.Test.Ledger,
     data_layer: AshPostgres.DataLayer,
@@ -70,7 +70,7 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
     end
 
     # The same create, with a policy Ash decides before the write: a simple check that
-    # looks up the Organization (design.md section 4.8, item 4).
+    # looks up the Organization.
     create :pay_checked do
       accept [:amount, :ledger, :organization_id]
       argument :debit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
@@ -78,7 +78,7 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
       change create_transfers(transfers: @transfer)
     end
 
-    # A generic action: one strict check for each call (design.md section 4.8, item 1).
+    # A generic action: Ash runs one strict check for each call.
     action :pay_many, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :organization_id, :uuid, allow_nil?: false
       argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false

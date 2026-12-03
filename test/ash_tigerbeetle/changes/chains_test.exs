@@ -1,7 +1,7 @@
 defmodule AshTigerBeetle.Changes.ChainsTest do
-  # S5.2: one error for each failed chain (design.md section 6, item 6).
-  # S5.3: a chain whose cause is exists is settled by one lookup (section 6, item 10;
-  # ADR 0007). Through the generic actions, which share the mapping with the changes.
+  # One error for each failed chain. A chain whose cause is exists is settled by one lookup,
+  # because TigerBeetle gives the same reply to a true retry and to an id reused with other
+  # content. Through the generic actions, which share the mapping with the changes.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2, refute_transfer: 1]
@@ -40,9 +40,9 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
     %{ledger: ledger, a: account!(ledger), b: account!(ledger)}
   end
 
-  # The generic action gives one result for each event (research-6je.46): every event of a
-  # failed chain is refused with its own error and TigerBeetle's status for it.
-  describe "failed chains (S5.2)" do
+  # The generic action gives one result for each event: every event of a failed chain is refused
+  # with its own error and TigerBeetle's status for it.
+  describe "failed chains" do
     test "a failed chain: the cause has its status, the others linked_event_failed", ctx do
       first = linked(t(ctx))
       bad = t(ctx, debit_account_id: ID.generate())
@@ -95,7 +95,7 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
     end
   end
 
-  describe "a chain whose cause is exists (S5.3)" do
+  describe "a chain whose cause is exists" do
     test "a true retry of a stored chain is a success, with one create and one lookup", ctx do
       chain = [linked(t(ctx)), t(ctx)]
 

@@ -1,6 +1,6 @@
 defmodule AshTigerBeetle.ClientReleaseTest do
-  # Design.md section 7, item 7: against an older cluster the client blocks, fails every
-  # call at once without sending, polls, and opens when the cluster is upgraded.
+  # Against an older cluster the client blocks, fails every call at once without sending, polls,
+  # and opens when the cluster is upgraded.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Client
