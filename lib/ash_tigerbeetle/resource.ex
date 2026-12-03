@@ -52,7 +52,7 @@ defmodule AshTigerBeetle.Resource do
   """
 
   # `tigerbeetle_id`, added to Ash's attributes section as uuid_primary_key
-  # is (ash: lib/ash/resource/dsl.ex). The defaults are Daniel's decision of 2026-12-01.
+  # is (ash: lib/ash/resource/dsl.ex).
   # The type and allow_nil? are fixed; every other option of `attribute` stays open.
   @tigerbeetle_id_schema Ash.Resource.Attribute.attribute_schema()
                          |> Spark.Options.Helpers.set_default!(:public?, true)

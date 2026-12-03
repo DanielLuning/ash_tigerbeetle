@@ -206,8 +206,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   # Ash runs the resource-level changes after the action's own
   # changes (Ash.Changeset run_action_changes/6), so each one whose `on` covers the action
   # runs after the Transfer change. A warning, not an error. Silent when the change's `where`
-  # holds `negate(action_is(...))` that names this action: Ash then never runs it there
-  # (Daniel, 2026-12-01).
+  # holds `negate(action_is(...))` that names this action: Ash then never runs it there.
   defp global_change_warnings(action, changes, global_changes) do
     transfers? =
       Enum.any?(changes, &match?(%Ash.Resource.Change{change: {CreateTransfers, _}}, &1))

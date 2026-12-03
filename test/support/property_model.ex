@@ -5,7 +5,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # touched are read back with a raw tigerbeetlex connection (no AshTigerBeetle.Client), so a
   # read-path defect cannot hide a write-path defect.
   #
-  # The model encodes the DESIGNED behaviour, not today's code (Daniel, 2026-11-30): a
+  # The model encodes the DESIGNED behaviour, not today's code: a
   # property that fails is a design gap or a bug and gets a ticket; the model is never bent
   # to fit the code. A check that fails because of an open ticket goes through `gap/2`,
   # which names the ticket. By default a gap fails the property (CI). With

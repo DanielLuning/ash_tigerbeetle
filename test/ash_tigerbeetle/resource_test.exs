@@ -611,7 +611,7 @@ defmodule AshTigerBeetle.ResourceTest do
     end
 
     # Ash turns a non-dynamic emit into an Ash.Resource.Change.EmitSignal change in its place
-    # (ResolveEmits). Daniel, 2026-12-01 (after the build): only an emit in phase
+    # (ResolveEmits). Only an emit in phase
     # :after_action, Ash's default, is refused after the Transfer change.
     for {label, step} <- [
           {"an emit with the default phase (:after_action)",
@@ -706,7 +706,7 @@ defmodule AshTigerBeetle.ResourceTest do
       refute warnings(body) =~ "resource-level change"
     end
 
-    # Daniel, 2026-12-01: Ash's own where form states that the change stays out of the action.
+    # Ash's own where form states that the change stays out of the action.
     for {name, where} <- [
           {"names the action", quote(do: [negate(action_is(:c))])},
           {"lists the action", quote(do: [negate(action_is([:other, :c]))])},

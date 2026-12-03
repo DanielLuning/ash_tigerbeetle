@@ -41,7 +41,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
 
   # The ledger is immutable, and a destroy action deletes the row that holds
   # the ids of its events. A soft destroy (soft?: true) keeps the row, but is refused too: one
-  # rule (Daniel, 2026-12-01).
+  # rule.
   @destroy_message """
   AshTigerBeetle changes go in create and update actions, not in destroy actions. A stored \
   event is immutable, and a destroy action deletes the row that holds the ids of its events. \
@@ -245,7 +245,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   #
   # An emit (Ash signals) is a change here: Ash.Resource.Transformers.ResolveEmits replaces
   # each non-dynamic emit in place by an Ash.Resource.Change.EmitSignal change, whose opts
-  # carry the emit's phase. Daniel, 2026-12-01 (after the build): only an emit in phase
+  # carry the emit's phase. Only an emit in phase
   # :after_action (Ash's default) is refused after the Transfer change. Its listener runs in
   # an after_action hook after the Transfer change's hook, and a failed listener rolls back
   # the row (a probe on b9d51d4). A :before_action emit runs before any after_action hook,
