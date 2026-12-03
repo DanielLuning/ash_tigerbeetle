@@ -17,8 +17,11 @@ defmodule AshTigerBeetle.Error.CreateTransfer do
       cause; a chain whose cause is `exists` is checked with one lookup, and then gives one
       error for each event that does not match.
 
-  The message is the status as text; `vars` hold the status, the index and the operation,
-  for translation with Gettext. The error class is `:invalid`.
+  The message names the operation, the index and the status, for example
+  `create_transfers[0]: debit_account_not_found`. For an event of a linked chain it also gives
+  the range of the chain: `create_transfers[1] (chain 0..2): exceeds_credits`. The
+  message is for a developer. For a text for a person, translate `status`; `vars` hold the
+  status, the index and the operation for that. The error class is `:invalid`.
   """
 
   use Splode.Error,
@@ -26,5 +29,6 @@ defmodule AshTigerBeetle.Error.CreateTransfer do
     class: :invalid
 
   @impl true
-  def message(%{status: status}), do: to_string(status)
+  def message(%{status: status, index: index, chain: chain}),
+    do: AshTigerBeetle.Error.status_message(:create_transfers, status, index, chain)
 end

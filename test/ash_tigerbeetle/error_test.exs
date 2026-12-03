@@ -33,6 +33,43 @@ defmodule AshTigerBeetle.ErrorTest do
     end
   end
 
+  describe "the message of a create error" do
+    test "names the operation, the index and the status" do
+      error = AshTigerBeetle.Error.CreateTransfer.exception(status: :exceeds_credits, index: 2)
+      assert Exception.message(error) == "create_transfers[2]: exceeds_credits"
+
+      error =
+        AshTigerBeetle.Error.CreateAccount.exception(status: :ledger_must_not_be_zero, index: 0)
+
+      assert Exception.message(error) == "create_accounts[0]: ledger_must_not_be_zero"
+    end
+
+    test "gives the range of the chain for an event of a linked chain" do
+      error =
+        AshTigerBeetle.Error.CreateTransfer.exception(
+          status: :exceeds_credits,
+          index: 1,
+          chain: 0..2
+        )
+
+      assert Exception.message(error) == "create_transfers[1] (chain 0..2): exceeds_credits"
+
+      error =
+        AshTigerBeetle.Error.CreateAccount.exception(
+          status: :linked_event_failed,
+          index: 0,
+          chain: 0..1
+        )
+
+      assert Exception.message(error) == "create_accounts[0] (chain 0..1): linked_event_failed"
+    end
+
+    test "an error built with no index still gives the operation and the status" do
+      error = AshTigerBeetle.Error.CreateTransfer.exception(status: :exceeds_credits)
+      assert Exception.message(error) == "create_transfers: exceeds_credits"
+    end
+  end
+
   test "every field a status names is a TigerBeetle field of its operation" do
     # The status lists must not be empty, or this test checks nothing.
     assert :exceeds_credits in statuses(:create_transfers)

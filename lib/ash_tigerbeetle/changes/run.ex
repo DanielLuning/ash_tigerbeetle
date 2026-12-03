@@ -1,7 +1,8 @@
 defmodule AshTigerBeetle.Changes.Run do
   @moduledoc false
-  # The shared run step of the Account and Transfer changes on the single create path:
-  # build the events from the written record, send one request, map the statuses.
+  # The shared run step of the Account change and the Transfer change, for one create or
+  # one update: build the events from the written record, send one request, map the
+  # statuses. It also holds the run step of the two generic actions.
 
   alias AshTigerBeetle.{Client, Error, Plan}
 

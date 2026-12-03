@@ -7,16 +7,15 @@ defmodule AshTigerBeetle.Error.BulkNotSupported do
   researched, the changes refuse every bulk call, before any TigerBeetle request. This covers
   bulk update too, with any strategy. Ash also
   uses bulk create internally: a code interface called with a list of inputs is refused
-  too, even for one input, and so are the `manage_relationship` paths that Ash runs as a
-  bulk create.
+  too, even for one input, and so is `manage_relationship` with its option `bulk?: true`.
 
   The alternatives:
 
     * for throughput, run single `Ash.create` calls concurrently, for example with
       `Task.async_stream/3`. TigerBeetle's client merges calls that wait at the same time
       into one request. Each create holds a database connection while it waits for
-      TigerBeetle, so the pool size limits how many calls can be merged. The throughput
-      of this path is not measured yet.
+      TigerBeetle, so the pool size limits how many calls can be merged: at most about
+      the pool size minus 1 (the guide "Creating events" gives the measurement).
     * for all-or-nothing, create the events in one record and set `linked` on every event
       except the last.
 

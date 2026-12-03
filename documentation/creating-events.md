@@ -131,6 +131,22 @@ about a field from `defaults` names each spec that receives it (`transfers[0]`,
 `create_accounts/1` takes `defaults` too, for `ledger`, `code` and the three user data
 fields.
 
+## The rollback needs the transaction of the action
+
+The changes call TigerBeetle inside the database transaction of the action. When
+TigerBeetle refuses an event, the action fails, and the transaction rolls back the row. Two
+Ash settings remove that rollback:
+
+* **`transaction? false` on the action** does not compile on an action with an
+  AshTigerBeetle change. With no transaction, the row stays when TigerBeetle refuses an
+  event. To record a failure on a row, use a second action, or an `after_transaction` hook,
+  which runs after the rollback.
+* **`rollback_on_error?: false` on the call**, for example
+  `Ash.create(changeset, rollback_on_error?: false)`. Ash then commits the transaction and
+  returns the error of the refused event. The row stays, with no Transfer or no Account
+  behind it (measured with Ash 3.38.1). The extension cannot see this option, and it is
+  your explicit choice: use it only when your code handles such a row.
+
 ## Patterns that are not all-or-nothing
 
 These patterns can still leave stored events without a row. The extension detects only
@@ -164,9 +180,8 @@ Ash bulk actions refuse the AshTigerBeetle changes with
 Ash rolls back the rows of the whole Ash batch when one record fails, while TigerBeetle keeps
 the events it stored for the other records.
 
-The refusal also covers a code interface called with a list of inputs, and the
-`manage_relationship` paths that Ash runs as a bulk create. Use `Ash.create` for each
-record.
+The refusal also covers a code interface called with a list of inputs, and
+`manage_relationship` with its option `bulk?: true`. Use `Ash.create` for each record.
 
 ## Update actions
 
@@ -279,19 +294,38 @@ The replica sets how many events one request can hold. A larger list gets
 `AshTigerBeetle.Error.Client` with the reason `:too_much_data`, and nothing is stored. The
 extension does not split a list.
 
-A replica started with `--development` uses a smaller TigerBeetle batch size. `mix
-ash_tigerbeetle.start` always passes `--development`, and its replica takes 253 Accounts
-or Transfers in one request (measured with TigerBeetle 0.17.9). A production replica
-without `--development` takes more; the limit at the default TigerBeetle batch size is not
-measured here. Keep a list that must succeed in one request within the limit of the smallest
-replica you run.
+Two limits are measured with TigerBeetle 0.17.9:
+
+* A replica in the default configuration takes 8189 Accounts or Transfers in one request.
+  8190 get `:too_much_data`.
+* A replica started with `--development` uses a smaller TigerBeetle batch size: it takes
+  253, and 254 get `:too_much_data`. `mix ash_tigerbeetle.start` always passes
+  `--development`.
+
+The extension cannot read the limit of your replica. The TigerBeetle client learns it when
+it connects, but it does not give it to the application. Keep a list that must succeed in
+one request within the limit of the smallest replica you run.
 
 ## Throughput
 
 TigerBeetle's client merges calls that wait at the same time into one request. So
 concurrent single creates, for example with `Task.async_stream/3`, can share requests.
 
+The client never splits one call, and a merged request stays within the limit of the
+replica: 600 concurrent single calls to a replica with a limit of 253 are all stored, in 3
+or more requests.
+
 Each create holds a database connection while it waits for TigerBeetle, because the call
 runs inside the action's transaction. The size of the Ecto pool therefore limits how many
-calls can wait at the same time, and so how many can be merged. The throughput of this
-path is not measured yet.
+calls can wait at the same time, and so how many can be merged. One benchmark (one
+developer machine, TigerBeetle 0.17.9, 100 concurrent single creates with one Transfer
+each) gave these numbers:
+
+| Pool size | Largest request | Added cost of TigerBeetle for 100 creates |
+|---|---|---|
+| 10 | 9 events | 13 to 16 ms |
+| 50 | 49 events | not recorded |
+| 100 | 86 to 95 events | 2 to 3 ms |
+
+The client merges at most about the pool size minus 1 calls. Set the pool size for the
+concurrency that you need, and measure on your own hardware.
