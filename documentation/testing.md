@@ -3,6 +3,9 @@
 Your tests run against a real TigerBeetle replica. AshTigerBeetle has no fake client: a
 fake one would have to copy TigerBeetle's validation, and the real replica is fast.
 
+The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
+uses.
+
 ## Start the test replica once
 
 ```sh

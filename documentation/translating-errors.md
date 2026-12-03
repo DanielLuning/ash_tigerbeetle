@@ -12,6 +12,9 @@ position of the event in the request, and the status:
 gives the range of the chain: `create_transfers[1] (chain 0..2): exceeds_credits`. Do not
 use the message as a message id.
 
+The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
+uses.
+
 ## Messages in a Gettext domain
 
 Use the status as the message id:

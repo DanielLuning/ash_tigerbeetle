@@ -4,6 +4,9 @@ This guide shows three patterns built from TigerBeetle features: reserve an amou
 post or void it later, close an Account, and migrate existing balances with `imported`.
 The extension adds no mode for them; each is an ordinary list of events.
 
+The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
+uses.
+
 ## Reserve, then post or void
 
 A pending Transfer reserves an amount: it counts in `debits_pending` and

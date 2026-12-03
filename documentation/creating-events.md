@@ -7,6 +7,9 @@ TigerBeetle cannot undo an Account or a Transfer. When the row rolls back after
 TigerBeetle stored an event, the event stays, with no row that points to it. The patterns
 below keep that case rare.
 
+The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
+uses.
+
 The examples write the changes with `create_transfers/1` and `create_accounts/1`. The
 extension imports them from `AshTigerBeetle.Resource.Builtins`.
 

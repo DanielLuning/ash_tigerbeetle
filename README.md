@@ -123,7 +123,9 @@ The extension also adds `tigerbeetle_id` to the `attributes` section: an
 `AshTigerBeetle.Type.ID` attribute that is never nil and defaults to
 `AshTigerBeetle.ID.generate/0`. The ids guide shows its options.
 
-See the guides for tests, ids, error messages and the terms of this documentation.
+See the guides for tests, ids and error messages. The
+[glossary](documentation/glossary.md) defines the TigerBeetle terms and the Ash terms that
+the documentation uses, and marks the words that the two systems use for different things.
 
 ## Developing the package
 

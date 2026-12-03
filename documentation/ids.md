@@ -4,6 +4,9 @@ AshTigerBeetle never generates an id. Every Account and Transfer id comes from a
 you name, usually an attribute of the row. This guide shows the ways to fill that
 attribute.
 
+The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
+uses.
+
 ## The id type
 
 An attribute that supplies an id field (`id`, `debit_account_id`, `credit_account_id`,
