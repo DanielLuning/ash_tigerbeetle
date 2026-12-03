@@ -22,9 +22,12 @@ Two things have their master in this repository, not in the research repository:
 
 ## The repository is self-contained
 
-No tracked text names a ticket, a research document or an ADR number (`docs/adr/0010`).
-Write the reason in words, in the place where a reader needs it. This file is the one
-exception, and commit messages can name a ticket. An ADR can refer to another ADR.
+No tracked text names a ticket, a research document (or "build plan"), a build step label
+(`S2.5`, `R4`, `X1`), a design section or item number ("section 4.2", "item 4"), or an ADR
+number (`docs/adr/0010`). Write the reason in words, in the place where a reader needs it.
+This file is the one exception, and commit messages can name a ticket. An ADR can refer to
+another ADR, but not to a ticket or a research document. The test
+`test/ash_tigerbeetle/self_contained_test.exs` checks each tracked text file.
 
 <!-- Remove this file before the repository becomes public (decided on 2026-12-02; it
      replaces design.md section 11, item 6, which removed only the path above). -->

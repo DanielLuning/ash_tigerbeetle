@@ -1,7 +1,7 @@
 defmodule AshTigerBeetle.Client.Gate do
   @moduledoc false
   # The release gate of a client: a cluster of another TigerBeetle release refuses the
-  # client, and the gate keeps the calls from failing one by one in a loop. A release mismatch is not an
+  # client. A release mismatch is not an
   # eviction: a refused client answers the release status once and `client_closed` after it,
   # so a restart would loop. The gate blocks the client, stops the connection, and polls the
   # cluster with a new bare client until a poll gets an answer.

@@ -1,7 +1,6 @@
 defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   @moduledoc false
-  # Warnings only (a verifier error is a warning unless --warnings-as-errors). A warning, and
-  # not an error, because each case can be correct at run time:
+  # Warnings only: a verifier error is a warning unless --warnings-as-errors. The checks:
   #   * a static flag list that TigerBeetle must refuse;
   #   * two static specs with the same id source;
   #   * a Transfer whose debit and credit accounts have the same source;

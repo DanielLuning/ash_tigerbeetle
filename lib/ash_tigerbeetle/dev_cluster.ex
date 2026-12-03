@@ -126,7 +126,8 @@ defmodule AshTigerBeetle.DevCluster do
 
   @doc """
   Checks the runner from `--runner` or `config :ash_tigerbeetle, :dev_cluster, runner: ...`.
-  Only `:native` exists so far; no container runner exists.
+  Only `:native` exists so far; the `:podman` and `:docker` runners are not built
+  yet.
   """
   def check_runner!(flag) do
     runner =

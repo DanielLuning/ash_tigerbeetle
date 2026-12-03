@@ -13,8 +13,9 @@ defmodule AshTigerBeetle.Changes.Results do
   #     last event, with linked_event_chain_open.
   #   * A failed chain whose cause is `exists` is settled by a lookup: TigerBeetle stops at the
   #     first failed event, so the same reply comes for a true retry, an id reuse and a
-  #     changed retry. One lookup request for all such chains, with the events after each cause and the
-  #     pending Transfer of each post or void among them, compared by AshTigerBeetle.Exists.
+  #     changed retry. One lookup request for all such chains, with the events after each
+  #     cause and the pending Transfer of each post or void among them, compared by
+  #     AshTigerBeetle.Exists.
 
   alias AshTigerBeetle.{Client, CreateAccountResult, CreateTransferResult, Error, Exists}
   alias AshTigerBeetle.Type.ID
