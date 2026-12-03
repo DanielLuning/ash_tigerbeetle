@@ -79,7 +79,7 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   after the write. Give each new event a new id, for example from an
   argument: the row's own id is usually taken by the event of its create action.
 
-  A destroy action cannot hold the change, and does not compile with it: the ledger is
+  A destroy action cannot hold the change, and does not compile with it: a stored event is
   immutable, and the delete would remove the row that holds the event ids. To close a
   row, use an update action that marks it closed.
   """

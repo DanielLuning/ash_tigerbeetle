@@ -2,7 +2,7 @@ defmodule AshTigerBeetle.Error.BulkNotSupported do
   @moduledoc """
   An AshTigerBeetle change ran in an Ash bulk action, which is not supported yet.
 
-  In a bulk create, Ash rolls back the rows of the whole batch when one record fails,
+  In a bulk create, Ash rolls back the rows of the whole Ash batch when one record fails,
   while TigerBeetle keeps the events it stored for the other records. Until this is
   researched, the changes refuse every bulk call, before any TigerBeetle request. This covers
   bulk update too, with any strategy. Ash also

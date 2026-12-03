@@ -49,7 +49,7 @@ defmodule AshTigerBeetle.Resource do
       (research-6je.35);
     * warns about a static flag list that TigerBeetle must refuse, and about a field that
       uses an Ash template (`arg/1`, `context/1`), because such a template stops Ash from
-      keeping a bulk action in one batch.
+      keeping a bulk action in one Ash batch.
   """
 
   # research-6je.32: `tigerbeetle_id`, added to Ash's attributes section as uuid_primary_key

@@ -42,9 +42,9 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   # the ids of its events. A soft destroy (soft?: true) keeps the row, but is refused too: one
   # rule (Daniel, 2026-12-01).
   @destroy_message """
-  AshTigerBeetle changes go in create and update actions, not in destroy actions. The ledger \
-  is immutable, and a destroy action deletes the row that holds the ids of its events. To \
-  close a row, use an update action that marks it closed.\
+  AshTigerBeetle changes go in create and update actions, not in destroy actions. A stored \
+  event is immutable, and a destroy action deletes the row that holds the ids of its events. \
+  To close a row, use an update action that marks it closed.\
   """
 
   # The changes call TigerBeetle inside the database transaction of the action, so that a
