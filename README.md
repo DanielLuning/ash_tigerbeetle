@@ -6,6 +6,69 @@ AshPostgres resources.
 
 Work in progress. Not released.
 
+## Installation
+
+The package is not on Hex yet. Add it to the dependencies in `mix.exs` as a git
+dependency:
+
+```elixir
+def deps do
+  [
+    {:ash_tigerbeetle, github: "DanielLuning/ash_tigerbeetle"}
+  ]
+end
+```
+
+Then do these steps:
+
+1. Add `:ash_tigerbeetle` to `import_deps` in `.formatter.exs`, so `mix format` writes the
+   helpers of the extension without parentheses.
+2. Add `AshTigerBeetle.Client` to your supervision tree, after the Repo:
+
+   ```elixir
+   children = [
+     MyApp.Repo,
+     AshTigerBeetle.Client
+   ]
+   ```
+
+3. Configure the client:
+
+   ```elixir
+   config :ash_tigerbeetle, cluster_id: 0, addresses: ["127.0.0.1:3000"]
+   ```
+
+4. For development, run a local replica with `mix ash_tigerbeetle.start`.
+
+The dependency `tigerbeetlex` builds the TigerBeetle client as a native library at the
+first compile. It downloads its own Zig compiler for that, so you do not install Zig.
+
+### macOS: the first compile fails
+
+On macOS 26 with Xcode 26.4 or later, the compile of `tigerbeetlex` fails. Its Zig version
+(0.14.1) cannot link against the libraries of these Xcode versions. The error is a list of
+undefined symbols:
+
+    error: undefined symbol: __availability_version_check
+    error: undefined symbol: _abort
+    ...
+    ** (Mix) Could not compile with .../zig-aarch64-macos-0.14.1/zig (exit status: 2).
+
+After the failed compile, compile the dependency one time for each Mix environment with
+`DEVELOPER_DIR` set to a folder that does not exist:
+
+    DEVELOPER_DIR=/nonexistent mix deps.compile tigerbeetlex
+    DEVELOPER_DIR=/nonexistent MIX_ENV=test mix deps.compile tigerbeetlex
+
+After that, `mix compile` and `mix test` need no variable. Do it again when the `_build`
+folder is new or the dependency compiles again. The failure and the workaround are
+measured with Xcode 27.1 on macOS 26.7, in this sequence: `mix compile` fails, the
+command above passes, `mix compile` passes. The cause is in Zig and in tigerbeetlex, not
+in this package: see
+[tigerbeetlex issue 155](https://github.com/rbino/tigerbeetlex/issues/155).
+
+## A resource
+
 ```elixir
 defmodule MyApp.Wallet do
   use Ash.Resource,
@@ -58,17 +121,9 @@ example `{AshTigerBeetle.Changes.CreateTransfers, opts}`, which also works.
 
 The extension also adds `tigerbeetle_id` to the `attributes` section: an
 `AshTigerBeetle.Type.ID` attribute that is never nil and defaults to
-`AshTigerBeetle.ID.generate/0`. The ids guide shows its options. Add `:ash_tigerbeetle` to
-`import_deps` in `.formatter.exs`, so `mix format` writes it without parentheses.
+`AshTigerBeetle.ID.generate/0`. The ids guide shows its options.
 
-Add `AshTigerBeetle.Client` to your supervision tree after the Repo, and configure it:
-
-```elixir
-config :ash_tigerbeetle, cluster_id: 0, addresses: ["127.0.0.1:3000"]
-```
-
-For development, `mix ash_tigerbeetle.start` runs a local replica. See the guides for
-tests, ids and error messages.
+See the guides for tests, ids, error messages and the terms of this documentation.
 
 ## Developing the package
 
