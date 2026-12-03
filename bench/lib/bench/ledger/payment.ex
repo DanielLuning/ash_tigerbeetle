@@ -1,8 +1,7 @@
 defmodule Bench.Ledger.Payment do
   @moduledoc false
   # The bench resource: each action that writes TigerBeetle events has a twin without the
-  # change, so a case can time the same action with and without TigerBeetle
-  # (design.md section 8, item 1).
+  # change, so a case can time the same action with and without TigerBeetle.
   use Ash.Resource,
     domain: Bench.Ledger,
     data_layer: AshPostgres.DataLayer,
@@ -51,7 +50,7 @@ defmodule Bench.Ledger.Payment do
       accept [:amount, :ledger, :debit_account_id, :credit_account_id]
     end
 
-    # S4: single update, one Transfer with a new id from an argument (no target).
+    # Single update: one Transfer with a new id from an argument (no target).
     update :repay do
       argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
       change atomic_update(:amount, expr(amount + 1))

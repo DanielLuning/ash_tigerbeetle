@@ -1,13 +1,12 @@
 defmodule Bench.Cases do
   @moduledoc false
-  # The cases of design.md section 8, item 6, as changed by S2 (Ash bulk actions are
-  # refused, ADR 0008) and decided for S3 (Daniel, 2026-11-29):
+  # The cases. There is no bulk case, because the changes refuse Ash bulk actions. There is
+  # no case for one record with a list argument of N unlinked Transfers, because a row action
+  # sends several Transfers only as one linked chain; independent Transfers go through the
+  # generic action below.
   #
   #   * single create, N = 1 (target);
-  #   * (removed 2026-11-30, research-6je.43: one record with a list argument of N unlinked
-  #     Transfers. A row action now sends several Transfers only as one linked chain; Daniel:
-  #     "remove it until we have a clear reason to have it". Independent Transfers go
-  #     through the generic action below.)
+  #   * single update, N = 1 (no target);
   #   * the generic action CreateTransfers, N = 1, 100, 1000, 8189 (targets at 1 and 8189);
   #   * the generic action behind Ash.Policy.Authorizer and one simple check (no target);
   #   * C = 10 and 100 concurrent single creates at pool sizes 10, 50 and 100 (no target),
@@ -68,7 +67,7 @@ defmodule Bench.Cases do
     %Case{
       name: "single update",
       n: 1,
-      notes: ["S4 update case; no target"],
+      notes: ["update case; no target"],
       setup: fn
         :raw ->
           raw_structs(1, ledger, b, a)

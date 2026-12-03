@@ -1,6 +1,6 @@
 defmodule Bench.Runner do
   @moduledoc false
-  # The paired-rounds runner (design.md section 8, items 2 and 7).
+  # The paired-rounds runner.
   #
   # For each case: one warm-up call of each variant, then `rounds` rounds of `calls` calls
   # of each variant. Inside a round the variants alternate, and the order rotates from call
@@ -90,7 +90,7 @@ defmodule Bench.Runner do
 
   # The reductions of the calling process (the BEAM's count of work done) are kept next to
   # the time: the same work in more time points at a slower host CPU, more work at a
-  # change in the BEAM state (S3.5).
+  # change in the BEAM state.
   defp timed(fun) do
     {:reductions, r0} = Process.info(self(), :reductions)
     t0 = System.monotonic_time(:microsecond)
@@ -102,8 +102,8 @@ defmodule Bench.Runner do
   end
 
   # A call that fails makes the measurement worthless: stop the case, do not time errors.
-  # A generic action and the raw client return {:ok, results}, one result for each event
-  # (research-6je.46): an event that is not `created` or `exists` is a failed call too.
+  # A generic action and the raw client return {:ok, results}, one result for each event:
+  # an event that is not `created` or `exists` is a failed call too.
   defp checked({micros, result}) do
     if failed?(result), do: raise("a bench call failed: #{inspect(result, limit: 5)}")
     micros
@@ -112,7 +112,7 @@ defmodule Bench.Runner do
   defp failed?({:error, _}), do: true
 
   # A refused event of a generic action is its AshTigerBeetle.Error.CreateTransfer or
-  # CreateAccount itself (research-6je.35).
+  # CreateAccount itself, not a result struct with an error status.
   defp failed?({:ok, results}) when is_list(results), do: Enum.any?(results, &is_exception/1)
 
   defp failed?(_result), do: false
@@ -187,7 +187,7 @@ defmodule Bench.Runner do
   end
 
   @doc """
-  Compares two runs (design.md section 8, item 7, with ties: Daniel, 2026-11-29). Two
+  Compares two runs. Two
   cases whose added-cost ranges (min..max over the rounds) overlap in either run count as
   tied. For every pair of cases that is not tied, the two runs must order them the same
   way by median added cost. Returns :agree, or {:disagree, pairs} with the pairs that

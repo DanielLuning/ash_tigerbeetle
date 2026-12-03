@@ -1,7 +1,8 @@
 # ash_tigerbeetle benchmark harness
 
-The harness of design.md section 8. It is a separate Mix project: the library does not
-depend on it. Report only, run by hand; no gate.
+The harness measures the added cost of the extension over the same Ash action without
+TigerBeetle, as a ratio k to raw `create_transfers` at the same N. It is a separate Mix
+project: the library does not depend on it. Report only, run by hand; no gate.
 
 ## Requirements
 
@@ -26,7 +27,7 @@ stops them.
     mix bench.replica    # start a replica, measure its batch size, remove it
     mix bench.cleanup    # remove what a crashed run left (label ash-tb-bench only)
     mix bench.run --smoke   # one smoke case through the whole pipeline
-    mix bench.run           # every case, two runs (cases come with S3.3)
+    mix bench.run           # every case, two runs
     mix test                # runner tests (no replica needed)
 
 ## How a run measures

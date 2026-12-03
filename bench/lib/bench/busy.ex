@@ -1,7 +1,7 @@
 defmodule Bench.Busy do
   @moduledoc false
-  # A busy loop in the Podman VM during a run on macOS (design.md section 8, item 7), so the
-  # VM's CPUs do not idle between calls and wake up late. On Linux there is no VM: no-op.
+  # A busy loop in the Podman VM during a run on macOS, so the VM's CPUs do not idle between
+  # calls and wake up late. On Linux there is no VM: no-op.
 
   def start do
     case :os.type() do

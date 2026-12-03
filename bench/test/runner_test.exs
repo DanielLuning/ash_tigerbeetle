@@ -84,7 +84,8 @@ defmodule Bench.RunnerTest do
     end
   end
 
-  # A generic action returns {:ok, results}, one for each event (research-6je.46).
+  # A generic action returns {:ok, results}, one for each event, and a refused event is an
+  # error struct in that list.
   test "a variant whose result holds a refused event stops the case" do
     refused = fn _ ->
       {:ok,
