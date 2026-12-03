@@ -28,6 +28,40 @@ defmodule AshTigerBeetle.Type.AmountTest do
     end
   end
 
+  describe "a long string of digits" do
+    # The string comes from a client. The type must refuse a long one before it converts
+    # it: the conversion of 4,000,000 digits raises SystemLimitError.
+    @range {:error, [message: "must be from 0 to 2^128 - 1"]}
+
+    test "39 digits are converted: the largest amount, and leading zeros" do
+      largest = Integer.to_string(@max)
+      assert String.length(largest) == 39
+      assert Ash.Type.cast_input(Amount, largest, []) == {:ok, @max}
+      assert Ash.Type.cast_input(Amount, String.duplicate("0", 38) <> "7", []) == {:ok, 7}
+    end
+
+    test "40 digits are out of range, also when the number is small" do
+      assert Amount.cast_input(Integer.to_string(@max) <> "0", []) == @range
+      assert Amount.cast_input(String.duplicate("0", 39) <> "7", []) == @range
+    end
+
+    test "millions of digits give the range error, not an exception" do
+      assert Amount.cast_input(String.duplicate("9", 1_000_000), []) == @range
+      assert Amount.cast_input(String.duplicate("9", 4_000_000), []) == @range
+    end
+
+    test "a long string that is not all digits gives the digits error" do
+      assert Amount.cast_input(String.duplicate("9", 100) <> "x", []) ==
+               {:error, [message: "expected a string of decimal digits"]}
+    end
+
+    test "the dump functions refuse a long string too" do
+      long = String.duplicate("9", 40)
+      assert Amount.dump_to_native(long, []) == @range
+      assert Amount.dump_to_embedded(long, []) == @range
+    end
+  end
+
   describe "apply_atomic_constraints/2 (research-6je.27)" do
     test "nil and literals in range pass; a literal out of range is refused" do
       assert Ash.Type.apply_atomic_constraints(Amount, nil, []) == {:ok, nil}
