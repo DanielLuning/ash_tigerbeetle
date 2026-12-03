@@ -14,6 +14,8 @@ defmodule AshTigerBeetle.Chain do
   #   * in the `after_action` hook, before the request, for every case (flags from an
   #     attribute or a function are known only there).
 
+  alias AshTigerBeetle.Plan
+
   @message "the Transfers of a row action must be one linked chain: set :linked on every " <>
              "Transfer except the last. A failed row action must not leave a stored Transfer " <>
              "behind its rolled-back row (design.md section 4.1, item 4). Send independent " <>
@@ -53,7 +55,7 @@ defmodule AshTigerBeetle.Chain do
   `change/3` already break the rule. Flags from an attribute or a function wait for the
   `after_action` hook.
   """
-  def check_early([kind: :transfer, list: name], changeset) do
+  def check_early(%Plan{kind: :transfer, events: nil, list: name}, changeset) do
     case Ash.Changeset.get_argument(changeset, name) do
       list when is_list(list) ->
         if one_chain?(Enum.map(list, &(:linked in (&1.flags || [])))),
@@ -66,7 +68,7 @@ defmodule AshTigerBeetle.Chain do
     end
   end
 
-  def check_early([kind: :transfer, events: events], changeset) do
+  def check_early(%Plan{kind: :transfer, events: events}, changeset) when is_list(events) do
     events
     |> Enum.reduce_while({:ok, []}, fn event, {:ok, acc} ->
       case early_flags(Keyword.get(event, :flags), changeset) do
@@ -80,7 +82,7 @@ defmodule AshTigerBeetle.Chain do
     end
   end
 
-  def check_early(_account_plan, _changeset), do: :ok
+  def check_early(%Plan{kind: :account}, _changeset), do: :ok
 
   @doc "The check in the `after_action` hook, on the built tigerbeetlex Transfers."
   def check_built(:transfer, events) do

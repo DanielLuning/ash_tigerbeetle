@@ -7,11 +7,8 @@ defmodule AshTigerBeetle.Changes.Run do
 
   @doc "Reads the compiled plan; raises when the resource lacks the extension."
   def plan!(opts, changeset, kind) do
-    case opts[:__plan__] do
-      [kind: ^kind, events: _] = plan ->
-        plan
-
-      [kind: ^kind, list: _] = plan ->
+    case Plan.fetch(opts) do
+      {:ok, %Plan{kind: ^kind} = plan} ->
         plan
 
       _ ->
@@ -57,9 +54,9 @@ defmodule AshTigerBeetle.Changes.Run do
   or empty gives no events: no request, and the metadata is `[]`.
   """
   def after_action(plan, changeset, record) do
-    kind = plan[:kind]
+    kind = plan.kind
 
-    with {:ok, events} <- Plan.build(plan, changeset, record),
+    with {:ok, events} <- Plan.Build.build(plan, changeset, record),
          :ok <- AshTigerBeetle.Chain.check_built(kind, events),
          {:ok, entries} <- send_events(kind, events) do
       {:ok, Ash.Resource.put_metadata(record, metadata_key(kind), entries)}
@@ -88,7 +85,7 @@ defmodule AshTigerBeetle.Changes.Run do
               "unknown options #{inspect(unknown)}; the options are #{inspect(@generic_options)}"
     end
 
-    name = Keyword.get(opts, :argument, Plan.option(kind))
+    name = Keyword.get(opts, :argument, Plan.Fields.option(kind))
 
     unless Enum.any?(input.action.arguments, &(&1.name == name)) do
       raise ArgumentError,
@@ -98,7 +95,8 @@ defmodule AshTigerBeetle.Changes.Run do
 
     # One result for each event (research-6je.46): independent events may partly succeed,
     # and a stored success must not hide inside an error.
-    with {:ok, events} <- Plan.build_list(kind, name, Ash.ActionInput.get_argument(input, name)),
+    with {:ok, events} <-
+           Plan.Build.build_list(kind, name, Ash.ActionInput.get_argument(input, name)),
          {:ok, results} <- request_unless_empty(kind, Enum.map(events, &elem(&1, 0))) do
       AshTigerBeetle.Changes.Results.per_event(kind, events, results)
     end

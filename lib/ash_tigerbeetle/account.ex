@@ -45,12 +45,12 @@ defmodule AshTigerBeetle.Account do
     field :code, :integer, constraints: [min: 0, max: @u16]
 
     field :flags, {:array, :atom},
-      constraints: [items: [one_of: AshTigerBeetle.Plan.flag_names(:account)]]
+      constraints: [items: [one_of: AshTigerBeetle.Plan.Fields.flag_names(:account)]]
 
     field :timestamp, :integer, constraints: [min: 0, max: @u64]
   end
 
-  @known Enum.flat_map(AshTigerBeetle.Plan.fields(:account), fn {f, _} ->
+  @known Enum.flat_map(AshTigerBeetle.Plan.Fields.fields(:account), fn {f, _} ->
            [f, Atom.to_string(f)]
          end)
 
@@ -67,7 +67,7 @@ defmodule AshTigerBeetle.Account do
            field: first,
            message:
              "unknown Account field(s) #{inspect(unknown)}; the fields are " <>
-               inspect(Keyword.keys(AshTigerBeetle.Plan.fields(:account)))
+               inspect(Keyword.keys(AshTigerBeetle.Plan.Fields.fields(:account)))
          )}
     end
   end

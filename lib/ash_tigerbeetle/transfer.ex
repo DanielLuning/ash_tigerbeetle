@@ -46,12 +46,12 @@ defmodule AshTigerBeetle.Transfer do
     field :code, :integer, constraints: [min: 0, max: @u16]
 
     field :flags, {:array, :atom},
-      constraints: [items: [one_of: AshTigerBeetle.Plan.flag_names(:transfer)]]
+      constraints: [items: [one_of: AshTigerBeetle.Plan.Fields.flag_names(:transfer)]]
 
     field :timestamp, :integer, constraints: [min: 0, max: @u64]
   end
 
-  @known Enum.flat_map(AshTigerBeetle.Plan.fields(:transfer), fn {f, _} ->
+  @known Enum.flat_map(AshTigerBeetle.Plan.Fields.fields(:transfer), fn {f, _} ->
            [f, Atom.to_string(f)]
          end)
 
@@ -68,7 +68,7 @@ defmodule AshTigerBeetle.Transfer do
            field: first,
            message:
              "unknown Transfer field(s) #{inspect(unknown)}; the fields are " <>
-               inspect(Keyword.keys(AshTigerBeetle.Plan.fields(:transfer)))
+               inspect(Keyword.keys(AshTigerBeetle.Plan.Fields.fields(:transfer)))
          )}
     end
   end
