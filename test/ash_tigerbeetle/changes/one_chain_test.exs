@@ -9,9 +9,8 @@ end
 
 defmodule AshTigerBeetle.Changes.OneChainTest.TemplateWallet do
   @moduledoc false
-  # Flags from an Ash template (arg/1). The extension warns about a template at compile
-  # time (bulk runs such a change once for each record), so this resource lives here and
-  # not in test/support, which CI compiles with --warnings-as-errors. Same table as Wallet.
+  # Flags from an Ash template (context/1), which Ash fills before the change runs. Same
+  # table as Wallet.
   use Ash.Resource,
     domain: AshTigerBeetle.Changes.OneChainTest.TemplateDomain,
     data_layer: AshPostgres.DataLayer,
@@ -44,7 +43,6 @@ defmodule AshTigerBeetle.Changes.OneChainTest.TemplateWallet do
 
     create :pair_with_flag_template do
       accept [:ledger, :deposit]
-      argument :first_flags, {:array, :atom}, default: []
       argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :to_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
@@ -58,7 +56,7 @@ defmodule AshTigerBeetle.Changes.OneChainTest.TemplateWallet do
                   amount: 1,
                   ledger: {:attribute, :ledger},
                   code: 1,
-                  flags: arg(:first_flags)
+                  flags: context(:first_flags)
                 ],
                 [
                   id: &AshTigerBeetle.Test.Ledger.Wallet.second_id/2,
@@ -223,22 +221,28 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
     defp pair(action, ctx, first_flags) do
       ids = [ID.generate(), ID.generate()]
 
-      resource =
-        if action == :pair_with_flag_template,
-          do: AshTigerBeetle.Changes.OneChainTest.TemplateWallet,
-          else: Wallet
+      params = %{
+        ledger: ctx.ledger,
+        deposit: 0,
+        ids: ids,
+        from_account_id: ctx.a,
+        to_account_id: ctx.b
+      }
 
-      result =
-        resource
-        |> Ash.Changeset.for_create(action, %{
-          ledger: ctx.ledger,
-          deposit: 0,
-          ids: ids,
-          first_flags: first_flags,
-          from_account_id: ctx.a,
-          to_account_id: ctx.b
-        })
-        |> Ash.create()
+      # The template action reads the flags from the context; the others from an argument.
+      changeset =
+        if action == :pair_with_flag_template do
+          Ash.Changeset.for_create(
+            AshTigerBeetle.Changes.OneChainTest.TemplateWallet,
+            action,
+            params,
+            context: %{first_flags: first_flags}
+          )
+        else
+          Ash.Changeset.for_create(Wallet, action, Map.put(params, :first_flags, first_flags))
+        end
+
+      result = Ash.create(changeset)
 
       {result, ids}
     end

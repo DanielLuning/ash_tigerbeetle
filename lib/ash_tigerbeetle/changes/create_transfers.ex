@@ -105,9 +105,8 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
 
   Ash bulk actions are not supported yet. In a bulk call the change adds
   `AshTigerBeetle.Error.BulkNotSupported` to every changeset, before any TigerBeetle
-  request. This includes a code interface called with a list of inputs, and the
-  `manage_relationship` paths that Ash runs as a bulk create (for example new related
-  records in one batch). Use `Ash.create` for each record.
+  request. This includes a bulk update, a code interface called with a list of inputs, and
+  `manage_relationship` with its option `bulk?: true`. Use `Ash.create` for each record.
 
   ## Update actions
 
@@ -118,7 +117,7 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   after the write. Give each new event a new id, for example from an
   argument: the row's own id is usually taken by the event of its create action.
 
-  A destroy action cannot hold the change, and does not compile with it: the ledger is
+  A destroy action cannot hold the change, and does not compile with it: a stored event is
   immutable, and the delete would remove the row that holds the event ids. To close a
   row, use an update action that marks it closed.
   """

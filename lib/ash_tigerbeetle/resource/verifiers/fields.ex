@@ -3,7 +3,6 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   # Warnings only (a verifier error is a warning unless --warnings-as-errors, design.md
   # section 9, item 2):
   #   * a static flag list that TigerBeetle must refuse (section 5, item 1);
-  #   * a field that uses an Ash template, which stops Ash from batching (section 4.2, item 3);
   #   * research-6je.34 (Daniel, 2026-12-01): two static specs with the same id source
   #     (item 4), a Transfer whose debit and credit accounts have the same source (item 5),
   #     a pending Transfer with no timeout source (item 7), and a resource-level change that
@@ -83,20 +82,13 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   def warnings(kind, event, later \\ []) do
     spec = spec_fields(event)
 
-    templates =
-      for {field, {:constant, value}} <- event, Fields.template?(value) do
-        "#{field} uses an Ash template (#{inspect(value)}); in a bulk action this makes Ash " <>
-          "run the change once for each record. Use {:argument, name} or {:attribute, name}."
-      end
-
     flags =
       case spec[:flags] do
         {:constant, flags} when is_list(flags) -> flag_warnings(kind, flags)
         _ -> []
       end
 
-    templates ++
-      flags ++ same_accounts_warnings(kind, spec) ++ timeout_warnings(kind, spec, later)
+    flags ++ same_accounts_warnings(kind, spec) ++ timeout_warnings(kind, spec, later)
   end
 
   @doc false

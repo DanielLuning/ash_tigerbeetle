@@ -35,7 +35,7 @@ defmodule AshTigerBeetle.Changes.MoreSourcesTest do
     end
   end
 
-  test "a field from an Ash template is filled at run time (and warned about at compile time)" do
+  test "a field from an Ash template is filled at run time, with no compile warning" do
     name = Module.concat(__MODULE__, "TemplateWallet")
 
     warnings =
@@ -72,7 +72,6 @@ defmodule AshTigerBeetle.Changes.MoreSourcesTest do
                 create :open do
                   accept [:ledger, :deposit]
                   argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
-                  argument :amt, :integer, allow_nil?: false
 
                   change {AshTigerBeetle.Changes.CreateAccounts,
                           accounts: [
@@ -89,7 +88,7 @@ defmodule AshTigerBeetle.Changes.MoreSourcesTest do
                               id: {:attribute, :id},
                               debit_account_id: {:argument, :from_account_id},
                               credit_account_id: {:attribute, :account_id},
-                              amount: arg(:amt),
+                              amount: context(:amt),
                               ledger: {:attribute, :ledger},
                               code: 1
                             ]
@@ -101,19 +100,18 @@ defmodule AshTigerBeetle.Changes.MoreSourcesTest do
         )
       end)
 
-    assert warnings =~ "amount uses an Ash template"
+    refute warnings =~ "Ash template"
 
     ledger = fresh_ledger()
     from = account!(ledger)
 
     record =
       name
-      |> Ash.Changeset.for_create(:open, %{
-        ledger: ledger,
-        deposit: 1,
-        from_account_id: from,
-        amt: 17
-      })
+      |> Ash.Changeset.for_create(
+        :open,
+        %{ledger: ledger, deposit: 1, from_account_id: from},
+        context: %{amt: 17}
+      )
       |> Ash.create!()
 
     assert_transfer(record.id, amount: 17)

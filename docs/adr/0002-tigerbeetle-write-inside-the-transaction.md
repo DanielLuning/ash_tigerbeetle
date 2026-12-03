@@ -45,6 +45,32 @@ The guide says: for all-or-nothing, link the events in one record instead of wra
 several creates in one transaction, and put the Transfer change last in the action.
 Ash bulk actions, which have the same kind of trigger, are refused instead (ADR 0008).
 
+## Update 2026-12-02: two settings that remove the rollback
+
+The decision depends on the database transaction of the action: it is what rolls back the
+row when TigerBeetle refuses an event. Two Ash settings remove that rollback. Their result
+is the opposite of the gap above: the row stays, with no Transfer or no Account behind it.
+
+- **`transaction? false` on the action.** Refused at compile time, for the Transfer change
+  and the Account change, on create and update actions. No use needs it: to record a
+  failure on a row, an application uses a second action or an `after_transaction` hook.
+  No run-time guard exists for a call option of the same name. Ash 3.38.1 reads an
+  internal option `transaction?` when it runs a create or an update
+  (`lib/ash/actions/create/create.ex:577`, `lib/ash/actions/update/update.ex:716`), but
+  the public calls do not let it through. Four forms are measured for a create, and a
+  test holds each: Ash refuses the option on a call with a changeset
+  (`Ash.create(changeset, transaction?: false)`), raises on a code interface function, and
+  drops it on the changeset builder and on a call with parameters. For an update, the
+  three forms with no code interface function are measured, with the same results. When a later Ash
+  version lets the option through, that test fails, and a run-time guard is necessary.
+  (Corrected on 2026-12-03: the probe of 2026-12-02 measured only the call with a
+  changeset, and this text said "Ash refuses it".)
+- **`rollback_on_error?: false` on the call.** Allowed and documented. Ash then commits and
+  returns the error of the refused event (probe, Ash 3.38.1, 2026-12-02; a test holds it
+  from 2026-12-03). It is an explicit choice of the caller and not a bad default, and its
+  use cannot be foreseen. A refusal is also not possible: the change cannot see the option.
+  The guide `documentation/creating-events.md` says what the caller gets.
+
 ## Update 2026-12-03: the hook in use
 
 Ash bulk actions are refused since 2026-11-28 (ADR 0008), so no `after_batch` call exists.

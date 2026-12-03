@@ -1,10 +1,19 @@
 # Translating status messages with Gettext
 
 When TigerBeetle does not create an Account or a Transfer, the action fails with
-`AshTigerBeetle.Error.CreateAccount` or `AshTigerBeetle.Error.CreateTransfer`. The
-message is TigerBeetle's status as text, for example `"exceeds_credits"`, and `vars`
-hold `status`, `index` and `operation`. AshTigerBeetle ships no texts for people: the
-words your users see are yours, in your languages.
+`AshTigerBeetle.Error.CreateAccount` or `AshTigerBeetle.Error.CreateTransfer`. The field
+`status` holds TigerBeetle's status, for example `:exceeds_credits`, and `vars` hold
+`status`, `index` and `operation`. AshTigerBeetle ships no texts for people: the words your
+users see are yours, in your languages.
+
+The message of the error is for a developer, not for a user. It names the operation, the
+position of the event in the request, and the status:
+`create_transfers[0]: debit_account_not_found`. For an event of a linked chain it also
+gives the range of the chain: `create_transfers[1] (chain 0..2): exceeds_credits`. Do not
+use the message as a message id.
+
+The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
+uses.
 
 ## Messages in a Gettext domain
 
@@ -12,7 +21,7 @@ Use the status as the message id:
 
 ```elixir
 def tigerbeetle_message(%AshTigerBeetle.Error.CreateTransfer{} = error) do
-  Gettext.dgettext(MyAppWeb.Gettext, "tigerbeetle", Exception.message(error), error.vars)
+  Gettext.dgettext(MyAppWeb.Gettext, "tigerbeetle", to_string(error.status), error.vars)
 end
 ```
 

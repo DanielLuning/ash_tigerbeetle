@@ -27,6 +27,12 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
       * `{:argument, name}` - an action argument. nil is 0.
       * a constant, for example `1` or `[:history]` for `flags`.
       * a function of two arguments, the changeset and the record (escape hatch).
+      * one of the Ash templates `actor/1` and `context/1`, for a value that is not an
+        argument or an attribute, for example `user_data_128: actor(:id)`. Ash fills the
+        template before the change runs. A template that gives `nil` is 0, as for an
+        argument: with no actor, `actor(:id)` stores 0 and the action does not fail.
+        Two templates do not compile. For `arg/1`, write `{:argument, name}`. For
+        `tenant/0`, write a function that returns `changeset.tenant`.
 
       `id` needs a source: the extension never generates an id. An attribute that supplies
       an id field must have the type `AshTigerBeetle.Type.ID`. `flags` is a list of flag
@@ -67,9 +73,8 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
 
   Ash bulk actions are not supported yet. In a bulk call the change adds
   `AshTigerBeetle.Error.BulkNotSupported` to every changeset, before any TigerBeetle
-  request. This includes a code interface called with a list of inputs, and the
-  `manage_relationship` paths that Ash runs as a bulk create (for example new related
-  records in one batch). Use `Ash.create` for each record.
+  request. This includes a bulk update, a code interface called with a list of inputs, and
+  `manage_relationship` with its option `bulk?: true`. Use `Ash.create` for each record.
 
   ## Update actions
 
@@ -80,7 +85,7 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   after the write. Give each new event a new id, for example from an
   argument: the row's own id is usually taken by the event of its create action.
 
-  A destroy action cannot hold the change, and does not compile with it: the ledger is
+  A destroy action cannot hold the change, and does not compile with it: a stored event is
   immutable, and the delete would remove the row that holds the event ids. To close a
   row, use an update action that marks it closed.
   """

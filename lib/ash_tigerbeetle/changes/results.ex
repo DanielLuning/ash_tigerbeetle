@@ -57,6 +57,8 @@ defmodule AshTigerBeetle.Changes.Results do
   # Each group: `items`, one {index, {:stored, entry} | {:refused, error}} for each event,
   # and `reported`, the errors a row action returns.
   defp outcomes(kind, events, results) do
+    check_counts!(kind, events, results)
+
     items =
       events
       |> Enum.zip(results)
@@ -72,6 +74,24 @@ defmodule AshTigerBeetle.Changes.Results do
       {:ok,
        Enum.map(settled, &outcome(kind, &1)) ++
          Enum.map(to_look_up, &settle(kind, &1, looked_up))}
+    end
+  end
+
+  # TigerBeetle answers with one result for each event of a request, in the order of the
+  # events. The code pairs an event with its result by position. With another count, each
+  # event after the gap would get the result of another event, and a stored Transfer could
+  # be reported as refused. That is a defect of the client and not an error of the input,
+  # so the call stops. (A client before release 0.17.0 answered only for the events that
+  # failed; this library needs the newer form.)
+  defp check_counts!(kind, events, results) do
+    {sent, answered} = {length(events), length(results)}
+
+    if sent != answered do
+      operation = if kind == :account, do: :create_accounts, else: :create_transfers
+
+      raise "TigerBeetle #{operation} answered with #{answered} results for #{sent} events. " <>
+              "One result for each event is expected, so no result can be matched to its " <>
+              "event. The events of this request may be stored; look them up by id."
     end
   end
 

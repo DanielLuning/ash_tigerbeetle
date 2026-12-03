@@ -71,8 +71,8 @@ defmodule AshTigerBeetle.ClientTest do
   end
 
   test "a call with no client running sends nothing and fails with :not_running" do
-    assert {:error, %Error.Client{operation: :lookup_accounts, reason: :not_running}} =
-             Client.lookup_accounts([ID.generate()], name: :no_such_client)
+    assert {:error, %Error.Client{operation: :lookup_accounts, reason: :not_running, events: 2}} =
+             Client.lookup_accounts([ID.generate(), ID.generate()], name: :no_such_client)
   end
 
   # The outcome of such a call is unknown: TigerBeetle possibly stored the events. The

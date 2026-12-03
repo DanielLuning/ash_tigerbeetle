@@ -294,6 +294,61 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
+  # The changes call TigerBeetle inside the database transaction of the action. With no
+  # transaction, a refused event leaves the row with no Transfer or no Account behind it.
+  describe "transaction? false" do
+    for change <- [AshTigerBeetle.Changes.CreateTransfers, AshTigerBeetle.Changes.CreateAccounts],
+        type <- [:create, :update] do
+      test "does not compile on #{type} action with #{inspect(change)}" do
+        change = unquote(change)
+        type = unquote(type)
+
+        spec =
+          if change == AshTigerBeetle.Changes.CreateTransfers,
+            do: [transfers: [[id: {:attribute, :id}, amount: 1]]],
+            else: [accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]]]
+
+        body =
+          postgres_resource(
+            quote do
+              defaults [:read]
+
+              unquote(type)(:a) do
+                transaction? false
+                change {unquote(change), unquote(spec)}
+              end
+            end
+          )
+
+        assert_raise Spark.Error.DslError,
+                     ~r/transaction\? false is refused.*the row stays.*a second action or an\s+after_transaction hook/s,
+                     fn -> compile(body) end
+      end
+    end
+
+    test "transaction? true, and an action without the changes, compile" do
+      body =
+        postgres_resource(
+          quote do
+            defaults [:read]
+
+            create :with_change do
+              transaction? true
+
+              change {AshTigerBeetle.Changes.CreateTransfers,
+                      transfers: [[id: {:attribute, :id}, amount: 1]]}
+            end
+
+            create :without_change do
+              transaction? false
+            end
+          end
+        )
+
+      assert {{:module, _, _, _}, _} = compile(body)
+    end
+  end
+
   describe "one linked chain for each row action (research-6je.43)" do
     for {name, transfers} <- [
           {"an unlinked static list",
@@ -392,7 +447,9 @@ defmodule AshTigerBeetle.ResourceTest do
              "transfers[1]: TigerBeetle refuses closing_debit or closing_credit without pending"
   end
 
-  test "a field that uses an Ash template gives a warning" do
+  # An argument has one form, {:argument, name}. The Ash template arg/1 gives the same
+  # value, so it is a compile error that names the form to write.
+  test "arg/1 as a field source does not compile; the error names {:argument, name}" do
     body =
       postgres_resource(
         quote do
@@ -405,28 +462,73 @@ defmodule AshTigerBeetle.ResourceTest do
         end
       )
 
-    warnings = ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
-    assert warnings =~ "amount uses an Ash template"
+    assert_raise Spark.Error.DslError,
+                 ~r/transfers\[0\]: amount: arg\(:amt\) is an Ash template.*\{:argument, :amt\}/s,
+                 fn -> compile(body) end
   end
 
-  test "template warnings follow the order in which the spec writes its fields" do
+  test "arg/1 in the defaults does not compile" do
     body =
       postgres_resource(
         quote do
           create :c do
-            argument :amt, :integer
             argument :led, :integer
 
+            change create_transfers(
+                     transfers: [[id: {:attribute, :id}, amount: 1]],
+                     defaults: [ledger: arg(:led)]
+                   )
+          end
+        end
+      )
+
+    assert_raise Spark.Error.DslError,
+                 ~r/ledger: arg\(:led\) is an Ash template.*\{:argument, :led\}/s,
+                 fn -> compile(body) end
+  end
+
+  # The tenant has its own rules for the ledger, and a template gives the tenant after Ash
+  # converts it for the resource, so tenant/0 is a compile error for every field.
+  for field <- [:ledger, :user_data_64] do
+    test "tenant/0 as the source of #{field} does not compile" do
+      spec = [{:id, {:attribute, :id}}, {:amount, 1}, {unquote(field), quote(do: tenant())}]
+
+      body =
+        postgres_resource(
+          quote do
+            create :c do
+              change {AshTigerBeetle.Changes.CreateTransfers, transfers: [unquote(spec)]}
+            end
+          end
+        )
+
+      assert_raise Spark.Error.DslError,
+                   ~r/transfers\[0\]: #{unquote(field)}: tenant\(\) is an Ash template.*changeset\.tenant/s,
+                   fn -> compile(body) end
+    end
+  end
+
+  # These templates have no other form, so they compile, and with no warning.
+  test "the templates actor/1 and context/1 compile with no warning" do
+    body =
+      postgres_resource(
+        quote do
+          create :c do
             change {AshTigerBeetle.Changes.CreateTransfers,
-                    transfers: [[id: {:attribute, :id}, ledger: arg(:led), amount: arg(:amt)]]}
+                    transfers: [
+                      [
+                        id: {:attribute, :id},
+                        amount: context(:amount),
+                        user_data_128: actor(:id)
+                      ]
+                    ]}
           end
         end
       )
 
     warnings = ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
-
-    assert warnings =~
-             ~r/transfers\[0\]: ledger uses an Ash template.*transfers\[0\]: amount uses/s
+    refute warnings =~ "Ash template"
+    refute warnings =~ "transfers[0]"
   end
 
   # research-6je.34 (A4), Daniel 2026-12-01: the Transfer change runs last (item 1, a
@@ -1227,18 +1329,23 @@ defmodule AshTigerBeetle.ResourceTest do
         postgres_resource(
           quote do
             create :c do
-              argument :led, :integer
+              argument :account, AshTigerBeetle.Type.ID
 
               change create_transfers(
                        transfers: [[id: {:attribute, :id}, amount: 1]],
-                       defaults: [ledger: arg(:led)]
+                       defaults: [
+                         debit_account_id: {:argument, :account},
+                         credit_account_id: {:argument, :account}
+                       ]
                      )
             end
           end
         )
 
       warnings = ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(body) end)
-      assert warnings =~ "transfers[0]: ledger uses an Ash template"
+
+      assert warnings =~
+               "transfers[0]: debit_account_id and credit_account_id have the same source"
     end
   end
 

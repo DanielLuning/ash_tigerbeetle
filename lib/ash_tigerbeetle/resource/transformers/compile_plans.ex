@@ -42,9 +42,19 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   # the ids of its events. A soft destroy (soft?: true) keeps the row, but is refused too: one
   # rule (Daniel, 2026-12-01).
   @destroy_message """
-  AshTigerBeetle changes go in create and update actions, not in destroy actions. The ledger \
-  is immutable, and a destroy action deletes the row that holds the ids of its events. To \
-  close a row, use an update action that marks it closed.\
+  AshTigerBeetle changes go in create and update actions, not in destroy actions. A stored \
+  event is immutable, and a destroy action deletes the row that holds the ids of its events. \
+  To close a row, use an update action that marks it closed.\
+  """
+
+  # The changes call TigerBeetle inside the database transaction of the action, so that a
+  # refused event rolls back the row. With `transaction? false` nothing rolls back: the row
+  # stays, with no Transfer or no Account behind it.
+  @no_transaction_message """
+  transaction? false is refused on an action with an AshTigerBeetle change. With no \
+  transaction, the row stays when TigerBeetle refuses an event, so the row has no Transfer \
+  or no Account behind it. To record a failure on a row, use a second action or an \
+  after_transaction hook.\
   """
 
   @impl true
@@ -75,7 +85,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   end
 
   # A change in the resource-level `changes` section runs for every action and would get no
-  # compiled plan; S1 supports the changes inside create actions only.
+  # compiled plan: a plan belongs to one create action or one update action.
   defp refuse_global_changes(dsl, resource) do
     if dsl |> Transformer.get_entities([:changes]) |> Enum.any?(&ours?/1) do
       {:error,
@@ -83,7 +93,8 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
          module: resource,
          path: [:changes],
          message:
-           "AshTigerBeetle changes go inside a create action, not in the resource-level changes section"
+           "AshTigerBeetle changes go inside a create action or an update action, not in the " <>
+             "resource-level changes section"
        )}
     else
       :ok
@@ -153,6 +164,9 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
            action,
            "AshTigerBeetle changes go in create and update actions, not in #{action.type} actions"
          )}
+
+      Map.get(action, :transaction?) == false ->
+        {:error, error(resource, action, @no_transaction_message)}
 
       true ->
         changes

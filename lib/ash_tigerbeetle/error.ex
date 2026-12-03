@@ -21,6 +21,19 @@ defmodule AshTigerBeetle.Error do
     status |> Atom.to_string() |> fields()
   end
 
+  @doc false
+  # The message of a create error: the operation, the position of the event in the request
+  # and the status, for example "create_transfers[0]: debit_account_not_found". For an event
+  # of a linked chain, the range of the chain follows the position:
+  # "create_transfers[1] (chain 0..2): exceeds_credits". A reader of a log or of a test
+  # failure then knows which event of which request failed. The text for a person comes
+  # from the application (the guide "Translating status messages with Gettext").
+  def status_message(operation, status, index, chain) do
+    position = if is_integer(index), do: "[#{index}]", else: ""
+    range = if match?(%Range{}, chain), do: " (chain #{chain.first}..#{chain.last})", else: ""
+    "#{operation}#{position}#{range}: #{status}"
+  end
+
   defp fields("exists_with_different_" <> field), do: [String.to_existing_atom(field)]
   defp fields("pending_transfer_has_different_" <> field), do: [String.to_existing_atom(field)]
   defp fields("pending_transfer_" <> _), do: [:pending_id]
