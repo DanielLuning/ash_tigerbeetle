@@ -31,6 +31,22 @@ ticket can go away while the code stays.
   decision-record number outside this folder, or the name of a design document. The
   clean-up is complete when that test finds nothing.
 
+## Update 2026-12-03: the clean-up is done, and the check is wider
+
+The clean-up removed each pointer from the tracked files, and the check is the test
+`test/ash_tigerbeetle/self_contained_test.exs`. The check also fails on two kinds of pointer
+that the decision did not name, because they point into the same private documents:
+
+- a step label of the build plan, for example `S2.5`, `R4` or `X1`;
+- a section or item number of the design, for example "section 4.2" or "item 4", also when
+  the text does not name the document.
+
+The check reads the decision records too: a record can name another record, but it cannot
+name a ticket, a design document or a step. A value that looks like a step label (the
+Account `A1` of a TigerBeetle recipe) gets another name in the text. The record of the
+recipe reviews (`examples/recipes/REVIEW.md`) left the repository, because it was a record of
+the build and not a document for a user or a contributor.
+
 ## Considered options
 
 - **Remove the pointers only from the text that a user reads** (messages, public module
