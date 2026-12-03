@@ -43,7 +43,8 @@ that the decision did not name, because they point into the same private documen
 
 The check reads the decision records too: a record can name another record, but it cannot
 name a ticket, a design document or a step. A value that looks like a step label (an
-Account name of a TigerBeetle recipe) gets another name in the text. The record of the
+Account name of a TigerBeetle recipe) gets another name in the text. A real word that
+cannot get another name goes into an allow list in the test, which is empty on this date. The record of the
 recipe reviews (`examples/recipes/REVIEW.md`) left the repository, because it was a record
 of the build and not a document for a user or a contributor.
 

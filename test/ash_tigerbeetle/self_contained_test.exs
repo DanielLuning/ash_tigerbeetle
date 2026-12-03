@@ -13,12 +13,17 @@ defmodule AshTigerBeetle.SelfContainedTest do
   #
   # AGENTS.md is the one exception: it is for the agents that build the extension, and it
   # is removed before the repository becomes public. Write the reason in words, in the place
-  # where a reader needs it. To name a value that looks like a step label (the Account "A1"
-  # of a TigerBeetle recipe), use another name in the text.
+  # where a reader needs it. A value that looks like a step label (the Account "A1" of a
+  # TigerBeetle recipe) gets another name in the text. A real word that cannot get another
+  # name ("Amazon S3") goes into @allowed: the test removes each allowed word from a line
+  # before it matches the line.
   use ExUnit.Case, async: true
 
   @root Path.expand("../..", __DIR__)
   @exempt ["AGENTS.md", Path.relative_to(__ENV__.file, @root)]
+
+  # Exact words that look like a pointer but are not one. Empty: no text needs one yet.
+  @allowed []
 
   @research [
     {"a ticket id", ~r/\bresearch-[a-z0-9]{2,4}(\.[0-9]+)*/},
@@ -34,7 +39,7 @@ defmodule AshTigerBeetle.SelfContainedTest do
       for path <- tracked_text_files(),
           {line, number} <- path |> File.read!() |> String.split("\n") |> Enum.with_index(1),
           {kind, pattern} <- patterns(path),
-          Regex.match?(pattern, line) do
+          Regex.match?(pattern, without_allowed(line)) do
         "#{path}:#{number}: #{kind}: #{String.trim(line)}"
       end
 
@@ -45,6 +50,8 @@ defmodule AshTigerBeetle.SelfContainedTest do
     #{Enum.join(hits, "\n")}
     """
   end
+
+  defp without_allowed(line), do: Enum.reduce(@allowed, line, &String.replace(&2, &1, ""))
 
   defp patterns("docs/adr/" <> _), do: @research
   defp patterns(_path), do: [@decision | @research]
