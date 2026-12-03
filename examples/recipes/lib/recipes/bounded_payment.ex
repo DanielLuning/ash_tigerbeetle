@@ -61,7 +61,7 @@ defmodule Recipes.BoundedPayment do
   @amount {:attribute, :amount}
   @limit {:attribute, :limit}
 
-  # research-6je.33: the five Transfers share ledger and code, so they come from defaults.
+  # The five Transfers share ledger and code, so they come from defaults.
   # The void takes them too: TigerBeetle accepts a void whose ledger and code equal the
   # pending Transfer's.
   @defaults [ledger: {:attribute, :ledger}, code: 1]

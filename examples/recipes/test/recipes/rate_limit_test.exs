@@ -1,5 +1,8 @@
 defmodule Recipes.RateLimitTest do
-  # R7 (research-6je.23): https://docs.tigerbeetle.com/coding/recipes/rate-limiting/
+  # TigerBeetle's rate-limiting recipe:
+  # https://docs.tigerbeetle.com/coding/recipes/rate-limiting/
+  # Pending Transfers with the window as timeout limit the requests, the bandwidth or the
+  # amount of a user in each window.
   use Recipes.DataCase, async: true
 
   alias AshTigerBeetle.{CreateTransferResult, Error}
@@ -36,7 +39,7 @@ defmodule Recipes.RateLimitTest do
           do: assert({:ok, [%CreateTransferResult{status: :created}]} = request(ctx, 1, @window))
 
       # The generic action gives one result for each event; a refusal is a result: the
-      # error itself (research-6je.35).
+      # error itself.
       assert {:ok, [%Error.CreateTransfer{status: :exceeds_credits, index: 0}]} =
                request(ctx, 1, @window)
 

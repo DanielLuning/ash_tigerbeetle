@@ -3,7 +3,8 @@
 TigerBeetle's coding recipes (<https://docs.tigerbeetle.com/coding/recipes/>), written as
 a user of ash_tigerbeetle writes them: Ash resources on AshPostgres, with the public API
 only. Each recipe has one resource in `lib/recipes/` and one test file in
-`test/recipes/`. `REVIEW.md` records what each recipe taught about the extension.
+`test/recipes/`. The tests check the balances, the stored amounts and the failing index
+of each chain that the recipes state for TigerBeetle 0.17.9.
 
 The library does not depend on this project, and `mix test` in the root does not run it.
 CI runs it in its own job.
