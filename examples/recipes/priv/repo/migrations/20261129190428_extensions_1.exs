@@ -1,4 +1,4 @@
-defmodule AshTigerBeetle.Test.Repo.Migrations.S1TracerExtensions1 do
+defmodule Recipes.Repo.Migrations.Extensions1 do
   @moduledoc """
   Installs any extensions that are mentioned in the repo's `installed_extensions/0` callback
 

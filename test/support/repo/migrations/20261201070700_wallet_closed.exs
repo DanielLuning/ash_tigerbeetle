@@ -1,4 +1,4 @@
-defmodule AshTigerBeetle.Test.Repo.Migrations.S49WalletClosed do
+defmodule AshTigerBeetle.Test.Repo.Migrations.WalletClosed do
   @moduledoc """
   Updates resources based on their most recent snapshots.
 

@@ -1,4 +1,4 @@
-defmodule Recipes.Repo.Migrations.R3AccountClosings do
+defmodule Recipes.Repo.Migrations.AccountClosings do
   @moduledoc """
   Updates resources based on their most recent snapshots.
 

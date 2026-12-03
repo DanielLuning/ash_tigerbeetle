@@ -1,4 +1,4 @@
-defmodule Recipes.Repo.Migrations.R1CurrencyExchange do
+defmodule Recipes.Repo.Migrations.CurrencyExchange do
   @moduledoc """
   Updates resources based on their most recent snapshots.
 

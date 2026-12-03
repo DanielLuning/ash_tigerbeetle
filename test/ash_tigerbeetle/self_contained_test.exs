@@ -6,7 +6,8 @@ defmodule AshTigerBeetle.SelfContainedTest do
   #
   #   * a ticket id of the tracker of that repository;
   #   * the name of one of its documents, or "build plan";
-  #   * a step label of the build plan (S2.5, R4, X1, A1, U1);
+  #   * a step label of the build plan (S2.5, R4, X1, A1, U1), also at the start of a module
+  #     name (S1Tracer);
   #   * a section or item number of its design ("section 4.2", "item 4");
   #   * an architecture decision by its number, outside docs/adr/ (the decisions there may
   #     name each other).
@@ -17,6 +18,9 @@ defmodule AshTigerBeetle.SelfContainedTest do
   # TigerBeetle recipe) gets another name in the text. A real word that cannot get another
   # name ("Amazon S3") goes into @allowed: the test removes each allowed word from a line
   # before it matches the line.
+  #
+  # A second test reads the tracked paths: a step label in a file name (a migration that
+  # `mix ash.codegen s1_tracer` generated) fails too. Name a migration by what it does.
   use ExUnit.Case, async: true
 
   @root Path.expand("../..", __DIR__)
@@ -30,6 +34,7 @@ defmodule AshTigerBeetle.SelfContainedTest do
     {"a research document",
      ~r/\b([Dd]esign|build-plan|GLOSSARY|upstream-feedback)\.md\b|\b[Bb]uild plan\b/},
     {"a build step label", ~r/\b(S[0-9]{1,2}(\.[0-9]+)?|R[1-8]|X[1-3]|A[1-5]|U1)\b/},
+    {"a build step label in a module name", ~r/\b[SRXAU][0-9]+(\.[0-9]+)?[A-Z][a-z]/},
     {"a design section or item number", ~r/\b([Ss]ections?|[Ii]tems?) [0-9]+(\.[0-9]+)*\b/}
   ]
   @decision {"a decision number", ~r/\bADR[ -]?[0-9]{1,4}\b|docs\/adr\/[0-9]{4}/}
@@ -51,16 +56,31 @@ defmodule AshTigerBeetle.SelfContainedTest do
     """
   end
 
+  test "no tracked path holds a build step label" do
+    hits =
+      for path <- tracked_paths(),
+          Regex.match?(~r/(^|\/|_)[srxauSRXAU][0-9]+(\.[0-9]+)?(_|\.|\/|$)/, path),
+          do: path
+
+    assert hits == [], """
+    #{length(hits)} tracked path(s) hold a build step label. Name the file by what it does:
+
+    #{Enum.join(hits, "\n")}
+    """
+  end
+
   defp without_allowed(line), do: Enum.reduce(@allowed, line, &String.replace(&2, &1, ""))
 
   defp patterns("docs/adr/" <> _), do: @research
   defp patterns(_path), do: [@decision | @research]
 
-  defp tracked_text_files do
+  defp tracked_paths do
     {out, 0} = System.cmd("git", ["ls-files", "-z"], cd: @root)
+    String.split(out, <<0>>, trim: true)
+  end
 
-    out
-    |> String.split(<<0>>, trim: true)
+  defp tracked_text_files do
+    tracked_paths()
     |> Enum.reject(&(&1 in @exempt))
     |> Enum.map(&Path.join(@root, &1))
     |> Enum.filter(&(File.regular?(&1) and String.valid?(File.read!(&1))))

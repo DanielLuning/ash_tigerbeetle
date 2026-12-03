@@ -44,7 +44,10 @@ that the decision did not name, because they point into the same private documen
 The check reads the decision records too: a record can name another record, but it cannot
 name a ticket, a design document or a step. A value that looks like a step label (an
 Account name of a TigerBeetle recipe) gets another name in the text. A real word that
-cannot get another name goes into an allow list in the test, which is empty on this date. The record of the
+cannot get another name goes into an allow list in the test, which is empty on this date.
+The check also reads the tracked paths and the module names, because a migration took its
+file name and its module name from the step that generated it. The migrations now have names
+in words; each keeps its version number, which is the only part that Ecto stores. The record of the
 recipe reviews (`examples/recipes/REVIEW.md`) left the repository, because it was a record
 of the build and not a document for a user or a contributor.
 

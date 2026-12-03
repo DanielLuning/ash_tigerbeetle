@@ -1,4 +1,4 @@
-defmodule Recipes.Repo.Migrations.R6CheckedTransfers do
+defmodule Recipes.Repo.Migrations.BoundedPayments do
   @moduledoc """
   Updates resources based on their most recent snapshots.
 
@@ -8,19 +8,23 @@ defmodule Recipes.Repo.Migrations.R6CheckedTransfers do
   use Ecto.Migration
 
   def up do
-    create table(:checked_transfers, primary_key: false) do
+    create table(:bounded_payments, primary_key: false) do
       add(:id, :uuid, null: false, primary_key: true)
+      add(:limit_transfer_id, :uuid, null: false)
       add(:check_transfer_id, :uuid, null: false)
       add(:void_transfer_id, :uuid, null: false)
+      add(:reset_transfer_id, :uuid, null: false)
       add(:source_account_id, :uuid, null: false)
       add(:destination_account_id, :uuid, null: false)
       add(:control_account_id, :uuid, null: false)
+      add(:operator_account_id, :uuid, null: false)
       add(:ledger, :bigint, null: false)
       add(:amount, :decimal, null: false)
+      add(:limit, :decimal, null: false)
     end
   end
 
   def down do
-    drop(table(:checked_transfers))
+    drop(table(:bounded_payments))
   end
 end

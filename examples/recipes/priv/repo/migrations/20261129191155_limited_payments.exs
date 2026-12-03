@@ -1,4 +1,4 @@
-defmodule Recipes.Repo.Migrations.R7LimitedPayments do
+defmodule Recipes.Repo.Migrations.LimitedPayments do
   @moduledoc """
   Updates resources based on their most recent snapshots.
 

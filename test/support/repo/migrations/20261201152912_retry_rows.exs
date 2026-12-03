@@ -1,4 +1,4 @@
-defmodule AshTigerBeetle.Test.Repo.Migrations.R29RetryRows do
+defmodule AshTigerBeetle.Test.Repo.Migrations.RetryRows do
   @moduledoc """
   Updates resources based on their most recent snapshots.
 
