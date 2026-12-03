@@ -1,0 +1,80 @@
+# Ash bulk actions are refused until researched
+
+The Account change and the Transfer change refuse every Ash bulk action. When the change
+context has `bulk?: true`, each change adds `AshTigerBeetle.Error.BulkNotSupported` to the
+changeset, before any TigerBeetle request. The first plan had a bulk path with one
+TigerBeetle request for each Ash batch. That path is deferred until it is researched.
+Decided on 2026-11-28. The maintainer's words: "I think we should defer support of bulk
+until later, so first we block bulk. then we will research this and figure out what we
+safely and practically can support."
+
+## The fact behind it
+
+Ash 3.38.1 bulk create defaults to `transaction: :batch` and `rollback_on_error?: true`. An
+error for one record rolls back the rows of the whole batch (`update/bulk.ex`,
+`handle_after_batch_results`, used by bulk create). TigerBeetle cannot undo an event. So
+when TigerBeetle refuses one record's Transfer, the other records' Transfers stay stored
+while their rows roll back. The application gets an error and is not told which Transfers
+are stored. With `rollback_on_error?: false`, the refused record's row commits without its
+Transfer.
+
+This gap existed before the refusal: `Ash.bulk_create` calls `change/3` for each changeset
+(`create/bulk.ex:2106`), so each record made its own request inside the batch
+transaction. The trigger is ordinary (one customer with `exceeds_credits` in a batch),
+not rare like the failed commit of ADR 0002.
+
+A change cannot see the bulk options: `Ash.Resource.Change.Context` holds `actor`,
+`tenant`, `authorize?`, `tracer`, `bulk?` and `source_context`. It can see `bulk?`, so it
+can refuse. The refusal happens when the changeset is built, before any `after_action`
+hook, so no record of the batch reaches TigerBeetle.
+
+## Considered options
+
+- **Document the gap, like ADR 0002.** Rejected: an ordinary refusal must not leave stored
+  Transfers that the application cannot see.
+- **An option that links all events of one Ash batch.** Not chosen now: it is a mode that
+  combines records into one chain, against the rule of this library that the plain, visible
+  form comes first, and its rollback behaviour depends on the Ash bulk options, which the
+  change cannot see. The research may come back to it.
+- **Refuse bulk, research later.** Chosen.
+
+## Consequences
+
+- For throughput, the application runs single `Ash.create` calls concurrently. `tb_client`
+  merges calls that wait at the same time. Each call holds a pool connection while it
+  waits (ADR 0002), so the pool size limits the merge. The effect of the pool size on the
+  merge was not measured at the time of this decision; the update of 2026-11-29 below gives
+  the measurement.
+- For all-or-nothing, the application creates the events in one record (a list argument)
+  and sets `linked` on every event except the last.
+- Ash runs a code interface called with a list of inputs as a bulk create. This is refused
+  too, even for one input: the change cannot see the batch size.
+- **Corrected 2026-11-30 (Ash 3.38.1):** `manage_relationship` uses a bulk create only
+  with its option `bulk?: true` (default `false`;
+  `deps/ash/lib/ash/changeset/changeset.ex:6042-6050`,
+  `deps/ash/lib/ash/actions/managed_relationships.ex:879-892`). Without it, each new related
+  record and each join record is its own `Ash.create`, which the refusal does not hit (code
+  reading, not probed).
+- The generic actions (`AshTigerBeetle.Actions.CreateTransfers`, `CreateAccounts`) write no
+  row, so the gap does not apply to them; they send a list in one request.
+- The block also applies to bulk update and bulk destroy, from the time the changes support
+  update and destroy actions. That work built it through the atomic-query marker
+  ([ADR 0009](0009-a-bulk-update-is-refused-by-ashs-atomic-query-marker.md)), because Ash
+  calls `atomic/3` with `bulk?: false` in a bulk update or destroy.
+- The guide for the batch size (records x Transfers) and the guide for a nested bulk
+  create are deferred with the bulk path.
+
+## Update 2026-11-29: the pool size limits the merge
+
+A benchmark run on 2026-11-29 measured the first consequence above. It ran 100 concurrent
+single creates with one Transfer each, and read the request sizes from the Transfer
+timestamps (TigerBeetle gives the events of one request timestamps that are 1 ns apart).
+
+| Pool size | Largest request | Requests | Added cost of TigerBeetle for each round |
+|---|---|---|---|
+| 10 | 9 events | about 550 for 2600 events | 13 to 16 ms |
+| 50 | 49 events | about 174 | not recorded |
+| 100 | 86 to 95 events | about 145 | 2 to 3 ms |
+
+The pool limits the merge at about the pool size minus 1. An application that needs
+throughput from concurrent single creates sets the pool size for it.

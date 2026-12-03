@@ -9,13 +9,25 @@ The design is not in this repository. It is in the research repository, in the f
 `/Users/daniel.luning/Documents/research_system/projects/ash-tigerbeetle-extension/`:
 
 * `design.md` — what the extension does (by section);
-* `build-plan.md` — the order of the build and the done criterion of each step;
-* `GLOSSARY.md` and `docs/adr/` — the terms and the architecture decisions.
+* `build-plan.md` — the order of the build and the done criterion of each step.
 
 Read the design sections that a ticket names before you change code. A departure from
 `design.md` is written back into `design.md` before the step closes.
 
-<!-- Remove the path above before the first public release (design.md section 11, item 6). -->
+Two things have their master in this repository, not in the research repository:
+
+* `docs/adr/` — the architecture decisions. Change an ADR in the same pull request as the
+  code that it describes.
+* `documentation/glossary.md` — the terms. It is a page of the published documentation.
+
+## The repository is self-contained
+
+No tracked text names a ticket, a research document or an ADR number (`docs/adr/0010`).
+Write the reason in words, in the place where a reader needs it. This file is the one
+exception, and commit messages can name a ticket. An ADR can refer to another ADR.
+
+<!-- Remove this file before the repository becomes public (decided on 2026-12-02; it
+     replaces design.md section 11, item 6, which removed only the path above). -->
 
 ## Tracking
 

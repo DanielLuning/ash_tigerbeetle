@@ -161,7 +161,7 @@ the order of changes in the second one.
 
 Ash bulk actions refuse the AshTigerBeetle changes with
 `AshTigerBeetle.Error.BulkNotSupported`, before any TigerBeetle request. In a bulk create,
-Ash rolls back the rows of the whole batch when one record fails, while TigerBeetle keeps
+Ash rolls back the rows of the whole Ash batch when one record fails, while TigerBeetle keeps
 the events it stored for the other records.
 
 The refusal also covers a code interface called with a list of inputs, and the
@@ -209,9 +209,9 @@ check constraint for that case.
 
 ## No destroy actions
 
-The ledger is immutable: TigerBeetle never deletes an Account or a Transfer. A destroy action
-would delete the row that holds the ids of its events, so the changes do not compile in a
-destroy action, a soft destroy included. To close a row, use an update action that marks it
+A stored event is immutable: TigerBeetle never deletes an Account or a Transfer. A destroy
+action would delete the row that holds the ids of its events, so the changes do not compile
+in a destroy action, a soft destroy included. To close a row, use an update action that marks it
 closed and sends the closing events:
 
 ```elixir
@@ -279,11 +279,11 @@ The replica sets how many events one request can hold. A larger list gets
 `AshTigerBeetle.Error.Client` with the reason `:too_much_data`, and nothing is stored. The
 extension does not split a list.
 
-A replica started with `--development` uses a smaller batch size. `mix
+A replica started with `--development` uses a smaller TigerBeetle batch size. `mix
 ash_tigerbeetle.start` always passes `--development`, and its replica takes 253 Accounts
 or Transfers in one request (measured with TigerBeetle 0.17.9). A production replica
-without `--development` takes more; the limit at the default batch size is not measured
-here. Keep a list that must succeed in one request within the limit of the smallest
+without `--development` takes more; the limit at the default TigerBeetle batch size is not
+measured here. Keep a list that must succeed in one request within the limit of the smallest
 replica you run.
 
 ## Throughput
