@@ -90,5 +90,11 @@ record (measured with Ash 3.38.0), so one Ash batch is no longer one TigerBeetle
 Until 2026-12-03 a compile warning said this for every template in a field source. The
 warning is removed, because each bulk action is refused and the reason could not occur.
 As the source of a field, `arg/1` and `tenant/0` are now compile errors for other reasons,
-and `actor/1` and `context/1` compile with no warning. A bulk path must decide again for
-`context/1`.
+and `actor/1` and `context/1` compile with no warning.
+
+Decided on 2026-12-03 for `context/1`: it stays a source of a field, with no warning. A
+refusal and a warning were considered. Its other form is a function that reads
+`changeset.context`, which is the general escape hatch and not an exact second form, and
+a warning would name a reason that cannot occur while each bulk action is refused. The
+research into a bulk path decides again. One way with no break for applications, not
+verified: the bulk path keeps the refusal for an action whose fields use `context/1`.
