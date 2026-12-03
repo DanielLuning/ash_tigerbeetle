@@ -79,7 +79,7 @@ defmodule AshTigerBeetle.Plan.Fields do
   def struct_module(:account), do: TigerBeetlex.Account
   def struct_module(:transfer), do: TigerBeetlex.Transfer
 
-  # The fields a `defaults` option may set (research-6je.33, Daniel 2026-12-01): ledger,
+  # The fields a `defaults` option may set: ledger,
   # code, the two account ids and the user data. id, amount, flags, pending_id and timeout
   # stay on each spec. Fields named in neither list (timestamp, the Account balances) are
   # refused too: a later change can allow them, a later refusal would break resources.
@@ -111,11 +111,11 @@ defmodule AshTigerBeetle.Plan.Fields do
   end
 
   @doc false
-  # nil is 0 (no flags for flags), as TigerBeetle reads a missing field (section 4.3.1, item 6).
+  # nil is 0 (no flags for flags), as TigerBeetle reads a missing field.
   def convert(_kind, :id, nil), do: {:ok, <<0::128>>}
 
   # A UUID string decodes straight to wire bytes; the check is the same as the cast's
-  # (S3.5: the cast, then a second parse in to_wire, was part of the per-event cost).
+  # (the cast, then a second parse in to_wire, was measured as part of the cost of each event).
   def convert(_kind, :id, <<_::binary-size(36)>> = value) do
     case Type.ID.string_to_wire(value) do
       {:ok, wire} -> {:ok, wire}

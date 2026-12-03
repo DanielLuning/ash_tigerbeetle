@@ -61,12 +61,12 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   `created` or `exists`, the record's metadata `:tigerbeetle_accounts` holds an
   `AshTigerBeetle.CreateAccountResult` (`id`, `timestamp`, `status`) for each Account, in
   list order. With the `AshTigerBeetle.Resource` extension, the action declares that
-  metadata, unless you declared it yourself (research-6je.35).
+  metadata, unless you declared it yourself.
   Otherwise the action fails with one `AshTigerBeetle.Error.CreateAccount` for each Account
   that was not created, and the row rolls back. An Account created before a later rollback
   stays in TigerBeetle as an unreferenced Account, which is normal.
 
-  An action takes one Account change (a compile error otherwise, research-6je.34): put all
+  An action takes one Account change (a compile error otherwise): put all
   Accounts in one change.
 
   ## Bulk actions

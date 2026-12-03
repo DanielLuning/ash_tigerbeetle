@@ -1,12 +1,12 @@
 defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   @moduledoc false
-  # Warnings only (a verifier error is a warning unless --warnings-as-errors, design.md
-  # section 9, item 2):
-  #   * a static flag list that TigerBeetle must refuse (section 5, item 1);
-  #   * research-6je.34 (Daniel, 2026-12-01): two static specs with the same id source
-  #     (item 4), a Transfer whose debit and credit accounts have the same source (item 5),
-  #     a pending Transfer with no timeout source (item 7), and a resource-level change that
-  #     runs after the Transfer change of an action (item 1).
+  # Warnings only (a verifier error is a warning unless --warnings-as-errors). A warning, and
+  # not an error, because each case can be correct at run time:
+  #   * a static flag list that TigerBeetle must refuse;
+  #   * two static specs with the same id source;
+  #   * a Transfer whose debit and credit accounts have the same source;
+  #   * a pending Transfer with no timeout source;
+  #   * a resource-level change that runs after the Transfer change of an action.
 
   use Spark.Dsl.Verifier
 
@@ -57,8 +57,8 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
 
   @doc """
   The fields of a static spec as a map, field => source. Defaults for the specs
-  (research-6je.33) need no change here: that branch merges the defaults into the specs in
-  the CompilePlans transformer before the plan is built, so the verifier already sees full
+  need no change here: the CompilePlans transformer merges the defaults into the specs
+  before the plan is built, so the verifier already sees full
   specs.
   """
   def spec_fields(event), do: Map.new(event)
@@ -123,7 +123,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
       else: []
   end
 
-  # Item 4: an id is one event in TigerBeetle, so a second spec with the same id source
+  # An id is one event in TigerBeetle, so a second spec with the same id source
   # does not create a second event.
   defp same_id_warnings(kind, specs) do
     specs
@@ -141,7 +141,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
     |> Enum.sort()
   end
 
-  # Item 5: TigerBeetle refuses a Transfer whose two accounts are the same. Both missing, or
+  # TigerBeetle refuses a Transfer whose two accounts are the same. Both missing, or
   # both a constant 0, is the form of a post or a void (the accounts come from the pending
   # Transfer).
   defp same_accounts_warnings(:transfer, spec) do
@@ -162,8 +162,8 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
 
   defp same_accounts_warnings(:account, _spec), do: []
 
-  # Item 7: a pending Transfer is held until it is posted or voided; if the row rolls back
-  # after TigerBeetle stored it (ADR 0002), nothing posts or voids it, and the timeout is
+  # A pending Transfer is held until it is posted or voided; if the row rolls back
+  # after TigerBeetle stored it, nothing posts or voids it, and the timeout is
   # the backstop (documentation/ledger-patterns.md). Not for a closing Transfer (it closes
   # an Account), an imported Transfer (TigerBeetle refuses a timeout on it), or a pending
   # Transfer that a later spec of the same list posts or voids.
@@ -204,7 +204,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
 
   defp same_source(_kind, _field, source), do: source
 
-  # Item 1 (Daniel, 2026-12-01): Ash runs the resource-level changes after the action's own
+  # Ash runs the resource-level changes after the action's own
   # changes (Ash.Changeset run_action_changes/6), so each one whose `on` covers the action
   # runs after the Transfer change. A warning, not an error. Silent when the change's `where`
   # holds `negate(action_is(...))` that names this action: Ash then never runs it there
@@ -219,8 +219,8 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
         not left_out_by_where?(change.where, action.name) do
       "the resource-level change #{inspect(module)} runs after " <>
         "AshTigerBeetle.Changes.CreateTransfers: Ash runs the resource-level changes after " <>
-        "the action's changes. When it fails, the row rolls back while the Transfers stay " <>
-        "(ADR 0002). Move it into the action, before the Transfer change, or leave " <>
+        "the action's changes. When it fails, the row rolls back while the Transfers stay. " <>
+        "Move it into the action, before the Transfer change, or leave " <>
         "#{action.type} out of its on: option, or add where: [negate(action_is(:#{action.name}))]"
     end
   end

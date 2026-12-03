@@ -29,8 +29,8 @@ defmodule AshTigerBeetle.Plan.Build do
   def build_list(kind, name, items) do
     known = fields(kind)
     struct_type = struct_type(kind)
-    # The same for every element: built once, shared by all events (S3.5: one map per
-    # event was garbage at large N).
+    # The same for every element: built once, shared by all events (one map for each
+    # event was measured as garbage at a large count).
     sources = Map.new(known, fn {field, _type} -> {field, field} end)
 
     {events, errors} =
@@ -68,8 +68,8 @@ defmodule AshTigerBeetle.Plan.Build do
     Enum.reduce(known, {%{}, []}, fn {field, type}, {values, errs} ->
       raw = Map.get(item, field)
 
-      # The struct requires amount; code that skips Ash's cast still gets no silent 0
-      # (research-6je.2.5).
+      # The struct requires amount; code that skips Ash's cast still gets no silent 0:
+      # TigerBeetle accepts amount 0, so a missing amount would move no money silently.
       converted =
         if kind == :transfer and field == :amount and raw == nil,
           do: {:error, "has no value; give 0 to send an amount of 0"},
@@ -100,7 +100,7 @@ defmodule AshTigerBeetle.Plan.Build do
         {values, sources, errs} =
           Enum.reduce(event, {%{}, %{}, []}, fn {field, source}, {values, sources, errs} ->
             case value(source, changeset, record, field) do
-              # An amount source that gives nil is an error, not 0 (research-6je.2.5).
+              # An amount source that gives nil is an error, not 0: TigerBeetle accepts amount 0.
               {:ok, nil} when kind == :transfer and field == :amount ->
                 message = "has no value; give 0 to send an amount of 0"
                 {values, sources, [input_error(source, field, message) | errs]}
@@ -137,7 +137,7 @@ defmodule AshTigerBeetle.Plan.Build do
   defp value({:argument, name}, changeset, _record, _field),
     do: {:ok, Ash.Changeset.get_argument(changeset, name)}
 
-  # An attribute with no value is an explicit error, never a silent zero (section 4.2, item 4).
+  # An attribute with no value is an explicit error, never a silent zero.
   defp value({:attribute, name}, _changeset, record, field) do
     case Map.get(record, name) do
       nil ->

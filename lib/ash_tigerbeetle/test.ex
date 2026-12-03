@@ -214,7 +214,8 @@ defmodule AshTigerBeetle.Test do
   defp to_struct!(kind, fields) when is_list(fields) do
     unless Keyword.has_key?(fields, :id), do: raise(ArgumentError, "every #{kind} needs an id")
 
-    # The same rule as the changes and the typed struct (research-6je.2.5): no silent 0.
+    # The same rule as the changes and the typed struct: no silent 0, because TigerBeetle
+    # accepts amount 0.
     if kind == :transfer and Keyword.get(fields, :amount) == nil,
       do: raise(ArgumentError, "every transfer needs an amount; write amount: 0 to send 0")
 

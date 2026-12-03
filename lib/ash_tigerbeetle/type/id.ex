@@ -116,8 +116,9 @@ defmodule AshTigerBeetle.Type.ID do
 
   # Exactly 8-4-4-4-12 hex digits with dashes; returns the lower-case form.
   # The canonical string: a lower-case one is returned as it is; an upper- or mixed-case one
-  # is lower-cased. Base.decode16 checks the hex digits and decodes in one step (S3.5: the
-  # character-by-character check and a Unicode downcase were most of the per-event cost).
+  # is lower-cased. Base.decode16 checks the hex digits and decodes in one step (the
+  # character-by-character check and a Unicode downcase were measured as most of the cost of
+  # each event).
   defp parse(string) do
     case decode_lower(string) do
       {:ok, _} ->

@@ -1,7 +1,7 @@
 defmodule AshTigerBeetle.CreateAccountResult do
   @moduledoc """
   The result of one stored Account, as an Ash typed struct, with TigerBeetle's field names
-  (TigerBeetle's `CreateAccountResult`, plus the event's id; research-6je.35).
+  (TigerBeetle's `CreateAccountResult`, plus the event's id).
 
     * `id`: the Account's id, as an `AshTigerBeetle.Type.ID` value.
     * `timestamp`: the timestamp TigerBeetle stored the Account with.

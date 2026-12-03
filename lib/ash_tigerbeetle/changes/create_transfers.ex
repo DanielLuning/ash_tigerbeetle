@@ -76,11 +76,11 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   the record's metadata `:tigerbeetle_transfers` holds an
   `AshTigerBeetle.CreateTransferResult` (`id`, `timestamp`, `status`) for each Transfer, in
   list order. With the `AshTigerBeetle.Resource` extension, the action declares that
-  metadata, unless you declared it yourself (research-6je.35). There is no timeout.
+  metadata, unless you declared it yourself. There is no timeout.
 
   The change must be the last change of the action, because a change after it runs after
   TigerBeetle stored the Transfers and, when it fails, rolls back the row while the
-  Transfers stay (ADR 0002). A change after it does not compile; a validation after it is
+  Transfers stay: TigerBeetle has no rollback. A change after it does not compile; a validation after it is
   allowed. Ash turns a non-dynamic `emit` into a change in its place: after this change, an
   `emit` in phase `:after_action` (Ash's default) does not compile, and an `emit` in phase
   `:before_action` or `:after_transaction` compiles in any position. An `emit` with
@@ -88,17 +88,17 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   resource-level change whose `on` covers the action runs after it too, and gives a
   compile warning, unless its `where` holds `negate(action_is(...))` that names the action.
 
-  Documented gap (ADR 0002): the database commit can fail after TigerBeetle stored the
-  Transfer.
+  Documented gap: the database commit can fail after TigerBeetle stored the Transfer.
+  The row is then gone, and the Transfer stays. This is rare.
 
   ## Policies
 
-  The change adds a `before_transaction` hook that does nothing (ADR 0005). With it, Ash
+  The change adds a `before_transaction` hook that does nothing. With it, Ash
   refuses an action whose policy needs a filter check on the inserted row with
   `Ash.Error.Forbidden.CannotFilterCreates`, before any write. Without it, that check
   would run after the Transfer was written. Ash's opt-out,
-  `allow_post_action_authorization? true`, does not compile on an action with this change
-  (research-6je.45): with it, the Transfer would stay while the row rolls back. Use a check
+  `allow_post_action_authorization? true`, does not compile on an action with this change:
+  with it, the Transfer would stay while the row rolls back. Use a check
   on the changeset, or a simple check that looks up related data before the action.
 
   ## Bulk actions
@@ -150,8 +150,8 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   @impl true
   def atomic(changeset, opts, _context), do: Run.atomic(changeset, opts, :transfer, __MODULE__)
 
-  # ADR 0005: on a create action, the hook's presence makes Ash refuse a deferred filter
-  # check. Create only: on an update it would make the action non-atomic (research-6je.4).
+  # On a create action, the hook's presence makes Ash refuse a deferred filter check before
+  # any write. Create only: on an update the hook would make the action non-atomic.
   defp deferred_filter_guard(%{action_type: :create} = changeset),
     do: Ash.Changeset.before_transaction(changeset, &no_op/1)
 
