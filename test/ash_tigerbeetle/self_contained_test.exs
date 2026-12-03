@@ -1,0 +1,62 @@
+defmodule AshTigerBeetle.SelfContainedTest do
+  # The repository is self-contained: a reader finds the reason for the code in the
+  # repository itself. The design and the build of the extension were tracked in a separate
+  # repository that is not public, so no tracked text may point there. This test reads each
+  # tracked text file and fails on such a pointer:
+  #
+  #   * a ticket id of the tracker of that repository;
+  #   * the name of one of its documents, or "build plan";
+  #   * a step label of the build plan (S2.5, R4, X1, A1, U1);
+  #   * a section or item number of its design ("section 4.2", "item 4");
+  #   * an architecture decision by its number, outside docs/adr/ (the decisions there may
+  #     name each other).
+  #
+  # AGENTS.md is the one exception: it is for the agents that build the extension, and it
+  # is removed before the repository becomes public. Write the reason in words, in the place
+  # where a reader needs it. To name a value that looks like a step label (the Account "A1"
+  # of a TigerBeetle recipe), use another name in the text.
+  use ExUnit.Case, async: true
+
+  @root Path.expand("../..", __DIR__)
+  @exempt ["AGENTS.md", Path.relative_to(__ENV__.file, @root)]
+
+  @research [
+    {"a ticket id", ~r/\bresearch-[a-z0-9]{2,4}(\.[0-9]+)*/},
+    {"a research document",
+     ~r/\b([Dd]esign|build-plan|GLOSSARY|upstream-feedback)\.md\b|\b[Bb]uild plan\b/},
+    {"a build step label", ~r/\b(S[0-9]{1,2}(\.[0-9]+)?|R[1-8]|X[1-3]|A[1-5]|U1)\b/},
+    {"a design section or item number", ~r/\b([Ss]ections?|[Ii]tems?) [0-9]+(\.[0-9]+)*\b/}
+  ]
+  @decision {"a decision number", ~r/\bADR[ -]?[0-9]{1,4}\b|docs\/adr\/[0-9]{4}/}
+
+  test "no tracked text file points into the research repository" do
+    hits =
+      for path <- tracked_text_files(),
+          {line, number} <- path |> File.read!() |> String.split("\n") |> Enum.with_index(1),
+          {kind, pattern} <- patterns(path),
+          Regex.match?(pattern, line) do
+        "#{path}:#{number}: #{kind}: #{String.trim(line)}"
+      end
+
+    assert hits == [], """
+    #{length(hits)} line(s) point into the research repository. Write the reason in words \
+    instead (see the comment at the top of #{Path.relative_to(__ENV__.file, @root)}):
+
+    #{Enum.join(hits, "\n")}
+    """
+  end
+
+  defp patterns("docs/adr/" <> _), do: @research
+  defp patterns(_path), do: [@decision | @research]
+
+  defp tracked_text_files do
+    {out, 0} = System.cmd("git", ["ls-files", "-z"], cd: @root)
+
+    out
+    |> String.split(<<0>>, trim: true)
+    |> Enum.reject(&(&1 in @exempt))
+    |> Enum.map(&Path.join(@root, &1))
+    |> Enum.filter(&(File.regular?(&1) and String.valid?(File.read!(&1))))
+    |> Enum.map(&Path.relative_to(&1, @root))
+  end
+end
