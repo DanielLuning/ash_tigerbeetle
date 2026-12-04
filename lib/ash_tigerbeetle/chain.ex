@@ -92,6 +92,54 @@ defmodule AshTigerBeetle.Chain do
 
   def check_built(:account, _events), do: :ok
 
+  @doc """
+  Splits built events (`{struct, sources, path}`) into requests of at most `max` events,
+  in order. A linked chain is never cut: TigerBeetle stores a chain all or nothing only
+  inside one request. A trailing open chain stays one group, so TigerBeetle still answers
+  `linked_event_chain_open` for it. Returns `{:ok, chunks}`, or `{:error, first..last}`
+  with the indexes of the first chain that is longer than `max`.
+  """
+  def chunks([], _max), do: {:ok, []}
+
+  def chunks(events, max) when is_integer(max) and max > 0 do
+    groups = groups(events)
+
+    case Enum.find(groups, fn {_first, group} -> length(group) > max end) do
+      {first, group} ->
+        {:error, first..(first + length(group) - 1)}
+
+      nil ->
+        {chunks, current, _size} =
+          Enum.reduce(groups, {[], [], 0}, fn {_first, group}, {chunks, current, size} ->
+            count = length(group)
+
+            if size + count > max and current != [],
+              do: {[current | chunks], Enum.reverse(group), count},
+              else: {chunks, Enum.reverse(group, current), size + count}
+          end)
+
+        {:ok, [current | chunks] |> Enum.map(&Enum.reverse/1) |> Enum.reverse()}
+    end
+  end
+
+  # The events in groups of {index of the first event, events}: an event without `linked`
+  # ends its group.
+  defp groups(events) do
+    {groups, current, _index} =
+      Enum.reduce(events, {[], [], 0}, fn {struct, _, _} = event, {groups, current, index} ->
+        current = [event | current]
+
+        if struct.flags.linked,
+          do: {groups, current, index + 1},
+          else: {[close(current, index) | groups], [], index + 1}
+      end)
+
+    groups = if current == [], do: groups, else: [close(current, length(events) - 1) | groups]
+    Enum.reverse(groups)
+  end
+
+  defp close(reversed, last), do: {last - length(reversed) + 1, Enum.reverse(reversed)}
+
   defp early_flags(nil, _changeset), do: {:ok, []}
   defp early_flags({:constant, flags}, _changeset) when is_list(flags), do: {:ok, flags}
 

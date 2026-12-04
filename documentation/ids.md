@@ -118,7 +118,9 @@ The rule for a retry: the same ids and the same input give the stored result. Ot
 gives an error and changes nothing.
 
 * `AshTigerBeetle.Error.Client` with `:not_running`, `:too_much_data`, `:invalid_operation`,
-  `:invalid_data_size` or a release status: nothing was stored.
+  `:invalid_data_size` or a release status: nothing of that request was stored. A generic
+  action that splits its list into several requests may have stored an earlier request, so
+  retry it with the same ids.
 * `AshTigerBeetle.Error.Client` with `:connection_stopped`, `:client_evicted`,
   `:client_closed`, `:client_shutdown` or `:out_of_memory`: the request may be stored. Retry
   with the same ids.

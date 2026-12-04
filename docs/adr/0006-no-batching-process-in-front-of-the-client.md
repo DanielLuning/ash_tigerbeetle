@@ -41,3 +41,10 @@ Ash bulk actions are refused since 2026-11-28 (ADR 0008), so no Ash batch reache
 changes. The first source of batching is now this: one action call is one request, with
 all the events of that call. The second source, the merge in `tb_client`, is as described.
 A measurement of that merge is in ADR 0008.
+
+## Update 2026-12-04: a long call is split at a configured size
+
+ADR 0011 changes one point of this record. The extension now splits a lookup, and the list
+of a generic create action, into requests of at most `request_events_max` events, and never
+cuts a linked chain. A row action is still one request. There is still no batching process
+with a time window, and the merge in `tb_client` is as described.

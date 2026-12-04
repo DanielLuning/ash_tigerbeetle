@@ -28,6 +28,23 @@ defmodule AshTigerBeetle.Client do
   docs say to share one client. The client wraps one `TigerBeetlex.Connection`. Calls
   have no timeout.
 
+  ## Request size
+
+  One TigerBeetle request takes a limited number of events. The replica sets the limit, and
+  the client cannot read it, so the app config gives it:
+
+      config :ash_tigerbeetle, request_events_max: 8189
+
+  The default is 8189, the limit of a replica in TigerBeetle's default configuration. A
+  replica started with `--development` (the dev cluster of this library) takes 253 events,
+  so set 253 for it. The value counts Accounts and Transfers of 128 bytes; a lookup sends ids
+  of 16 bytes, so the same value is always safe for a lookup too.
+
+  A lookup with more ids than the limit is sent as several requests, one after another, and
+  the results are joined in the order of the ids. A value above the replica's limit gets
+  `too_much_data` from TigerBeetle: that is a configuration error, and the client does not
+  try again with a smaller request.
+
   ## Eviction
 
   When a call answers `:client_evicted` or `:client_closed`, the client stops the
@@ -49,8 +66,9 @@ defmodule AshTigerBeetle.Client do
   ## Telemetry
 
     * `[:ash_tigerbeetle, :client, :request, :start | :stop | :exception]` - a span for
-      each call. Metadata: `:operation`, `:client` (the name), `:events` (the number of
-      events or ids), `:caller` (the calling pid) and `:callers` (its `$callers`); the
+      each request. Metadata: `:operation`, `:client` (the name), `:events` (the number of
+      events or ids; 1 for a filter), `:caller` (the calling pid) and `:callers` (its
+      `$callers`); the
       `:stop` event adds `:result`, `:ok` or `{:error, reason}`.
     * `[:ash_tigerbeetle, :client, :blocked]` - the client blocked. Metadata: `:client`,
       `:reason`.
@@ -68,6 +86,23 @@ defmodule AshTigerBeetle.Client do
 
   @stop_on [:client_evicted, :client_closed]
   @release [:client_release_too_low, :client_release_too_high]
+  @request_events_max 8189
+
+  @doc """
+  The most events (or ids) that the client sends in one request: the app config
+  `:request_events_max`, or 8189. See "Request size" in the module docs.
+  """
+  def request_events_max do
+    case Application.get_env(:ash_tigerbeetle, :request_events_max, @request_events_max) do
+      max when is_integer(max) and max > 0 ->
+        max
+
+      other ->
+        raise ArgumentError,
+              "config :ash_tigerbeetle, :request_events_max must be a positive integer, " <>
+                "got: #{inspect(other)}"
+    end
+  end
 
   @doc false
   def child_spec(opts) do
@@ -118,13 +153,54 @@ defmodule AshTigerBeetle.Client do
   def create_transfers(transfers, opts \\ []) when is_list(transfers),
     do: call(:create_transfers, transfers, opts)
 
-  @doc "Sends `lookup_accounts` with a list of 16-byte tigerbeetlex ids."
+  @doc """
+  Sends `lookup_accounts` with a list of 16-byte tigerbeetlex ids, in requests of at most
+  `request_events_max/0` ids. TigerBeetle skips an id that it does not know.
+  """
   def lookup_accounts(ids, opts \\ []) when is_list(ids),
-    do: call(:lookup_accounts, ids, opts)
+    do: lookup(:lookup_accounts, ids, opts)
 
-  @doc "Sends `lookup_transfers` with a list of 16-byte tigerbeetlex ids."
+  @doc """
+  Sends `lookup_transfers` with a list of 16-byte tigerbeetlex ids, in requests of at most
+  `request_events_max/0` ids. TigerBeetle skips an id that it does not know.
+  """
   def lookup_transfers(ids, opts \\ []) when is_list(ids),
-    do: call(:lookup_transfers, ids, opts)
+    do: lookup(:lookup_transfers, ids, opts)
+
+  @doc "Sends `get_account_transfers` with a `TigerBeetlex.AccountFilter`."
+  def get_account_transfers(%TigerBeetlex.AccountFilter{} = filter, opts \\ []),
+    do: call(:get_account_transfers, filter, opts)
+
+  @doc "Sends `get_account_balances` with a `TigerBeetlex.AccountFilter`."
+  def get_account_balances(%TigerBeetlex.AccountFilter{} = filter, opts \\ []),
+    do: call(:get_account_balances, filter, opts)
+
+  @doc "Sends `query_accounts` with a `TigerBeetlex.QueryFilter`."
+  def query_accounts(%TigerBeetlex.QueryFilter{} = filter, opts \\ []),
+    do: call(:query_accounts, filter, opts)
+
+  @doc "Sends `query_transfers` with a `TigerBeetlex.QueryFilter`."
+  def query_transfers(%TigerBeetlex.QueryFilter{} = filter, opts \\ []),
+    do: call(:query_transfers, filter, opts)
+
+  # One request for each chunk, one after another; the first error stops the lookup. A
+  # lookup stores nothing, so a failed lookup leaves nothing behind.
+  defp lookup(_operation, [], _opts), do: {:ok, []}
+
+  defp lookup(operation, ids, opts) do
+    ids
+    |> Enum.chunk_every(request_events_max())
+    |> Enum.reduce_while({:ok, []}, fn chunk, {:ok, acc} ->
+      case call(operation, chunk, opts) do
+        {:ok, records} -> {:cont, {:ok, [records | acc]}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, parts} -> {:ok, parts |> Enum.reverse() |> Enum.concat()}
+      error -> error
+    end
+  end
 
   defp call(operation, payload, opts) do
     name = Keyword.get(opts, :name, __MODULE__)
@@ -132,7 +208,7 @@ defmodule AshTigerBeetle.Client do
     metadata = %{
       operation: operation,
       client: name,
-      events: length(payload),
+      events: events(payload),
       caller: self(),
       callers: Process.get(:"$callers", [])
     }
@@ -142,6 +218,10 @@ defmodule AshTigerBeetle.Client do
       {result, Map.put(metadata, :result, result_tag(result))}
     end)
   end
+
+  # A filter is one event of its request.
+  defp events(payload) when is_list(payload), do: length(payload)
+  defp events(_filter), do: 1
 
   defp result_tag({:ok, _}), do: :ok
   defp result_tag({:error, %Error.Client{reason: reason}}), do: {:error, reason}
@@ -190,7 +270,7 @@ defmodule AshTigerBeetle.Client do
 
   defp error(operation, reason, payload) do
     {:error,
-     Error.Client.exception(operation: operation, reason: reason, events: length(payload))}
+     Error.Client.exception(operation: operation, reason: reason, events: events(payload))}
   end
 
   defp partition_lookup?(stacktrace),

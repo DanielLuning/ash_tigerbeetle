@@ -56,7 +56,8 @@ hook, so no record of the batch reaches TigerBeetle.
   record and each join record is its own `Ash.create`, which the refusal does not hit (code
   reading, not probed).
 - The generic actions (`AshTigerBeetle.Actions.CreateTransfers`, `CreateAccounts`) write no
-  row, so the gap does not apply to them; they send a list in one request.
+  row, so the gap does not apply to them; they send a list in one request (since
+  2026-12-04, in requests of at most `request_events_max` events, ADR 0011).
 - The block also applies to bulk update and bulk destroy, from the time the changes support
   update and destroy actions. That work built it through the atomic-query marker
   ([ADR 0009](0009-a-bulk-update-is-refused-by-ashs-atomic-query-marker.md)), because Ash

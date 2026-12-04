@@ -89,5 +89,6 @@ bulk actions are not supported yet.
 * A Transfer's timestamp must be after both of its Accounts' timestamps.
 * An imported Transfer cannot have a `timeout`.
 * Each request holds at most the replica's TigerBeetle batch size (8189 events; 253 with
-  `--development`). Split a migration into requests in time order, and keep each event's
-  id, so a retry with the same ids is safe.
+  `--development`). The generic actions split a longer list into requests of
+  `request_events_max` events, in list order, so give the events in time order. Keep each
+  event's id, so a retry with the same ids is safe.

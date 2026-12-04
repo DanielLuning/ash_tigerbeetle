@@ -33,8 +33,8 @@ the same name stays as you wrote it.
 ## Several Transfers from a list argument
 
 An action can take its Transfers from a list argument of `AshTigerBeetle.Transfer`
-structs. Each element is one Transfer, in list order, in one request. On a row action,
-several elements must form one linked chain (see the next section):
+structs. Each element is one Transfer, in list order. On a row action, the elements go in
+one request, and several elements must form one linked chain (see the next section):
 
 ```elixir
 create :pay_out do
@@ -259,8 +259,8 @@ at it.
 ## Many events without a row
 
 `AshTigerBeetle.Actions.CreateTransfers` and `AshTigerBeetle.Actions.CreateAccounts` are
-generic actions. They send one request for a list argument, write no row and open no
-transaction:
+generic actions. They send a list argument in requests of the configured size (see
+"Size"), write no row and open no transaction:
 
 ```elixir
 action :send_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
@@ -294,32 +294,50 @@ new ids creates the stored events a second time.
 
 ## Size
 
-The replica sets how many events one request can hold. A larger list gets
-`AshTigerBeetle.Error.Client` with the reason `:too_much_data`, and nothing is stored. The
-extension does not split a list. The error gives the count of events of the request in its
-field `events` and in its message:
+The replica sets how many events one request can hold. The extension cannot read that
+limit: the TigerBeetle client learns it when it connects, but it does not give it to the
+application. So you set it in the app config:
 
-    TigerBeetle create_transfers failed: too_much_data (8190 events in one request)
+```elixir
+config :ash_tigerbeetle, request_events_max: 8189
+```
 
 Two limits are measured with TigerBeetle 0.17.9:
 
 * A replica in the default configuration takes 8189 Accounts or Transfers in one request.
-  8190 get `:too_much_data`.
+  8190 get `:too_much_data`. This is the default of `request_events_max`.
 * A replica started with `--development` uses a smaller TigerBeetle batch size: it takes
   253, and 254 get `:too_much_data`. `mix ash_tigerbeetle.start` always passes
-  `--development`.
+  `--development`, so set 253 in the config of the environments that use it (dev and
+  test).
 
-The extension cannot read the limit of your replica. The TigerBeetle client learns it when
-it connects, but it does not give it to the application. Keep a list that must succeed in
-one request within the limit of the smallest replica you run.
+Set the limit of the smallest replica that the environment uses. With the value:
+
+* the generic actions split their list into requests of at most that many events, one
+  request after another. A linked chain is never cut over two requests, so a chain longer
+  than the value is an input error before any request.
+* a row action sends its events in one request. More events than the value is an input
+  error before any request.
+* a lookup is split in the same way.
+
+A value higher than the limit of the replica gets `AshTigerBeetle.Error.Client` with the
+reason `:too_much_data`, and nothing of that request is stored. That is a configuration
+error: lower the value. The error gives the count of events of the request in its field
+`events` and in its message:
+
+    TigerBeetle create_transfers failed: too_much_data (8190 events in one request)
+
+When a generic action splits its list, a later request can fail as a whole after an
+earlier one was stored, for example when the client stops. The action then returns
+`{:error, _}`. Retry the same list with the same ids: the stored events answer `exists`.
 
 ## Throughput
 
 TigerBeetle's client merges calls that wait at the same time into one request. So
 concurrent single creates, for example with `Task.async_stream/3`, can share requests.
 
-The client never splits one call, and a merged request stays within the limit of the
-replica: 600 concurrent single calls to a replica with a limit of 253 are all stored, in 3
+TigerBeetle's client never splits one call, and a merged request stays within the limit
+of the replica: 600 concurrent single calls to a replica with a limit of 253 are all stored, in 3
 or more requests.
 
 Each create holds a database connection while it waits for TigerBeetle, because the call

@@ -21,7 +21,6 @@ defmodule AshTigerBeetle.Changes.Results do
   alias AshTigerBeetle.Type.ID
 
   @success [:created, :exists]
-  @lookup_max 8189
 
   @doc """
   For a row action: `{:ok, entries}` or `{:error, errors}`, with errors in index order (one
@@ -181,14 +180,11 @@ defmodule AshTigerBeetle.Changes.Results do
 
     ids = Enum.uniq(Enum.map(after_items, & &1.struct.id) ++ pending_ids)
 
-    ids
-    |> Enum.chunk_every(@lookup_max)
-    |> Enum.reduce_while({:ok, %{}}, fn chunk, {:ok, acc} ->
-      case lookup(kind, chunk) do
-        {:ok, records} -> {:cont, {:ok, Enum.into(records, acc, &{&1.id, &1})}}
-        {:error, error} -> {:halt, {:error, [error]}}
-      end
-    end)
+    # The client splits the ids into requests of at most its request size.
+    case lookup(kind, ids) do
+      {:ok, records} -> {:ok, Map.new(records, &{&1.id, &1})}
+      {:error, error} -> {:error, [error]}
+    end
   end
 
   defp lookup(:account, ids), do: Client.lookup_accounts(ids)

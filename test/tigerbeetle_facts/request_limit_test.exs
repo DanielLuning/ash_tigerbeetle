@@ -9,8 +9,9 @@ defmodule AshTigerBeetle.Facts.RequestLimitTest do
   #   * Concurrent calls never meet the limit: the client merges them into requests that
   #     each stay under it. The extension relies on this and has no batching of its own.
   #   * A lookup is limited by the size of its request, not by the create limit: one lookup
-  #     returns more records than one create request can hold. The lookup that settles a
-  #     retried chain relies on this, because it asks for up to two ids for each event.
+  #     returns more records than one create request can hold. The client still splits a
+  #     lookup at `request_events_max`, the one setting for every request (see
+  #     reads_test.exs for the lookup limit of the test replica).
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Test.Facts

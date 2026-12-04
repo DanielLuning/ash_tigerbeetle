@@ -59,6 +59,7 @@ defmodule AshTigerBeetle.Changes.Run do
 
     with {:ok, events} <- Plan.Build.build(plan, changeset, record),
          :ok <- AshTigerBeetle.Chain.check_built(kind, events),
+         :ok <- check_size(plan, events),
          {:ok, entries} <- send_events(kind, events) do
       {:ok, Ash.Resource.put_metadata(record, metadata_key(kind), entries)}
     else
@@ -98,10 +99,73 @@ defmodule AshTigerBeetle.Changes.Run do
     # and a stored success must not hide inside an error.
     with {:ok, events} <-
            Plan.Build.build_list(kind, name, Ash.ActionInput.get_argument(input, name)),
-         {:ok, results} <- request_unless_empty(kind, Enum.map(events, &elem(&1, 0))) do
+         {:ok, chunks} <- chunks(kind, name, events),
+         {:ok, results} <- request_chunks(kind, chunks) do
       AshTigerBeetle.Changes.Results.per_event(kind, events, results)
     end
   end
+
+  # A row action sends its events in one request: they are one linked chain (Transfers)
+  # or the events of one row, so they cannot be split.
+  defp check_size(plan, events) do
+    max = Client.request_events_max()
+    count = length(events)
+
+    if count <= max do
+      :ok
+    else
+      message =
+        "the action has #{count} #{noun(plan.kind)}, and one request takes at most " <>
+          "#{max} (config :ash_tigerbeetle, :request_events_max). A row action sends its " <>
+          "#{noun(plan.kind)} in one request, so it cannot split them"
+
+      {:error,
+       if(plan.list,
+         do: Ash.Error.Changes.InvalidArgument.exception(field: plan.list, message: message),
+         else: Ash.Error.Changes.InvalidChanges.exception(message: message)
+       )}
+    end
+  end
+
+  defp chunks(kind, name, events) do
+    max = Client.request_events_max()
+
+    case AshTigerBeetle.Chain.chunks(events, max) do
+      {:ok, chunks} ->
+        {:ok, chunks}
+
+      {:error, first..last//1} ->
+        {:error,
+         Ash.Error.Changes.InvalidArgument.exception(
+           field: name,
+           message:
+             "the linked chain of elements #{first}..#{last} has #{last - first + 1} " <>
+               "#{noun(kind)}, and one request takes at most #{max} (config " <>
+               ":ash_tigerbeetle, :request_events_max). A linked chain is never split over " <>
+               "two requests"
+         )}
+    end
+  end
+
+  # One request for each chunk, one after another. A chunk that fails as a whole stops the
+  # call: the chunks before it may be stored, so the outcome is unknown, and a retry with
+  # the same ids is safe.
+  defp request_chunks(kind, chunks) do
+    chunks
+    |> Enum.reduce_while({:ok, []}, fn chunk, {:ok, acc} ->
+      case request(kind, Enum.map(chunk, &elem(&1, 0))) do
+        {:ok, results} -> {:cont, {:ok, [results | acc]}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, parts} -> {:ok, parts |> Enum.reverse() |> Enum.concat()}
+      error -> error
+    end
+  end
+
+  defp noun(:account), do: "Accounts"
+  defp noun(:transfer), do: "Transfers"
 
   @doc "The options of the generic actions."
   def generic_options, do: @generic_options

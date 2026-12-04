@@ -15,8 +15,11 @@ defmodule AshTigerBeetle.Actions.CreateAccounts do
 
   ## Behaviour
 
-  The action sends one `create_accounts` request with the elements in list order, and
-  opens no database transaction. A `nil` or empty list sends no request.
+  The action sends the elements in list order, in `create_accounts` requests of at most
+  `config :ash_tigerbeetle, :request_events_max` events (see `AshTigerBeetle.Client`), one
+  request after another. It never cuts a linked chain over two requests: a chain longer
+  than that value is an input error, and nothing is sent. It opens no database
+  transaction. A `nil` or empty list sends no request.
 
   The action returns one result for each Account, in list order, so that a stored event
   is never hidden inside the error of another event:
