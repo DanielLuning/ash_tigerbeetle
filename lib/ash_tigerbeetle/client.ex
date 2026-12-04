@@ -92,15 +92,21 @@ defmodule AshTigerBeetle.Client do
   @doc """
   The most events (or ids) that the client sends in one request: the app config
   `:request_events_max`, or 8189. See "Request size" in the module docs.
+
+  The value must be an integer from 1 to 8189: no TigerBeetle replica takes more than 8189
+  events in one request. The client checks it when it starts, so a wrong value stops the
+  boot. The check cannot find a value that is too high for the replica (no API gives the
+  replica's limit); that value gets `too_much_data` at the first large request.
   """
   def request_events_max do
     case Application.get_env(:ash_tigerbeetle, :request_events_max, @request_events_max) do
-      max when is_integer(max) and max > 0 ->
+      max when is_integer(max) and max in 1..@request_events_max//1 ->
         max
 
       other ->
         raise ArgumentError,
-              "config :ash_tigerbeetle, :request_events_max must be a positive integer, " <>
+              "config :ash_tigerbeetle, :request_events_max must be an integer from 1 to " <>
+                "#{@request_events_max} (no TigerBeetle replica takes more in one request), " <>
                 "got: #{inspect(other)}"
     end
   end
@@ -125,6 +131,8 @@ defmodule AshTigerBeetle.Client do
   @impl Supervisor
   def init(opts) do
     name = opts[:name]
+    # A wrong value stops the boot, not the first request.
+    _ = request_events_max()
 
     connection_opts =
       [

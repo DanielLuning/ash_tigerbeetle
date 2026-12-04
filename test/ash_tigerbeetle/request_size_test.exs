@@ -20,7 +20,7 @@ defmodule AshTigerBeetle.RequestSizeTest do
 
     on_exit(fn ->
       # A test that blocks the client leaves it open for the next test.
-      wait_open(50)
+      wait_open(150)
 
       case before do
         {:ok, value} -> Application.put_env(:ash_tigerbeetle, :request_events_max, value)
@@ -90,12 +90,26 @@ defmodule AshTigerBeetle.RequestSizeTest do
       assert Client.request_events_max() == 8189
     end
 
-    test "must be a positive integer" do
-      max!(0)
+    test "must be an integer from 1 to 8189" do
+      for value <- [0, 8190, "253", nil] do
+        max!(value)
 
-      assert_raise ArgumentError, ~r/request_events_max must be a positive integer/, fn ->
-        Client.request_events_max()
+        assert_raise ArgumentError,
+                     ~r/request_events_max must be an integer from 1 to 8189/,
+                     fn ->
+                       Client.request_events_max()
+                     end
       end
+    end
+
+    test "a wrong value stops the client at start" do
+      max!(0)
+      Process.flag(:trap_exit, true)
+
+      assert {:error, {%ArgumentError{message: message}, _}} =
+               Client.start_link(name: :"client_#{System.unique_integer([:positive])}")
+
+      assert message =~ "request_events_max"
     end
   end
 
@@ -123,6 +137,41 @@ defmodule AshTigerBeetle.RequestSizeTest do
   end
 
   describe "a generic create action" do
+    test "with Accounts splits its list and never cuts a linked chain" do
+      ledger = fresh_ledger()
+      max!(3)
+
+      accounts =
+        for flags <- [[], [:linked], [:linked], [], [:linked], []],
+            do: %{id: ID.generate(), ledger: ledger, code: 1, flags: flags}
+
+      me = self()
+      ref = make_ref()
+
+      :telemetry.attach(
+        ref,
+        [:ash_tigerbeetle, :client, :request, :start],
+        fn _, _, meta, _ ->
+          if meta.caller == me and meta.operation == :create_accounts,
+            do: send(me, {ref, meta.events})
+        end,
+        nil
+      )
+
+      result =
+        try do
+          run(:create_accounts, %{accounts: accounts})
+        after
+          :telemetry.detach(ref)
+        end
+
+      # Groups of 1, 3 and 2 events: the requests hold 1, 3 and 2.
+      assert collect(ref, []) == [1, 3, 2]
+      assert {:ok, results} = result
+      assert Enum.map(results, & &1.id) == Enum.map(accounts, & &1.id)
+      assert Enum.all?(results, &(&1.status == :created))
+    end
+
     test "splits its list into requests and never cuts a linked chain" do
       ledger = fresh_ledger()
       [a, b] = for _ <- 1..2, do: account!(ledger)
@@ -210,10 +259,19 @@ defmodule AshTigerBeetle.RequestSizeTest do
       assert {:error, error} = run(:create_transfers, %{transfers: list})
 
       assert %Error.Client{reason: :client_release_too_high, events: 2} =
-               hd(error.errors)
+               client_error = hd(error.errors)
 
-      # The client polls the cluster and opens again after about one second.
-      wait_open(50)
+      # The error keeps the results of the first request; the last two events are unknown.
+      first_two = list |> Enum.take(2) |> Enum.map(& &1.id)
+
+      assert [%CreateTransferResult{status: :created}, %CreateTransferResult{status: :created}] =
+               client_error.results
+
+      assert Enum.map(client_error.results, & &1.id) == first_two
+
+      # The client polls the cluster and opens again after about one second; the wait allows
+      # 15 seconds for a slow runner.
+      wait_open(150)
       assert lookup(:account, b).credits_posted == 2
 
       assert {:ok, results} = run(:create_transfers, %{transfers: list})
@@ -266,6 +324,22 @@ defmodule AshTigerBeetle.RequestSizeTest do
 
       assert message =~ "the action has 3 Transfers"
       assert Ash.read!(Wallet) == []
+    end
+
+    test "with a list argument over the limit is refused in the changeset, before the write" do
+      ledger = fresh_ledger()
+      [a, b] = for _ <- 1..2, do: account!(ledger)
+      max!(2)
+
+      changeset =
+        Ash.Changeset.for_create(Wallet, :fund_many, %{
+          ledger: ledger,
+          deposit: 1,
+          transfers: chain(3, ledger, a, b)
+        })
+
+      refute changeset.valid?
+      assert [%Ash.Error.Changes.InvalidArgument{field: :transfers}] = changeset.errors
     end
   end
 

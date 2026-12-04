@@ -16,6 +16,13 @@ defmodule AshTigerBeetle.Error.Client do
       * `:connection_stopped` - the client stopped while the request was pending, so the
         request may have been committed. A retry with the same ids is safe.
 
+    * `:results` - only from a generic create action (`AshTigerBeetle.Actions.CreateTransfers`,
+      `CreateAccounts`) that split its list into several requests: the results of the
+      requests that were answered before this one failed, one for each event, in list order,
+      in the same form as the action's own results. They start at the first element of the
+      list; the events after them have an unknown outcome. `[]` when the first request
+      failed; `nil` for every other call. Retry the whole list with the same ids.
+
   While the client is blocked after a release mismatch, every call fails at once with the
   release status as the reason, and nothing is sent.
 
@@ -34,7 +41,7 @@ defmodule AshTigerBeetle.Error.Client do
   The error class is `:framework`.
   """
 
-  use Splode.Error, fields: [:operation, :reason, :events], class: :framework
+  use Splode.Error, fields: [:operation, :reason, :events, :results], class: :framework
 
   @lookups [:lookup_accounts, :lookup_transfers]
   @counted [:create_accounts, :create_transfers | @lookups]

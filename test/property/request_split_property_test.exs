@@ -5,7 +5,10 @@ defmodule AshTigerBeetle.Property.RequestSplitTest do
   #   * the split itself: the requests hold every event once and in order, each is at most
   #     the limit, and no request ends inside a linked chain;
   #   * on the replica: a split list gives the same result for each event as the same list
-  #     sent in one request, and each request of the split is at most the limit.
+  #     sent in one request, and each request of the split is at most the limit. The list
+  #     mixes events whose result depends on earlier events: a pending Transfer and its post
+  #     (possibly in a later request), debits from an Account with a limit flag, and a chain
+  #     that was stored before (answered `exists`, then settled by a lookup).
   #
   # The tests change the app config, so the module is not async.
   use AshTigerBeetle.Test.DataCase, async: false
@@ -78,17 +81,36 @@ defmodule AshTigerBeetle.Property.RequestSplitTest do
 
   defp linked?({struct, _, _}), do: struct.flags.linked
 
+  # The groups of the replica property: plain events and chains (with a bad event), a
+  # pending Transfer, a post of the latest earlier pending Transfer, a debit from an Account
+  # with a limit flag, and a chain stored before the call.
+  defp mixed_gen do
+    list(
+      frequency([
+        {4, let({size, bad} <- {integer(1, 4), oneof([nil, nil, 0])}, do: {:plain, size, bad})},
+        {1, exactly(:pending)},
+        {1, exactly(:post)},
+        {2, exactly(:limited)},
+        {1, let(size <- integer(1, 3), do: {:retry, size})}
+      ])
+    )
+  end
+
+  defp group_size({:plain, size, _bad}), do: size
+  defp group_size({:retry, size}), do: size
+  defp group_size(_single), do: 1
+
   test "a split list gives the same result for each event as one request" do
+    seen = :ets.new(:statuses, [:set, :public])
+
     property =
-      forall {groups, max} <- {non_empty(groups_gen()), integer(1, 8)} do
-        longest = groups |> Enum.map(&elem(&1, 0)) |> Enum.max()
+      forall {groups, max} <- {non_empty(mixed_gen()), integer(1, 8)} do
+        longest = groups |> Enum.map(&group_size/1) |> Enum.max()
         max = Kernel.max(max, longest)
 
-        ledger = fresh_ledger()
-        [a, b] = for _ <- 1..2, do: account!(ledger)
-
-        split = send_list(groups, ledger, a, b, max)
-        whole = send_list(groups, ledger, a, b, 8189)
+        split = send_list(groups, max)
+        whole = send_list(groups, 8189)
+        for {_, status} <- statuses(split.results), do: :ets.insert(seen, {status})
 
         statuses(split.results) == statuses(whole.results) and
           Enum.all?(split.sizes, &(&1 <= max)) and length(whole.sizes) == 1 and
@@ -96,25 +118,53 @@ defmodule AshTigerBeetle.Property.RequestSplitTest do
       end
 
     assert quickcheck(property, numtests: runs(), max_size: 12)
+
+    # The cases whose result depends on earlier events occur. With 50 runs (CI on each
+    # push) each status occurs in nearly every run of the suite.
+    statuses = seen |> :ets.tab2list() |> Enum.map(&elem(&1, 0))
+
+    for status <- [:created, :exists, :exceeds_credits, :linked_event_failed],
+        do: assert(status in statuses, "no #{status} in #{runs()} runs")
   end
 
-  defp send_list(groups, ledger, a, b, max) do
-    Application.put_env(:ash_tigerbeetle, :request_events_max, max)
+  # Each run has its own Accounts and ids, so the two runs of one case do not meet.
+  defp send_list(groups, max) do
+    ledger = fresh_ledger()
+    [a, b] = for _ <- 1..2, do: account!(ledger)
+    limited = account!(ledger, %TigerBeetlex.AccountFlags{debits_must_not_exceed_credits: true})
+    run!([event(ledger, b, limited, [], amount: 2)], 8189)
 
-    list =
-      Enum.flat_map(groups, fn {size, bad} ->
-        for i <- 0..(size - 1) do
-          %{
-            id: ID.generate(),
-            debit_account_id: a,
-            credit_account_id: if(i == bad, do: ID.generate(), else: b),
-            amount: 1,
-            ledger: ledger,
-            code: 1,
-            flags: if(i < size - 1, do: [:linked], else: [])
-          }
-        end
+    {list, _pending} =
+      Enum.flat_map_reduce(groups, nil, fn
+        {:plain, size, bad}, pending ->
+          events =
+            for i <- 0..(size - 1) do
+              to = if i == bad, do: ID.generate(), else: b
+              event(ledger, a, to, if(i < size - 1, do: [:linked], else: []))
+            end
+
+          {events, pending}
+
+        :pending, _pending ->
+          event = event(ledger, a, b, [:pending])
+          {[event], event.id}
+
+        :post, nil ->
+          {[event(ledger, a, b, [])], nil}
+
+        :post, pending ->
+          {[event(ledger, a, b, [:post_pending_transfer], pending_id: pending)], nil}
+
+        :limited, pending ->
+          {[event(ledger, limited, b, [])], pending}
+
+        {:retry, size}, pending ->
+          chain = for i <- 1..size, do: event(ledger, a, b, if(i < size, do: [:linked], else: []))
+          run!(chain, 8189)
+          {chain, pending}
       end)
+
+    Application.put_env(:ash_tigerbeetle, :request_events_max, max)
 
     me = self()
     ref = make_ref()
@@ -139,6 +189,32 @@ defmodule AshTigerBeetle.Property.RequestSplitTest do
       end
 
     %{results: results, sizes: sizes(ref, [])}
+  end
+
+  defp event(ledger, from, to, flags, extra \\ []) do
+    Map.merge(
+      %{
+        id: ID.generate(),
+        debit_account_id: from,
+        credit_account_id: to,
+        amount: 1,
+        ledger: ledger,
+        code: 1,
+        flags: flags
+      },
+      Map.new(extra)
+    )
+  end
+
+  defp run!(list, max) do
+    Application.put_env(:ash_tigerbeetle, :request_events_max, max)
+
+    {:ok, results} =
+      Wallet
+      |> Ash.ActionInput.for_action(:create_transfers, %{transfers: list})
+      |> Ash.run_action()
+
+    true = Enum.all?(results, &match?(%AshTigerBeetle.CreateTransferResult{}, &1))
   end
 
   defp sizes(ref, acc) do
