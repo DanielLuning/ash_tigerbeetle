@@ -18,6 +18,10 @@ defmodule AshTigerBeetle.Facts.ReadsTest do
   #     8190 get `too_much_data` (measured on 2026-12-04 with a native replica without
   #     `--development`; not in this suite, which runs only the test replica). So the value
   #     of `request_events_max` for each replica is also safe for its lookups.
+  #   * A read record sent again as a create: TigerBeetle checks `timestamp` before it looks
+  #     for the id, so the stored timestamp gets `timestamp_must_be_zero`, not `exists`. It
+  #     checks the balances of an Account after it finds the id, so the stored balances
+  #     pass with `exists`. The docs of AshTigerBeetle.Account and Transfer rely on this.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Test.Facts
@@ -137,6 +141,34 @@ defmodule AshTigerBeetle.Facts.ReadsTest do
     filter = &%AccountFilter{account_id: a, limit: &1, flags: @both}
     assert count(Connection.get_account_transfers(conn, filter.(8189))) == 8189
     assert {:error, :too_much_data} = Connection.get_account_transfers(conn, filter.(8190))
+  end
+
+  test "a read record sent again: the timestamp is refused, the balances pass", %{
+    conn: conn,
+    a: a,
+    b: b
+  } do
+    {:ok, [account]} = Connection.lookup_accounts(conn, [a])
+    assert account.debits_posted > 0
+
+    assert {:ok, [%{status: :timestamp_must_be_zero}]} =
+             Connection.create_accounts(conn, [account])
+
+    assert {:ok, [%{status: :exists}]} =
+             Connection.create_accounts(conn, [%{account | timestamp: 0}])
+
+    {:ok, [transfer | _]} =
+      Connection.get_account_transfers(conn, %AccountFilter{
+        account_id: b,
+        limit: 1,
+        flags: @both
+      })
+
+    assert {:ok, [%{status: :timestamp_must_be_zero}]} =
+             Connection.create_transfers(conn, [transfer])
+
+    assert {:ok, [%{status: :exists}]} =
+             Connection.create_transfers(conn, [%{transfer | timestamp: 0}])
   end
 
   test "one lookup takes 2031 ids on the test replica", %{conn: conn} do

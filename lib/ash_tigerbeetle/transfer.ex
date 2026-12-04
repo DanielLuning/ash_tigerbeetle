@@ -24,6 +24,13 @@ defmodule AshTigerBeetle.Transfer do
   field. A map with a key that is not a field is refused, so a misspelled key cannot
   send its field as 0. You set `linked` yourself; on a row action several Transfers must
   be one linked chain (`AshTigerBeetle.Changes.CreateTransfers`).
+
+  The reads of the extension return the same struct, with every field as TigerBeetle
+  stored it. A zero `pending_id`, `user_data_128`, `ledger` or `code` is `nil` there, the
+  reverse of the request rule; the other fields keep 0, and `flags` lists the set flags.
+  To send a read Transfer again (for example as a retry), set `timestamp` to `nil`:
+  TigerBeetle refuses a create with a timestamp (`timestamp_must_be_zero`), unless the
+  Transfer is `imported`.
   """
 
   use Ash.TypedStruct

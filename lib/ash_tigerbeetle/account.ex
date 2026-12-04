@@ -24,6 +24,14 @@ defmodule AshTigerBeetle.Account do
   On a request, a `nil` field is 0 (no flags for `flags`), as TigerBeetle reads a missing
   field. A map with a key that is not a field is refused, so a misspelled key cannot
   send its field as 0.
+
+  The reads of the extension return the same struct, with every field as TigerBeetle
+  stored it. A zero `user_data_128`, `ledger` or `code` is `nil` there, the reverse of the
+  request rule; the other fields keep 0, and `flags` lists the set flags. To send a read
+  Account again (for example as a retry), set `timestamp` to `nil`: TigerBeetle refuses a
+  create with a timestamp (`timestamp_must_be_zero`), unless the Account is `imported`.
+  The read balances can stay: TigerBeetle finds the stored Account before it checks them
+  (TigerBeetle 0.17.9).
   """
 
   use Ash.TypedStruct
