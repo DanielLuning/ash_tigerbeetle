@@ -1,7 +1,7 @@
 defmodule AshTigerBeetle.Test.Facts do
   @moduledoc false
-  # Helpers for the TigerBeetle facts suite (design.md section 13, item 17): raw
-  # tigerbeetlex only, no Ash and no extension code.
+  # Helpers for the TigerBeetle facts suite: raw tigerbeetlex only, no Ash and no extension
+  # code.
 
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 

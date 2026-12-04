@@ -1,7 +1,7 @@
 defmodule AshTigerBeetle.Changes.ErrorOrderTest do
-  # research-6je.48: an action returns the errors of all failed events in index order,
-  # inside one Ash Invalid error (design.md section 6, item 7), on a row action as on the
-  # generic action. Found by the S6 property suite: a row action returned [2, 1].
+  # An action returns the errors of all failed events in index order, inside one Ash Invalid
+  # error, on a row action as on the generic action. A row action once returned [2, 1]:
+  # Ash's add_error/2 puts each element of a list at the front.
   use AshTigerBeetle.Test.DataCase, async: true
 
   alias AshTigerBeetle.ID
@@ -57,7 +57,7 @@ defmodule AshTigerBeetle.Changes.ErrorOrderTest do
   test "the generic action returns its refusals in index order", ctx do
     retry = reused_chain(ctx)
 
-    # One result for each event (research-6je.46), in list order.
+    # One result for each event, in list order.
     assert {:ok, results} =
              Wallet
              |> Ash.ActionInput.for_action(:create_transfers, %{transfers: retry})

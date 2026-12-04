@@ -1,7 +1,7 @@
 defmodule Bench.Ledger.Guarded do
   @moduledoc false
-  # The policy case (design.md section 8, item 6; research-o7a.23): the generic action
-  # behind Ash.Policy.Authorizer with one simple check. Reported without a target.
+  # The policy case: the generic action behind Ash.Policy.Authorizer with one simple check.
+  # Reported without a target.
   use Ash.Resource,
     domain: Bench.Ledger,
     data_layer: AshPostgres.DataLayer,

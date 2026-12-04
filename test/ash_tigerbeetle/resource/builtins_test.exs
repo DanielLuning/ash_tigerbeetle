@@ -1,6 +1,6 @@
 defmodule AshTigerBeetle.Resource.BuiltinsTest do
-  # research-6je.31: change create_transfers(...) and change create_accounts(...) in a
-  # resource with the AshTigerBeetle.Resource extension.
+  # `change create_transfers(...)` and `change create_accounts(...)` in a resource with the
+  # AshTigerBeetle.Resource extension.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Changes.CreateAccounts

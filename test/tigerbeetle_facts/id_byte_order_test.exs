@@ -1,5 +1,6 @@
 defmodule AshTigerBeetle.Facts.IdByteOrderTest do
-  # Fact: design.md section 4.3.1, item 2 (research-o7a.30). Last checked on 0.17.9.
+  # Fact: the id type reverses the bytes of the u128 for tigerbeetlex, which takes
+  # little-endian 16-byte binaries. Last checked on 0.17.9.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Test.Facts

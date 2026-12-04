@@ -1,8 +1,8 @@
 defmodule Bench.Replica do
   @moduledoc false
-  # The run's own TigerBeetle replica (design.md section 8, item 8): a labelled Podman
-  # container on a new labelled volume, formatted and started without --development, so
-  # the batch size is the production one (8189 events; probe, research-6je.3.1). Removed
+  # The run's own TigerBeetle replica: a labelled Podman container on a new labelled
+  # volume, formatted and started without --development, so the batch size is the
+  # production one (8189 events, found by a probe). Removed
   # at the end; leftovers of a crashed run are removed at the next start. One run at a
   # time, guarded by a lock file that holds the OS pid of the run.
 
@@ -78,7 +78,7 @@ defmodule Bench.Replica do
   @doc """
   Sends 8189 and then 8190 Accounts on a ledger of their own through `create_fun` (a
   function that takes a list of TigerBeetlex.Account) and records the result. Measured,
-  not assumed, because a replica with --development takes only 253 (research-6je.2.4).
+  not assumed, because a replica with --development takes only 253.
   """
   def check_batch_size(%__MODULE__{} = replica, create_fun) do
     ledger = 4_000_000_001

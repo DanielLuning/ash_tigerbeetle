@@ -18,13 +18,14 @@ defmodule AshTigerBeetle.Actions.CreateAccounts do
   The action sends one `create_accounts` request with the elements in list order, and
   opens no database transaction. A `nil` or empty list sends no request.
 
-  The action returns one result for each Account, in list order (research-6je.46):
+  The action returns one result for each Account, in list order, so that a stored event
+  is never hidden inside the error of another event:
 
     * a stored Account: an `AshTigerBeetle.CreateAccountResult` (`id`, `timestamp`,
       `status`), with status `:created` or `:exists`, the same entries that the change puts
       in the record metadata;
     * an Account that was not stored: the `AshTigerBeetle.Error.CreateAccount` that names it
-      (`id`, `status`, `index`, `chain`, `path: [argument, index]`; research-6je.35). Every
+      (`id`, `status`, `index`, `chain`, `path: [argument, index]`). Every
       event of a failed linked chain is refused: the cause with its status, the others
       with `:linked_event_failed`.
 

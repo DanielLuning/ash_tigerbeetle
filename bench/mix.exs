@@ -1,7 +1,7 @@
 defmodule AshTigerBeetleBench.MixProject do
   use Mix.Project
 
-  # The benchmark harness (design.md section 8). A separate project: the library does not
+  # The benchmark harness. A separate project: the library does not
   # depend on it, and `mix test` in the root does not compile it.
   def project do
     [

@@ -54,7 +54,7 @@ defmodule AshTigerBeetle.Account do
            [f, Atom.to_string(f)]
          end)
 
-  # A misspelled key would otherwise be dropped, and its field sent as 0 (Daniel, research-6je.2.1).
+  # A misspelled key would otherwise be dropped, and its field sent as 0.
   # cast_input/2 calls new/1, so the check covers action arguments and direct calls.
   def new(fields) when (is_map(fields) and not is_struct(fields)) or is_list(fields) do
     case fields |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 in @known)) do

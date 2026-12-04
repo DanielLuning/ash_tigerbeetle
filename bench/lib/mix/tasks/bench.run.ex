@@ -9,7 +9,7 @@ defmodule Mix.Tasks.Bench.Run do
       mix bench.run --only "N=8189"   # only the cases whose name contains the text
       mix bench.run --rounds 5 --calls 5
 
-  Report only, no gate (design.md section 8, item 4).
+  Report only, no gate: run it by hand before a release and after a change to a hot path.
   """
   use Mix.Task
 

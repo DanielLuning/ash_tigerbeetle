@@ -1,8 +1,8 @@
 defmodule Bench.Preflight do
   @moduledoc false
-  # The preflight of design.md section 8, item 8: enough disk and memory where the
-  # containers run, one bench run at a time, and no crowd of other TigerBeetle replicas.
-  # It names the containers it finds and never stops a container it did not create.
+  # The preflight: enough disk and memory where the containers run, one bench run at a time,
+  # and no crowd of other TigerBeetle replicas. It names the containers it finds and never
+  # stops a container it did not create.
 
   alias Bench.Podman
 

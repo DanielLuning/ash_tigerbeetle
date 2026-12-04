@@ -1,5 +1,8 @@
 defmodule Recipes.CurrencyExchangeTest do
-  # R1 (research-6je.17): https://docs.tigerbeetle.com/coding/recipes/currency-exchange/
+  # TigerBeetle's currency-exchange recipe:
+  # https://docs.tigerbeetle.com/coding/recipes/currency-exchange/
+  # Two linked Transfers on two ledgers move money through a liquidity Account on each
+  # ledger; a third Transfer can take a spread.
   use Recipes.DataCase, async: true
 
   require Ash.Expr
@@ -103,7 +106,7 @@ defmodule Recipes.CurrencyExchangeTest do
     assert {:error, %Ash.Error.Invalid{errors: [error]}} =
              Recipes.exchange_with_spread(input(ctx, %{source_amount: 19_995, spread: 10}))
 
-    # The spread (index 1) takes A1 past its credits.
+    # The spread (index 1) takes the source Account (ctx.a1) past its credits.
     assert %Error.CreateTransfer{status: :exceeds_credits, index: 1, chain: 0..2} = error
     assert_account(ctx.l2, debits_posted: 0)
     assert_account(ctx.a2, credits_posted: 0)
@@ -147,7 +150,7 @@ defmodule Recipes.CurrencyExchangeTest do
       assert %{source_amount: 10_000} = Ash.get!(Recipes.CurrencyExchange, ctx.retry.id)
     end
 
-    # research-6je.29: the retry pattern of ids.md ("Retries"), passed on the call. The row
+    # The retry pattern of ids.md ("Retries"), passed on the call. The row
     # keeps its values, and the app's comparison refuses any changed stored input.
     test "the documented pattern: the same input gives exists, other input an error", ctx do
       condition =

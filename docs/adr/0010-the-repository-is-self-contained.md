@@ -31,6 +31,26 @@ ticket can go away while the code stays.
   decision-record number outside this folder, or the name of a design document. The
   clean-up is complete when that test finds nothing.
 
+## Update 2026-12-03: the clean-up is done, and the check is wider
+
+The clean-up removed each pointer from the tracked files, and the check is the test
+`test/ash_tigerbeetle/self_contained_test.exs`. The check also fails on two kinds of pointer
+that the decision did not name, because they point into the same private documents:
+
+- a step label of the plan of the build: a capital letter and a number;
+- a section number or an item number of the design, also when the text does not name the
+  design document.
+
+The check reads the decision records too: a record can name another record, but it cannot
+name a ticket, a design document or a step. A value that looks like a step label (an
+Account name of a TigerBeetle recipe) gets another name in the text. A real word that
+cannot get another name goes into an allow list in the test, which is empty on this date.
+The check also reads the tracked paths and the module names, because a migration took its
+file name and its module name from the step that generated it. The migrations now have names
+in words; each keeps its version number, which is the only part that Ecto stores. The record of the
+recipe reviews (`examples/recipes/REVIEW.md`) left the repository, because it was a record
+of the build and not a document for a user or a contributor.
+
 ## Considered options
 
 - **Remove the pointers only from the text that a user reads** (messages, public module

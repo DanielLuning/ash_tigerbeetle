@@ -1,8 +1,9 @@
 defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   @moduledoc false
-  # Refuses every data layer but AshPostgres (ADR 0001), compiles the field plan of each
-  # Account and Transfer change into its options (design.md section 9, item 13), and declares
-  # the record metadata the changes put on each action with a change (research-6je.35).
+  # Refuses every data layer but AshPostgres, compiles the field plan of each Account and
+  # Transfer change into its options, so that an error in a spec stops the build and the run
+  # step reads a finished plan, and declares the record metadata the changes put on each
+  # action with a change.
 
   use Spark.Dsl.Transformer
 
@@ -16,7 +17,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     AshTigerBeetle.Actions.CreateTransfers => :transfer
   }
 
-  # research-6je.35: the typed results the changes put in the record metadata.
+  # The typed results the changes put in the record metadata.
   @results %{
     account: AshTigerBeetle.CreateAccountResult,
     transfer: AshTigerBeetle.CreateTransferResult
@@ -30,7 +31,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
         "AshTigerBeetle.Changes.CreateTransfers sent, in list order."
   }
 
-  # research-6je.45 (ADR 0005): see the opt-in clause in check_transfer_changes/3.
+  # See the opt-in clause in check_transfer_changes/3.
   @post_action_message """
   allow_post_action_authorization? true is refused on an action with \
   AshTigerBeetle.Changes.CreateTransfers: Ash would run the policy check after the Transfer \
@@ -38,9 +39,9 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   check on the changeset, or a simple check that looks up related data before the action.\
   """
 
-  # research-6je.49: the ledger is immutable, and a destroy action deletes the row that holds
+  # The ledger is immutable, and a destroy action deletes the row that holds
   # the ids of its events. A soft destroy (soft?: true) keeps the row, but is refused too: one
-  # rule (Daniel, 2026-12-01).
+  # rule.
   @destroy_message """
   AshTigerBeetle changes go in create and update actions, not in destroy actions. A stored \
   event is immutable, and a destroy action deletes the row that holds the ids of its events. \
@@ -113,8 +114,8 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
            path: [:data_layer],
            message: """
            AshTigerBeetle.Resource needs the AshPostgres data layer, got: #{inspect(other)}.
-           Only a database transaction can roll back the row when TigerBeetle refuses an event
-           (ADR 0001). Other data layers are not supported yet.
+           Only a database transaction can roll back the row when TigerBeetle refuses an event.
+           Other data layers are not supported yet.
            """
          )}
     end
@@ -207,8 +208,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
              "Transfers in one change as one linked chain"
          )}
 
-      # research-6je.34, item 2 (Daniel, 2026-12-01): one Account change for each action,
-      # as for Transfers.
+      # One Account change for each action, as for Transfers.
       account_changes > 1 ->
         {:error,
          error(
@@ -225,7 +225,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
         {:error,
          error(resource, action, "AshTigerBeetle.Changes.CreateTransfers: " <> Chain.message())}
 
-      # research-6je.45 (ADR 0005): with the opt-in, Ash runs a deferred policy check after
+      # With the opt-in, Ash runs a deferred policy check after
       # the after_action hooks, so a Transfer would stay while the row rolls back. The
       # Account change keeps the opt-in: an unreferenced Account is normal.
       plans != [] and Map.get(action, :allow_post_action_authorization?, false) ->
@@ -236,16 +236,16 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     end
   end
 
-  # research-6je.34, item 1 (Daniel, 2026-12-01): the Transfer change runs last. A change
+  # The Transfer change runs last. A change
   # after it adds its after_action hook after the Transfer change's hook, so it runs after
   # TigerBeetle stored the Transfers, and when it fails the row rolls back while the
-  # Transfers stay (ADR 0002, a step after the Transfer change). No exemptions: a reorder
+  # Transfers stay: TigerBeetle has no rollback. No exemptions: a reorder
   # always works. A validation after it is allowed. An Account change is not checked: an
   # unreferenced Account is normal.
   #
   # An emit (Ash signals) is a change here: Ash.Resource.Transformers.ResolveEmits replaces
   # each non-dynamic emit in place by an Ash.Resource.Change.EmitSignal change, whose opts
-  # carry the emit's phase. Daniel, 2026-12-01 (after the build): only an emit in phase
+  # carry the emit's phase. Only an emit in phase
   # :after_action (Ash's default) is refused after the Transfer change. Its listener runs in
   # an after_action hook after the Transfer change's hook, and a failed listener rolls back
   # the row (a probe on b9d51d4). A :before_action emit runs before any after_action hook,
@@ -274,7 +274,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     "AshTigerBeetle.Changes.CreateTransfers must be the last change of the action, but the " <>
       "emit of #{inspect(opts[:signal_module])} #{inspect(opts[:signal])} comes after it in " <>
       "phase :after_action. Its listener runs after TigerBeetle stored the Transfers, and " <>
-      "when it fails, the row rolls back while the Transfers stay (ADR 0002). Move the emit " <>
+      "when it fails, the row rolls back while the Transfers stay. Move the emit " <>
       "before the Transfer change; an emit in phase :before_action or :after_transaction may " <>
       "stay after it"
   end
@@ -282,11 +282,11 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   defp after_transfers_message(%Ash.Resource.Change{change: {module, _opts}}) do
     "AshTigerBeetle.Changes.CreateTransfers must be the last change of the action, but " <>
       "#{inspect(module)} comes after it. A later change runs after TigerBeetle stored the " <>
-      "Transfers, and when it fails, the row rolls back while the Transfers stay (ADR 0002). " <>
+      "Transfers, and when it fails, the row rolls back while the Transfers stay. " <>
       "Move #{inspect(module)} before the Transfer change; a validation may stay after it"
   end
 
-  # research-6je.35 (Daniel, 2026-12-01): each action with a change declares the record
+  # Each action with a change declares the record
   # metadata the change puts (AshTigerBeetle.Changes.Run.metadata_key/1), with the typed
   # results, so Ash.Resource.Info and API extensions see it. A declaration the user wrote
   # with the same name stays as written.
@@ -334,7 +334,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
 
         lookup = &lookup(dsl, action, &1)
 
-        # research-6je.33: the defaults go into the specs first, so every later check (the
+        # The defaults go into the specs first, so every later check (the
         # plan, one linked chain, the verifier's warnings) and the run step see full specs.
         with :ok <- known_options(opts, option),
              {:ok, specs} <-

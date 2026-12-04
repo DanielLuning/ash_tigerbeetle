@@ -1,7 +1,7 @@
 defmodule AshTigerBeetle.Changes.BulkBlockTest do
-  # S2.2: Ash bulk create is refused until it is researched (research-6je.26). In a bulk
-  # create Ash rolls back the rows of the whole batch on one record's error, while
-  # TigerBeetle keeps the events it stored for the other records.
+  # Ash bulk create is refused until it is researched. In a bulk create Ash rolls back the rows of
+  # the whole batch on one record's error, while TigerBeetle keeps the events it stored for the
+  # other records.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]

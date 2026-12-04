@@ -1,5 +1,8 @@
 defmodule Recipes.AccountClosingTest do
-  # R3 (research-6je.19): https://docs.tigerbeetle.com/coding/recipes/close-account/
+  # TigerBeetle's close-account recipe:
+  # https://docs.tigerbeetle.com/coding/recipes/close-account/
+  # A linked balancing Transfer moves the balance, and a pending closing Transfer closes the
+  # Account; a void of the closing Transfer opens it again.
   use Recipes.DataCase, async: true
 
   alias AshTigerBeetle.Error

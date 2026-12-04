@@ -1,6 +1,8 @@
 defmodule Recipes.ConditionalPaymentTest do
-  # R4 (research-6je.20):
+  # TigerBeetle's balance-conditional-transfers recipe:
   # https://docs.tigerbeetle.com/coding/recipes/balance-conditional-transfers/
+  # A payment goes through only when the source balance reaches a threshold: a pending check
+  # Transfer of the threshold, its void and the payment, linked.
   use Recipes.DataCase, async: true
 
   alias AshTigerBeetle.Error

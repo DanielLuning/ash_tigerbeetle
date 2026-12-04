@@ -44,7 +44,8 @@ end
 * To post the whole amount, send `amount: AshTigerBeetle.Type.Amount.amount_max()`. An
   amount of 0 posts 0 and still resolves the hold. A void with amount 0 voids the whole amount.
 * **The timeout is the backstop.** The hold is stored when the action that wrote it
-  commits; if the row rolls back after TigerBeetle stored the hold (ADR 0002), nothing
+  commits. If the row rolls back after TigerBeetle stored the hold (for example, the commit
+  fails), the hold stays, because TigerBeetle does not roll back with the row, and nothing
   posts or voids it. A `timeout` (in seconds) releases it then. Choose it longer than your
   slowest normal capture. A post after the timeout gets `pending_transfer_expired`.
   A static pending Transfer with no `timeout` source gives a compile warning, unless it

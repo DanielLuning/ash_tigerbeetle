@@ -1,6 +1,8 @@
 defmodule Recipes.OrderTest do
-  # R8 (research-6je.24):
+  # TigerBeetle's correcting-transfers recipe:
   # https://docs.tigerbeetle.com/coding/recipes/correcting-transfers/
+  # A correction is a new Transfer back, never a change to a stored one; a code tells the
+  # correction from the payment, and one user_data_128 holds the history of the order.
   use Recipes.DataCase, async: true
 
   alias AshTigerBeetle.Error
@@ -92,10 +94,9 @@ defmodule Recipes.OrderTest do
     assert %{amount: 10_000, fee: 50} = Ash.get!(Recipes.Order, ctx.order.id)
   end
 
-  # Found in R8 (REVIEW.md), fixed in research-6je.27: Type.Amount checks the result of an
-  # atomic expression in the database, so a fee below 0 is invalid input before the write
-  # and before any TigerBeetle request. Ash does not set the field on this error
-  # (fields: nil), as for its own types. The row stays as it was.
+  # Type.Amount checks the result of an atomic expression in the database, so a fee below 0
+  # is invalid input before the write and before any TigerBeetle request. Ash does not set
+  # the field on this error (fields: nil), as for its own types. The row stays as it was.
   test "a correction larger than the stored fee fails before TigerBeetle, as invalid input",
        ctx do
     input = %{

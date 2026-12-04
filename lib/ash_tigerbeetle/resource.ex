@@ -26,7 +26,7 @@ defmodule AshTigerBeetle.Resource do
 
   It takes the options of `attribute`, except `type` and `allow_nil?`. It stays writable, so
   an action that accepts it can take the same id on a retry. The default is a building
-  block: the extension itself never generates an id (ADR 0004). The ids guide shows when a
+  block: the extension itself never generates an id. The ids guide shows when a
   retry must pass the id instead ("Store the id before the send").
 
   It imports `AshTigerBeetle.Resource.Builtins`, so an action writes
@@ -37,7 +37,7 @@ defmodule AshTigerBeetle.Resource do
 
   When the resource compiles, it:
 
-    * refuses a resource whose data layer is not AshPostgres (ADR 0001): only a database
+    * refuses a resource whose data layer is not AshPostgres: only a database
       transaction can roll back the row when TigerBeetle refuses an event;
     * checks the options of every `AshTigerBeetle.Changes.CreateAccounts` and
       `AshTigerBeetle.Changes.CreateTransfers` change and compiles their field plans, so an
@@ -45,15 +45,14 @@ defmodule AshTigerBeetle.Resource do
       without the type `AshTigerBeetle.Type.ID` stops the build;
     * declares the record metadata of each action with a change: `:tigerbeetle_transfers`
       as `{:array, AshTigerBeetle.CreateTransferResult}`, `:tigerbeetle_accounts` as
-      `{:array, AshTigerBeetle.CreateAccountResult}`, unless the action declares it itself
-      (research-6je.35);
+      `{:array, AshTigerBeetle.CreateAccountResult}`, unless the action declares it itself;
     * refuses the Ash templates `arg/1` and `tenant/0` as the source of a field: an
       argument has one form, `{:argument, name}`, and a function reads the tenant;
     * warns about a static flag list that TigerBeetle must refuse.
   """
 
-  # research-6je.32: `tigerbeetle_id`, added to Ash's attributes section as uuid_primary_key
-  # is (ash: lib/ash/resource/dsl.ex). The defaults are Daniel's decision of 2026-12-01.
+  # `tigerbeetle_id`, added to Ash's attributes section as uuid_primary_key
+  # is (ash: lib/ash/resource/dsl.ex).
   # The type and allow_nil? are fixed; every other option of `attribute` stays open.
   @tigerbeetle_id_schema Ash.Resource.Attribute.attribute_schema()
                          |> Spark.Options.Helpers.set_default!(:public?, true)

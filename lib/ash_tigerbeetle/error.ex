@@ -1,7 +1,6 @@
 defmodule AshTigerBeetle.Error do
   @moduledoc """
-  The map from a TigerBeetle create status to the TigerBeetle field or fields it is about
-  (design.md section 6, item 4).
+  The map from a TigerBeetle create status to the TigerBeetle field or fields it is about.
 
   A status that names a field maps to that field; a status that names an object maps to its
   id field; `exceeds_*` and `overflows_*` (not `overflows_timeout`) map to `amount`, which

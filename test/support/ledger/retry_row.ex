@@ -1,6 +1,6 @@
 defmodule AshTigerBeetle.Test.Ledger.RetryRow do
   @moduledoc false
-  # research-6je.29: a retry with the same ids after the row was saved (the reply was lost).
+  # A retry with the same ids after the row was saved (the reply was lost).
   # The extension has no retry code: the app writes the comparison (documentation/ids.md,
   # "Retries"). Each create opens an Account for the row and moves the amount into it.
   use Ash.Resource,
@@ -177,7 +177,7 @@ defmodule AshTigerBeetle.Test.Ledger.RetryRow do
       change @transfer_change
     end
 
-    # The retry form under a filter check that needs the row (ADR 0005).
+    # The retry form under a filter check that needs the row: Ash refuses it before any write.
     create :open_retry_owner do
       accept @accept
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false

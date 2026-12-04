@@ -1,5 +1,5 @@
 defmodule AshTigerBeetle.Changes.ImportedTest do
-  # S5.4: imported Accounts and Transfers (design.md section 5, item 2). Not async: an
+  # Imported Accounts and Transfers: the flag and the timestamp pass through. Not async: an
   # imported timestamp must be later than the newest object of its kind on the cluster
   # (imported_event_timestamp_must_not_regress), and ExUnit runs sync modules alone, so
   # no other test creates a newer object in between.

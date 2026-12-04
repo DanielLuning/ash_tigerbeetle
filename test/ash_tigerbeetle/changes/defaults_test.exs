@@ -1,6 +1,6 @@
 defmodule AshTigerBeetle.Changes.DefaultsTest do
-  # The defaults option of the changes (research-6je.33, Daniel 2026-12-01): each static
-  # spec takes the fields it does not set, and the values reach TigerBeetle.
+  # The defaults option of the changes: each static spec takes the fields it does not set,
+  # and the values reach TigerBeetle.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test

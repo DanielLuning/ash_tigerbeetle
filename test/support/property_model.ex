@@ -1,12 +1,11 @@
 defmodule AshTigerBeetle.Test.PropertyModel do
   @moduledoc false
-  # The model-based property suite (design.md section 13, item 15; build plan S6,
-  # research-6je.6). PropEr generates command sequences; each command goes through Ash on
-  # the Wallet test resource. After each command, the records that the command touched are
-  # read back with a raw tigerbeetlex connection (no AshTigerBeetle.Client), so a read-path
-  # defect cannot hide a write-path defect.
+  # The model-based property suite. PropEr generates command sequences; each command goes
+  # through Ash on the Wallet test resource. After each command, the records that the command
+  # touched are read back with a raw tigerbeetlex connection (no AshTigerBeetle.Client), so a
+  # read-path defect cannot hide a write-path defect.
   #
-  # The model encodes the DESIGNED behaviour, not today's code (Daniel, 2026-11-30): a
+  # The model encodes the DESIGNED behaviour, not today's code: a
   # property that fails is a design gap or a bug and gets a ticket; the model is never bent
   # to fit the code. A check that fails because of an open ticket goes through `gap/2`,
   # which names the ticket. By default a gap fails the property (CI). With
@@ -18,43 +17,43 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   #   * Each reply entry (id, status, timestamp) agrees with the raw lookup: `created` only
   #     for an id that the model did not store, `exists` only for one that it did, with the
   #     stored timestamp.
-  #   * An error reply (design.md section 6, item 7): one Ash Invalid error that holds the
-  #     TigerBeetle errors in index order; each error's id is the id of the event at its
-  #     index; `chain` is the model's own group range for a linked event and nil otherwise;
-  #     a list source gives the path [argument, index]; a group of new events gives at most
-  #     one error; linked_event_chain_open sits on the last event, field flags.
-  #   * Generic actions: the events that no error covers were stored (design.md section 6,
-  #     item 7). Row actions: a failed action stored no new Transfer (research-6je.43; an
-  #     Account left by a rolled-back row is allowed, design.md section 4.4, item 2).
-  #   * No hidden partial state (Daniel, 2026-11-30; research-6je.43): a row action sends
-  #     several Transfers only as one linked chain, so an unlinked list on a row action is
-  #     refused before any request. This is the extension's own requirement; what the app
-  #     builds is not modelled.
+  #   * An error reply: one Ash Invalid error that holds the TigerBeetle errors in index
+  #     order; each error's id is the id of the event at its index; `chain` is the model's
+  #     own group range for a linked event and nil otherwise; a list source gives the path
+  #     [argument, index]; a group of new events gives at most one error;
+  #     linked_event_chain_open sits on the last event, field flags.
+  #   * Generic actions: the events that no error covers were stored. Row actions: a failed
+  #     action stored no new Transfer (an Account left by a rolled-back row is allowed: an
+  #     unreferenced Account is normal).
+  #   * No hidden partial state: a row action sends several Transfers only as one linked
+  #     chain, so an unlinked list on a row action is refused before any request. This is
+  #     the extension's own requirement; what the app builds is not modelled.
   #   * A stored record never changes; a refused new event is not stored.
   #   * A Postgres row exists, with its deposit, only when its action succeeded.
   #   * Commands whose input is valid by construction succeed; refusals that the model
   #     builds on purpose come from TigerBeetle and name the event.
   #   * Input that cannot reach its field (a nil amount, a value out of range) is an error
-  #     before any request (design.md section 4.2; section 16).
+  #     before any request.
   #   * A resend of a saved row action (its reply was lost) gives TigerBeetle's answer for
   #     the events it sends: `exists` is a success with the stored result, a different
   #     field is an error that names the event and rolls the row back. Whether the resend
-  #     is identical, and what it does to the row, is the app's business (Daniel,
-  #     2026-11-30; research-6je.29); the test plays the app with `upsert?: true`.
-  #   * Chain retries, id reuse and retries of refused events are predicted exactly
-  #     (design.md section 6, item 10; ADR 0007; design.md section 9, item 14). The oracle is
-  #     TigerBeetle itself, never AshTigerBeetle.Exists: each stored event of the retry is
-  #     sent alone through raw tigerbeetlex (a linked event with a dummy terminator that
-  #     cannot be created). A raw send of a stored id creates nothing. A refused event is
-  #     never sent raw: a transient status gives id_already_failed (the TigerBeetle docs,
-  #     research/tigerbeetle/references/tigerbeetle-create-transfers-errors.md#id_already_failed),
-  #     a validation status gives the same status again.
+  #     is identical, and what it does to the row, is the app's business; the test plays
+  #     the app with `upsert?: true`.
+  #   * Chain retries, id reuse and retries of refused events are predicted exactly, also a
+  #     chain answered `exists`, which the extension settles with a lookup and TigerBeetle's
+  #     `exists` rules. The oracle is TigerBeetle itself, never AshTigerBeetle.Exists: each
+  #     stored event of the retry is sent alone through raw tigerbeetlex (a linked event with
+  #     a dummy terminator that cannot be created). A raw send of a stored id creates
+  #     nothing. A refused event is never sent raw: a transient status gives
+  #     id_already_failed (the TigerBeetle docs of the create_transfers errors), a validation
+  #     status gives the same status again.
   #   * The requests of a retry are counted: one create request, and one lookup only when a
-  #     chain's cause is `exists` (ADR 0007).
-  #   * Policies (design.md section 4.8; ADR 0005): with an actor on the Payment resource, a
-  #     policy refusal is Ash.Error.Forbidden before any request, with no event stored and
-  #     no row written; a policy that needs the inserted row refuses every actor with
-  #     CannotFilterCreates, and no actor with Forbidden.Policy (Ash 3.38.1); an allowed actor's action is checked like any other.
+  #     chain's cause is `exists`.
+  #   * Policies: with an actor on the Payment resource, a policy refusal is
+  #     Ash.Error.Forbidden before any request, with no event stored and no row written; a
+  #     policy that needs the inserted row refuses every actor with CannotFilterCreates, and
+  #     no actor with Forbidden.Policy (Ash 3.38.1); an allowed actor's action is checked
+  #     like any other.
   #   * After the run, the balances of each Account agree with the model's Transfers.
   #
   # Ids, the ledger and every amount that depends on the state are made when a command
@@ -63,9 +62,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # an index is taken modulo the list it names, and a command with nothing to name is
   # skipped (and counted as skipped).
   #
-  # Not in the model, by decision: Ash bulk support (bulk is refused, ADR 0008;
-  # research-6je.26), concurrency (research-6je.47), and the statuses of new
-  # events (only their consistency with the database is checked).
+  # Not in the model, by decision: Ash bulk support (bulk is refused), concurrency, and the
+  # statuses of new events (only their consistency with the database is checked).
 
   use PropCheck
   use PropCheck.StateM
@@ -228,7 +226,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # The counts are of calls, not of stored rows: a call that fails still counts (except an
   # open_wallet from a missing Account, which is always refused), and the command it
   # unlocks then records a skip, as before. They only keep the generator from drawing a
-  # command whose input cannot exist yet (research-6je.51): a skipped draw tests nothing,
+  # command whose input cannot exist yet: a skipped draw tests nothing,
   # and the rare outcomes need the draws. `lists` counts only :transfers calls, although a
   # chain_retry adds a batch too; so :retry can wait a little longer than it must. The
   # measured rates (write_path_property_test.exs) include this.
@@ -272,7 +270,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       # :adjust needs a stored Payment, which only an owner :pay_checked stores. The
       # generator counts those calls (state.paid) and offers :adjust only after one. The
       # fixed-owner :pay_checked is there so that the two-step outcomes (:policy_adjusted,
-      # :policy_adjust_refused) occur in enough runs (research-6je.51); it models no domain.
+      # :policy_adjust_refused) occur in enough runs; it models no domain.
       {2, {:call, __MODULE__, :pay, [:pay_checked, :owner, nat(), nat(), amount()]}},
       {on(state.paid, 6), {:call, __MODULE__, :adjust, [actor(), nat(), nat(), nat(), amount()]}},
       {2, {:call, __MODULE__, :pay_many, [actor(), nat(), nat(), amount()]}}
@@ -319,7 +317,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   defp account_specs,
     do: let(s <- non_empty(list(frequency([{4, :plain}, {1, :limited}]))), do: Enum.take(s, 6))
 
-  # :same is 3 of 8: :account_chain_retry_exists needs it and a chain (research-6je.51).
+  # :same is 3 of 8: :account_chain_retry_exists needs it and a chain.
   defp account_variant,
     do:
       frequency([
@@ -382,8 +380,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
         :debit_account_id
       ])
 
-  # The (tail, variant, field) combinations where a lookup rule and its nearest wrong
-  # variant give different answers (design.md section 9, item 14), and random ones.
+  # The (tail, variant, field) combinations where a lookup rule (one of TigerBeetle's
+  # `exists` rules) and its nearest wrong variant give different answers, and random ones.
   defp scenario do
     frequency([
       {6,
@@ -561,10 +559,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   end
 
   # A resend of a saved create (its first reply was lost). Whether a resend is identical,
-  # and what it does to the row, is the app's business (Daniel, 2026-11-30: the app writes
-  # the comparison; research-6je.29). The test plays the app: it resends with
-  # `upsert?: true`, the form that reaches TigerBeetle (research-6je.29 probe). The
-  # extension's requirement: TigerBeetle's answer for each resent event is the result.
+  # and what it does to the row, is the app's business: the app writes the comparison. The
+  # test plays the app: it resends with `upsert?: true`, the form that reaches TigerBeetle.
+  # The extension's requirement: TigerBeetle's answer for each resent event is the result.
   # `exists` for both events is a success with the stored timestamps; a different field is
   # an error that names the event, and the row rolls back to its stored values.
   def retry_row(w, changed?) do
@@ -693,8 +690,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # mode :new sends a new top-up. :retry_same and :retry_changed resend the last top-up id
   # through the action (its first reply was lost), with the same or another amount. The
   # action builds its event from the row as it is now (user_data_64 is the new deposit),
-  # so a resend can differ from the stored event: that is the app's business
-  # (research-6je.29). The extension's requirement: TigerBeetle's answer for the event the
+  # so a resend can differ from the stored event: that is the app's business. The
+  # extension's requirement: TigerBeetle's answer for the event the
   # action sends is the result; on an error the row rolls back.
   def top_up(w, from, amount, mode) do
     s = run_state()
@@ -818,7 +815,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
           )
 
         match?({:ok, _}, reply) ->
-          # research-6je.49: a close is an update; the row stays, marked closed.
+          # A close is an update; the row stays, marked closed.
           update(fn st -> put_in(st.wallets[wallet.id][:closed], true) end)
           outcome(:closed)
 
@@ -1029,11 +1026,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   end
 
   # A valid two-event chain, sent and then retried at once with a variant. The second event
-  # (after the cause) is where the lookup compares (ADR 0007): a plain Transfer, a post with
-  # AMOUNT_MAX, a void with amount 0, a pending Transfer posted before the retry, a partial
-  # post (amount below its pending, with its own user_data_64), a full post, a balancing
-  # Transfer, a closing pending Transfer (its Account is closed before the retry), or an
-  # imported chain.
+  # (after the cause) is where the lookup of a chain answered `exists` compares: a plain
+  # Transfer, a post with AMOUNT_MAX, a void with amount 0, a pending Transfer posted before
+  # the retry, a partial post (amount below its pending, with its own user_data_64), a full
+  # post, a balancing Transfer, a closing pending Transfer (its Account is closed before the
+  # retry), or an imported chain.
   def chain_retry({tail, variant, field}, path) do
     s = run_state()
 
@@ -1469,7 +1466,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   end
 
   # A row action (:fund_many) sends several Transfers only as one linked chain (no hidden
-  # partial state, research-6je.43). Any other list is refused before a request.
+  # partial state). Any other list is refused before a request.
   defp send_transfers(path, events, prediction \\ []) do
     case path do
       :generic ->
@@ -1540,8 +1537,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     Enum.all?(init, &(:linked in flags(&1))) and :linked not in flags(last)
   end
 
-  # A retry: the prediction, then the request count of ADR 0007. Returns the reply and the
-  # groups whose prediction the reply confirmed.
+  # A retry: the prediction, then the request count (one create request, and one lookup
+  # when a chain's cause is `exists`). Returns the reply and the groups whose prediction the
+  # reply confirmed.
   defp retry_send(path, argument, kind, events, prediction, fun) do
     Process.delete(:confirmed_groups)
 
@@ -1566,7 +1564,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
           do: {:create_accounts, :lookup_accounts},
           else: {:create_transfers, :lookup_transfers}
 
-      # A lookup reads the events after an `exists` cause (ADR 0007); a cause that is the
+      # A lookup reads the events after an `exists` cause; a cause that is the
       # last event of its chain needs none.
       lookups =
         if Enum.any?(
@@ -1628,7 +1626,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
         done()
 
       {:out_of_range, path, _} ->
-        # A value that cannot reach its field fails before the call (design.md section 16).
+        # A value that cannot reach its field fails before the call.
         event = Map.put(fresh_plain(s), :code, 70_000)
 
         fun =
@@ -1729,14 +1727,14 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   defp summarize_result({:ok, _}), do: :ok
   defp summarize_result({:error, e}), do: {:error, Enum.map(flatten(e), & &1.__struct__)}
 
-  ## Commands: policies and an actor (design.md section 4.8; ADR 0005; research-6je.45)
+  ## Commands: policies and an actor
   #
   # The Payment resource and an Organization whose owner is the run's `owner` actor. The
-  # extension adds no check of its own; the model checks the order that design.md section
-  # 4.8 states: a policy refusal comes before any TigerBeetle request, so it stores no
-  # event and writes no row; an allowed actor's action is checked like any other row or
-  # generic action. allow_post_action_authorization? does not compile with the Transfer
-  # change (research-6je.45, resource_test.exs), so no model action can hold it.
+  # extension adds no check of its own; the model checks the order of Ash: a policy refusal
+  # comes before any TigerBeetle request, so it stores no event and writes no row; an
+  # allowed actor's action is checked like any other row or generic action.
+  # allow_post_action_authorization? does not compile with the Transfer change
+  # (resource_test.exs), so no model action can hold it.
 
   defp actor, do: oneof([:owner, :stranger, :none])
 
@@ -1777,8 +1775,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   end
 
   # :pay has a policy that needs the inserted row: Ash refuses the action for every actor
-  # with CannotFilterCreates (with no actor, Forbidden.Policy), before any write (ADR 0005). :pay_checked has a simple check
-  # that looks up the Organization: Ash decides it before the write.
+  # with CannotFilterCreates (with no actor, Forbidden.Policy), before any write, so no
+  # Transfer stays when the row rolls back. :pay_checked has a simple check that looks up
+  # the Organization: Ash decides it before the write.
   def pay(action, who, d, c, amount) do
     with {debit, credit} <- plain_pair(d, c) do
       org = owner_org()
@@ -1877,7 +1876,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     end
   end
 
-  # A generic action: one strict check for each call (design.md section 4.8, item 1).
+  # A generic action: Ash runs one strict check for each call.
   def pay_many(who, d, c, amount) do
     with {debit, credit} <- plain_pair(d, c) do
       org = owner_org()
@@ -1967,7 +1966,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     end
   end
 
-  ## Commands: Ash bulk (refused, ADR 0008 and ADR 0009)
+  ## Commands: Ash bulk (refused, before any request)
 
   def bulk(:create, from) do
     case pick(run_state().plain, from) do
@@ -2062,17 +2061,16 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     {result, calls} = count_calls(fun)
 
-    # A generic action gives one result for each event (research-6je.46): each result is
-    # checked on its own, the prediction is compared result by result, and the reply is
-    # then given to the caller as before: {:ok, ...} when every event is stored, else
-    # {:error, refusals}.
+    # A generic action gives one result for each event: each result is checked on its own,
+    # the prediction is compared result by result, and the reply is then given to the caller
+    # as before: {:ok, ...} when every event is stored, else {:error, refusals}.
     if shape == :generic and match?({:ok, _}, result) do
       [{kind, events}] = requests
       {:ok, results} = result
       check_results(kind, source, events, results, before)
       check_prediction(prediction, {:results, results})
 
-      # A refusal is the TigerBeetle error itself (research-6je.35).
+      # A refusal is the TigerBeetle error itself.
       refusals = for %{__exception__: true} = error <- results, do: error
       reply = if refusals == [], do: {:ok, %{kind => results}}, else: {:error, refusals}
       {reply, calls}
@@ -2092,8 +2090,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
       for {{e, i}, r} <- Enum.zip(indexed, results) do
         case r do
-          # A refusal is the error itself (research-6je.35): its id and status are the
-          # result's.
+          # A refusal is the error itself: its id and status are the result's.
           %{__exception__: true} = error ->
             group = Enum.find(groups_of(indexed), fn g -> Enum.any?(g, &(elem(&1, 1) == i)) end)
             range = elem(hd(group), 1)..elem(List.last(group), 1)
@@ -2198,11 +2195,10 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     {reply, calls}
   end
 
-  # design.md section 6, item 7: one Ash Invalid error that holds the TigerBeetle errors
-  # in index order; each error names its event; `chain` is the group range of a linked
-  # event and nil otherwise; a list source gives the path [source, index]; a group of new
-  # events gives at most one error; linked_event_chain_open sits on the last event of the
-  # group, field flags.
+  # An error reply: one Ash Invalid error that holds the TigerBeetle errors in index order;
+  # each error names its event; `chain` is the group range of a linked event and nil
+  # otherwise; a list source gives the path [source, index]; a group of new events gives at
+  # most one error; linked_event_chain_open sits on the last event of the group, field flags.
   defp check_error_shape(_shape, requests, source, error) do
     tb = Enum.filter(flatten(error), &tb_error?/1)
 
@@ -2314,9 +2310,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     end
   end
 
-  # Generic actions: the events that no error covers were stored (design.md section 6,
-  # item 7). Row actions: a failed action stored no new Transfer (research-6je.43); an
-  # Account left by the rolled-back row is allowed (design.md section 4.4, item 2).
+  # Generic actions: the events that no error covers were stored. Row actions: a failed
+  # action stored no new Transfer; an Account left by the rolled-back row is allowed (an
+  # unreferenced Account is normal).
   defp check_errors(shape, requests, errors, before) do
     tb = Enum.filter(errors, &tb_error?/1)
     failed_kinds = tb |> Enum.map(&error_kind/1) |> Enum.uniq()
@@ -2540,12 +2536,12 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   ## Predictions for retries (TigerBeetle as the oracle)
 
   # For each group of the batch, the expected result of the extension:
-  #   * a group with a stored event (design.md section 6, item 10; ADR 0007): the cause is
-  #     the first stored event (the earlier events are new, valid plain Transfers, so they
-  #     do not fail on their own). A cause whose own status is not `exists` gives one
-  #     error. A cause `exists` is settled by the lookup: the events before it are
-  #     linked_event_failed; each later event is linked_event_failed when not stored, and
-  #     TigerBeetle's own status otherwise. All `exists` with the cause first is a success.
+  #   * a group with a stored event: the cause is the first stored event (the earlier
+  #     events are new, valid plain Transfers, so they do not fail on their own). A cause
+  #     whose own status is not `exists` gives one error. A cause `exists` is settled by the
+  #     lookup: the events before it are linked_event_failed; each later event is
+  #     linked_event_failed when not stored, and TigerBeetle's own status otherwise. All
+  #     `exists` with the cause first is a success.
   #   * a group of new events whose first try failed, sent again unchanged: the same cause
   #     fails again, with id_already_failed after a transient status and the same status
   #     after a validation status; one error.

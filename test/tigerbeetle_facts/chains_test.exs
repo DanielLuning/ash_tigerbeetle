@@ -1,7 +1,5 @@
 defmodule AshTigerBeetle.Facts.ChainsTest do
-  # Facts: design.md section 9, items 11 (linked chains) and 12 (amount 0 and AMOUNT_MAX),
-  # first probed in research-o7a.28 and research-o7a.29 against 0.17.9. Last checked on
-  # 0.17.9 (research-6je.5.1).
+  # Facts about linked chains and about amount 0 and AMOUNT_MAX. Last checked on 0.17.9.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Test.Facts

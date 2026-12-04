@@ -62,7 +62,7 @@ defmodule AshTigerBeetle.Type.AmountTest do
     end
   end
 
-  describe "apply_atomic_constraints/2 (research-6je.27)" do
+  describe "apply_atomic_constraints/2" do
     test "nil and literals in range pass; a literal out of range is refused" do
       assert Ash.Type.apply_atomic_constraints(Amount, nil, []) == {:ok, nil}
 

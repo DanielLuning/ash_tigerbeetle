@@ -2,12 +2,12 @@ defmodule AshTigerBeetle.DevCluster do
   @moduledoc false
   # The single-replica TigerBeetle cluster for development and tests, behind
   # `mix ash_tigerbeetle.start`, `mix ash_tigerbeetle.stop` and `mix ash_tigerbeetle.reset`
-  # (design.md section 12, items 6 to 13). Only the `:native` runner exists so far.
+  # Only the `:native` runner exists so far.
 
   @version "0.17.9"
 
-  # TigerBeetle publishes no checksums (design.md section 12). These values were taken from
-  # the 0.17.9 release assets on 2026-11-27; the macOS value matches the one in design.md.
+  # TigerBeetle publishes no checksums or signatures for a release, so the extension pins
+  # its own. These values were taken from the 0.17.9 release assets on 2026-11-27.
   @assets %{
     "x86_64-linux" => "af71f2c0057e3b409bf79940fa94894b738187b0d4f1e711097bca15df5d8cd4",
     "aarch64-linux" => "413994920fe48b04f5aa86895b7a1d9d98d14803b29d4e91d2a6d0098fff4ef2",
@@ -18,7 +18,7 @@ defmodule AshTigerBeetle.DevCluster do
   @data_file "0_0.tigerbeetle"
   @ready_timeout_ms 30_000
 
-  @doc "The pinned TigerBeetle version (design.md section 2, item 4)."
+  @doc "The pinned TigerBeetle version. It must match the tigerbeetlex version in mix.exs."
   def version, do: @version
 
   @doc false
@@ -118,7 +118,7 @@ defmodule AshTigerBeetle.DevCluster do
   def target(os, arch),
     do: Mix.raise("no TigerBeetle #{@version} release for #{inspect(os)} #{arch}")
 
-  @doc "Refuses on Windows before any other work (design.md section 12, item 13)."
+  @doc "Refuses on Windows before any other work: the tasks do not support Windows."
   def refuse_windows! do
     with {:win32, _} <- :os.type(), do: target({:win32, nil}, nil)
     :ok
@@ -126,7 +126,8 @@ defmodule AshTigerBeetle.DevCluster do
 
   @doc """
   Checks the runner from `--runner` or `config :ash_tigerbeetle, :dev_cluster, runner: ...`.
-  Only `:native` exists so far; the container runners come later (build plan, S12).
+  Only `:native` exists so far; the `:podman` and `:docker` runners are not built
+  yet.
   """
   def check_runner!(flag) do
     runner =
@@ -237,7 +238,7 @@ defmodule AshTigerBeetle.DevCluster do
       else: start_foreground!(settings, binary)
   end
 
-  # Test reformats at each start; dev keeps its data (design.md section 12, item 9).
+  # Test reformats at each start, so each test run starts empty; dev keeps its data.
   defp format!(settings, binary) do
     File.mkdir_p!(settings.data_dir)
     file = data_file(settings)
@@ -372,7 +373,7 @@ defmodule AshTigerBeetle.DevCluster do
 
   @doc """
   Stops the replica that `start` started for this environment, by SIGTERM. It never
-  stops a process it did not start (design.md section 12, item 11).
+  stops a process it did not start.
   """
   def stop!(settings) do
     refuse_windows!()
@@ -407,7 +408,7 @@ defmodule AshTigerBeetle.DevCluster do
     end
   end
 
-  @doc "Deletes the data file. Refuses while the replica runs (design.md section 12, item 10)."
+  @doc "Deletes the data file. Refuses while the replica runs."
   def reset!(settings) do
     refuse_windows!()
 

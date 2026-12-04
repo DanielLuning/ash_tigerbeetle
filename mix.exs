@@ -50,12 +50,12 @@ defmodule AshTigerBeetle.MixProject do
       {:ash, "~> 3.38"},
       {:ash_postgres, "~> 2.16"},
       {:spark, "~> 2.7"},
-      # Pinned to one version: design.md section 2, item 4 (TigerBeetle 0.17.9).
+      # Pinned to one version: the extension builds and tests against TigerBeetle 0.17.9.
       {:tigerbeetlex, "== 0.17.9"},
       {:nimble_options, "~> 1.2"},
       {:telemetry, "~> 1.3"},
       {:simple_sat, "~> 0.1", only: :test},
-      # GPL 3.0 (PropCheck and PropEr); test only, so Hex does not ship it (design.md 13, item 15).
+      # GPL 3.0 (PropCheck and PropEr); test only, so Hex does not ship it.
       {:propcheck, "~> 1.5", only: :test},
       {:ex_doc, "~> 0.38", only: :dev, runtime: false}
     ]

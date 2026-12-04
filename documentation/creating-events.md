@@ -174,7 +174,8 @@ the order of changes in the second one.
   name (Ash then never runs it there), or move it into the action before the Transfer
   change. The check reads the order of the changes, the phase of an `emit`, and this
   `where` form only.
-* **A commit that fails** after TigerBeetle answered (ADR 0002). This is rare.
+* **A commit that fails** after TigerBeetle answered. TigerBeetle cannot roll back, so the
+  Transfer stays and the row is gone. This is rare.
 
 ## Bulk actions are not supported yet
 

@@ -1,5 +1,5 @@
 defmodule AshTigerBeetle.Facts.NoReplyTest do
-  # Fact: design.md section 13 (facts of research-o7a.27). A request waits with no error and
+  # Fact: a request waits with no error and
   # no end when no replica listens or the cluster id is wrong. Last checked on 0.17.9.
   use ExUnit.Case, async: true
 

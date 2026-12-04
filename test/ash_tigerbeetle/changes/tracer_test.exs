@@ -1,5 +1,6 @@
 defmodule AshTigerBeetle.Changes.TracerTest do
-  # The S1 done checks (build-plan.md section 4, S1).
+  # The tracer bullet: one create action on one AshPostgres resource creates an Account and a
+  # Transfer, through every layer once.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
@@ -75,9 +76,9 @@ defmodule AshTigerBeetle.Changes.TracerTest do
     assert lookup(:transfer, error.id) == nil
   end
 
-  # research-6je.34: a Transfer change before an Account change does not compile any more
-  # (AshTigerBeetle.ResourceTest, "the Transfer change runs last"). The order of the
-  # after_action hooks is pinned in AshTigerBeetle.Changes.EmitOrderTest.
+  # A Transfer change before an Account change does not compile any more
+  # (AshTigerBeetle.ResourceTest, "the Transfer change runs last"). The order of the after_action
+  # hooks is pinned in AshTigerBeetle.Changes.EmitOrderTest.
 
   test "every field source reaches TigerBeetle: attribute, argument, constant, function, flags" do
     ledger = fresh_ledger()
@@ -133,7 +134,7 @@ defmodule AshTigerBeetle.Changes.TracerTest do
              })
   end
 
-  describe "policies (design.md section 4.8, ADR 0005)" do
+  describe "policies" do
     setup do
       owner = Ash.UUID.generate()
       org = Ash.Seed.seed!(Organization, %{owner_id: owner})
@@ -172,8 +173,8 @@ defmodule AshTigerBeetle.Changes.TracerTest do
       assert Ash.read!(Payment) == []
     end
 
-    # research-6je.45: allow_post_action_authorization? does not compile with the Transfer
-    # change (resource_test.exs). The way out: a check Ash decides before the write.
+    # allow_post_action_authorization? does not compile with the Transfer change
+    # (resource_test.exs). The way out: a check Ash decides before the write.
     test "a simple check with its own lookup: the owner writes both, others write nothing",
          ctx do
       stranger = %{id: Ash.UUID.generate()}

@@ -1,7 +1,7 @@
 defmodule AshTigerBeetle.Changes.UpdateTest do
-  # S4: the changes on update actions. Atomic (research-6je.4): atomic/3 adds the hook, and
-  # refuses the bulk marker Ash passes in a bulk update. A destroy action cannot hold the
-  # changes (research-6je.49): a close is an update that marks the row closed.
+  # The changes on update actions. Atomic: atomic/3 adds the hook, and refuses the bulk
+  # marker Ash passes in a bulk update. A destroy action cannot hold the changes: a close is
+  # an update that marks the row closed.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test,
@@ -84,9 +84,9 @@ defmodule AshTigerBeetle.Changes.UpdateTest do
       refute_transfer(t)
     end
 
-    # research-6je.27: Type.Amount checks the result of an atomic expression in the
-    # database, before the write. Ash does not set the field on this error (fields: nil),
-    # as for its own types. The recipe Order (R8) tests the other end, below 0.
+    # Type.Amount checks the result of an atomic expression in the database, before the
+    # write. Ash does not set the field on this error (fields: nil), as for its own types.
+    # The Order recipe in examples/recipes tests the other end, below 0.
     test "an atomic expression above 2^128 - 1 is invalid input, before any TigerBeetle call" do
       ledger = fresh_ledger()
       max = AshTigerBeetle.Type.Amount.amount_max()
@@ -151,7 +151,7 @@ defmodule AshTigerBeetle.Changes.UpdateTest do
     end
   end
 
-  # research-6je.49: the ledger is immutable, so a row is closed, not deleted.
+  # The ledger is immutable, so a row is closed, not deleted.
   describe "close (an update that marks the row closed)" do
     test "creates the Transfer and keeps the row, marked closed" do
       ledger = fresh_ledger()

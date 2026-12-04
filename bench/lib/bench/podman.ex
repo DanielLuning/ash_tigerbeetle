@@ -9,7 +9,7 @@ defmodule Bench.Podman do
   def label, do: @label
   def image(version), do: "#{@image}:#{version}"
 
-  # Options a TigerBeetle container needs in the Podman VM (probe, research-6je.3.1):
+  # Options a TigerBeetle container needs in the Podman VM (found by a probe):
   # io_uring is blocked by the default seccomp profile, and SELinux blocks the format.
   def security_opts,
     do: ["--security-opt", "seccomp=unconfined", "--security-opt", "label=disable"]

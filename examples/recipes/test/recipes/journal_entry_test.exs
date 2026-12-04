@@ -1,6 +1,8 @@
 defmodule Recipes.JournalEntryTest do
-  # R2 (research-6je.18):
+  # TigerBeetle's multi-debit/credit-transfers recipe:
   # https://docs.tigerbeetle.com/coding/recipes/multi-debit-credit-transfers/
+  # A compound entry is a linked chain of Transfers: one to many, many to one, and many to
+  # many through a control Account.
   use Recipes.DataCase, async: true
 
   alias AshTigerBeetle.Error

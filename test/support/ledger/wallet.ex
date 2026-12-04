@@ -1,7 +1,7 @@
 defmodule AshTigerBeetle.Test.Ledger.Wallet do
   @moduledoc false
-  # The tracer bullet resource (build plan, S1): one create action writes the row, creates
-  # its Account and moves a deposit into it with one Transfer.
+  # The tracer bullet resource: one create action writes the row, creates its Account and
+  # moves a deposit into it with one Transfer.
   use Ash.Resource,
     domain: AshTigerBeetle.Test.Ledger,
     data_layer: AshPostgres.DataLayer,
@@ -20,7 +20,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
     attribute :ledger, :integer, allow_nil?: false, public?: true
     attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
 
-    # research-6je.49: the ledger is immutable, so a row is closed by an update, not deleted.
+    # The ledger is immutable, so a row is closed by an update, not deleted.
     attribute :closed, :boolean, allow_nil?: false, default: false, public?: true
   end
 
@@ -102,7 +102,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
              )
     end
 
-    # S2.1: the Transfers come from a list argument of typed structs (design.md 4.1, item 4).
+    # The Transfers come from a list argument of typed structs.
     create :fund_many do
       accept [:ledger, :deposit]
       argument :transfers, {:array, AshTigerBeetle.Transfer}
@@ -110,7 +110,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       change create_transfers(transfers: {:argument, :transfers})
     end
 
-    # S2.5: the amount comes from an optional argument; nil must be an error, not 0.
+    # The amount comes from an optional argument; nil must be an error, not 0.
     create :move_argument_amount do
       accept [:ledger, :deposit]
       argument :amount, AshTigerBeetle.Type.Amount
@@ -131,7 +131,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
              )
     end
 
-    # S2.3: the generic building blocks: no row, one request.
+    # The generic building blocks: no row, one request.
     action :create_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :transfers, {:array, AshTigerBeetle.Transfer}
       run AshTigerBeetle.Actions.CreateTransfers
@@ -147,7 +147,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       run {AshTigerBeetle.Actions.CreateTransfers, argument: :payouts}
     end
 
-    # S4: update actions (atomic, research-6je.4).
+    # Update actions, on the atomic path.
     update :top_up do
       argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
@@ -180,7 +180,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
              )
     end
 
-    # research-6je.49: a close is an update that marks the row closed; a destroy action
+    # A close is an update that marks the row closed; a destroy action
     # cannot hold the AshTigerBeetle changes.
     update :close do
       argument :transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false
@@ -201,7 +201,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
              )
     end
 
-    # S5.4: post or void the hold of :hold (its Transfer id is the row id). Accounts, ledger
+    # Post or void the hold of :hold (its Transfer id is the row id). Accounts, ledger
     # and code stay 0, so TigerBeetle takes them from the pending Transfer.
     update :post_hold do
       argument :post_id, AshTigerBeetle.Type.ID, allow_nil?: false
@@ -234,9 +234,9 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
              )
     end
 
-    # research-6je.43: the one-chain rule on every path. A list argument on an update action
-    # (the atomic path), and two static Transfers whose flags come from an argument or from
-    # a function (known before the write, or only in the after_action hook).
+    # A list that is not one chain is refused on every path. A list argument on an update
+    # action (the atomic path), and two static Transfers whose flags come from an argument or
+    # from a function (known before the write, or only in the after_action hook).
     update :fund_more do
       argument :transfers, {:array, AshTigerBeetle.Transfer}
 
@@ -303,7 +303,7 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
              )
     end
 
-    # S2.1: the Accounts come from a list argument of typed structs.
+    # The Accounts come from a list argument of typed structs.
     create :open_accounts do
       accept [:ledger, :deposit]
       argument :accounts, {:array, AshTigerBeetle.Account}

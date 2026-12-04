@@ -4,9 +4,9 @@ Mix.shell(Mix.Shell.Quiet)
 {:ok, _} = AshTigerBeetle.Test.Repo.start_link()
 Ecto.Adapters.SQL.Sandbox.mode(AshTigerBeetle.Test.Repo, :manual)
 
-# One shared client under the default name, as an application has (design.md section 7,
-# item 5). Sync tests use it too (ImportedTest), so the eviction tests keep it out of
-# their eviction runs (test/support/eviction.ex, research-6je.30).
+# One shared client under the default name, as an application has: tb_client merges
+# concurrent calls only inside one client. Sync tests use it too (ImportedTest), so the
+# eviction tests keep it out of their eviction runs (test/support/eviction.ex).
 {:ok, _} = Supervisor.start_link([AshTigerBeetle.Client], strategy: :one_for_one)
 # The skip guard of the testing guide: `mix test --include no_tigerbeetle` runs without a replica.
 unless :no_tigerbeetle in ExUnit.configuration()[:include] do

@@ -36,8 +36,8 @@ defmodule AshTigerBeetle.Plan.Compile do
     end
   end
 
-  # A list argument of typed structs (design.md section 4.1, item 4). It is the whole option:
-  # static specs and a list argument do not mix in one change (Daniel, research-6je.2.1).
+  # A list argument of typed structs. It is the whole option: static specs and a list
+  # argument do not mix in one change, so each change has one source for its events.
   def compile(kind, {:argument, name}, lookup) when is_atom(name) do
     expected = {:array, struct_type(kind)}
 
@@ -61,8 +61,8 @@ defmodule AshTigerBeetle.Plan.Compile do
          "{:argument, name} for an argument of type {:array, #{inspect(struct_type(kind))}}"}
 
   @doc """
-  Applies the `defaults` option of a change to its static specs, before `compile/3`
-  (research-6je.33). Each spec keeps its own fields, in its order, and takes the defaults it
+  Applies the `defaults` option of a change to its static specs, before `compile/3`.
+  Each spec keeps its own fields, in its order, and takes the defaults it
   does not set. `nil` and `[]` are no defaults. Returns `{:ok, specs}` or
   `{:error, message}`. A spec that is not a keyword list stays as it is, for `compile/3` to
   refuse.
@@ -146,10 +146,11 @@ defmodule AshTigerBeetle.Plan.Compile do
            inspect(Keyword.keys(known))}
 
       not Keyword.has_key?(spec, :id) ->
-        {:error, "the id field needs a source; the extension never generates an id (ADR 0004)"}
+        {:error,
+         "the id field needs a source; the extension never generates an id, " <>
+           "because a retry must send the same id"}
 
-      # TigerBeetle accepts amount 0, so a missing amount would move no money silently
-      # (Daniel, research-6je.2.5).
+      # TigerBeetle accepts amount 0, so a missing amount would move no money silently.
       kind == :transfer and Keyword.get(spec, :amount) == nil ->
         {:error, "the amount field needs a source; write amount: 0 to send an amount of 0"}
 

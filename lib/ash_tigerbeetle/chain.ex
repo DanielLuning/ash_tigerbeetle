@@ -1,6 +1,6 @@
 defmodule AshTigerBeetle.Chain do
   @moduledoc false
-  # No hidden partial state (design.md section 4.1, item 4; research-6je.43): when a row
+  # No hidden partial state: when a row
   # action fails and its row rolls back, no Transfer of that action stays stored. So a row
   # action sends several Transfers only as one linked chain, which TigerBeetle stores all or
   # nothing: every event has `linked` except the last. An empty list sends nothing and is
@@ -18,7 +18,7 @@ defmodule AshTigerBeetle.Chain do
 
   @message "the Transfers of a row action must be one linked chain: set :linked on every " <>
              "Transfer except the last. A failed row action must not leave a stored Transfer " <>
-             "behind its rolled-back row (design.md section 4.1, item 4). Send independent " <>
+             "behind its rolled-back row. Send independent " <>
              "Transfers through AshTigerBeetle.Actions.CreateTransfers, which writes no row"
 
   @doc "The text of every refusal."

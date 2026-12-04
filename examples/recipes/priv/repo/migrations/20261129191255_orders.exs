@@ -1,4 +1,4 @@
-defmodule Recipes.Repo.Migrations.R8Orders do
+defmodule Recipes.Repo.Migrations.Orders do
   @moduledoc """
   Updates resources based on their most recent snapshots.
 

@@ -1,13 +1,12 @@
 defmodule AshTigerBeetle.Changes.EmitOrderTest do
-  # research-6je.34: an `emit` (Ash signals, phase :after_action) becomes a change in its
-  # place among the action's changes (Ash.Resource.Transformers.ResolveEmits). Before the
-  # Transfer change, its listener runs before TigerBeetle stores the Transfer, in a create
-  # and in an atomic update, and a failed listener leaves nothing behind. After the Transfer
-  # change an emit in phase :after_action (the default, as here) is a compile error, and an
-  # emit in phase :before_action or :after_transaction compiles (Daniel, 2026-12-01;
-  # AshTigerBeetle.ResourceTest). In a probe on b9d51d4, an emit with the default phase after
-  # the Transfer change ran its listener after the Transfer was stored, and a failed listener
-  # rolled back the row while the Transfer stayed (ADR 0002).
+  # An `emit` (Ash signals, phase :after_action) becomes a change in its place among the action's
+  # changes (Ash.Resource.Transformers.ResolveEmits). Before the Transfer change, its listener
+  # runs before TigerBeetle stores the Transfer, in a create and in an atomic update, and a failed
+  # listener leaves nothing behind. After the Transfer change an emit in phase :after_action (the
+  # default, as here) is a compile error, and an emit in phase :before_action or
+  # :after_transaction compiles (AshTigerBeetle.ResourceTest). In a probe on b9d51d4, an emit with
+  # the default phase after the Transfer change ran its listener after the Transfer was stored,
+  # and a failed listener rolled back the row while the Transfer stayed.
   use AshTigerBeetle.Test.DataCase, async: true
 
   defmodule Signals do

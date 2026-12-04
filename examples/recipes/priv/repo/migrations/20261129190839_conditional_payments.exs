@@ -1,4 +1,4 @@
-defmodule Recipes.Repo.Migrations.R4ConditionalPayments do
+defmodule Recipes.Repo.Migrations.ConditionalPayments do
   @moduledoc """
   Updates resources based on their most recent snapshots.
 

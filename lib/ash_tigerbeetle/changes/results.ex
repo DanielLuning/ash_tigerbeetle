@@ -1,19 +1,21 @@
 defmodule AshTigerBeetle.Changes.Results do
   @moduledoc false
-  # Maps the statuses of one create request to result entries or errors (design.md
-  # section 6, items 3, 6, 7 and 10): `map/3` for a row action (all or nothing),
-  # `per_event/3` for a generic action (one result for each event, research-6je.46).
+  # Maps the statuses of one create request to result entries or errors: `map/3` for a row
+  # action (all or nothing), `per_event/3` for a generic action (one result for each event,
+  # so that a stored event is never hidden inside the error of another event).
   #
   #   * Events are grouped into linked chains by their flags; an event without `linked`
   #     after a non-linked one is a group of its own.
   #   * A group whose events all answer `created` or `exists` gives one entry per event.
   #   * A single failed event gives one error.
   #   * A failed chain gives one error: the cause (the first event whose status is not
-  #     linked_event_failed), with `chain: first..last` (S5.2). An open chain's cause is its
+  #     linked_event_failed), with `chain: first..last`. An open chain's cause is its
   #     last event, with linked_event_chain_open.
-  #   * A failed chain whose cause is `exists` is settled by a lookup (ADR 0007, S5.3): one
-  #     lookup request for all such chains, with the events after each cause and the
-  #     pending Transfer of each post or void among them, compared by AshTigerBeetle.Exists.
+  #   * A failed chain whose cause is `exists` is settled by a lookup: TigerBeetle stops at the
+  #     first failed event, so the same reply comes for a true retry, an id reuse and a
+  #     changed retry. One lookup request for all such chains, with the events after each
+  #     cause and the pending Transfer of each post or void among them, compared by
+  #     AshTigerBeetle.Exists.
 
   alias AshTigerBeetle.{Client, CreateAccountResult, CreateTransferResult, Error, Exists}
   alias AshTigerBeetle.Type.ID
@@ -36,10 +38,10 @@ defmodule AshTigerBeetle.Changes.Results do
   end
 
   @doc """
-  For a generic action (research-6je.46): `{:ok, results}` with one result for each event,
+  For a generic action: `{:ok, results}` with one result for each event,
   in list order. A stored event gives an `AshTigerBeetle.CreateTransferResult` or
   `CreateAccountResult` (`created` or `exists`); an event that was not stored gives the
-  `AshTigerBeetle.Error.CreateTransfer` or `CreateAccount` that names it (research-6je.35).
+  `AshTigerBeetle.Error.CreateTransfer` or `CreateAccount` that names it.
   `{:error, errors}` only when the outcome is unknown (a failed lookup).
   """
   def per_event(kind, events, results) do
@@ -159,7 +161,7 @@ defmodule AshTigerBeetle.Changes.Results do
     end
   end
 
-  ## The lookup (ADR 0007)
+  ## The lookup of a chain whose cause is exists
 
   defp after_cause(group) do
     cause = cause(group)
@@ -194,7 +196,7 @@ defmodule AshTigerBeetle.Changes.Results do
 
   # The cause is the chain's first event and every later event is stored with the same
   # fields: a success, each event `exists` with its stored timestamp. Otherwise one error
-  # for each event that does not match (design.md section 6, item 10).
+  # for each event that does not match.
   defp settle(kind, group, stored) do
     cause = cause(group)
 
@@ -253,7 +255,7 @@ defmodule AshTigerBeetle.Changes.Results do
   defp range(group), do: hd(group).index..List.last(group).index
 
   # With the event index, so the results of settled and looked-up groups sort into event
-  # order. A struct literal (research-6je.35): the fields come from TigerBeetle and need no
+  # order. A struct literal: the fields come from TigerBeetle and need no
   # cast.
   defp entry(:account, item, timestamp, status),
     do:

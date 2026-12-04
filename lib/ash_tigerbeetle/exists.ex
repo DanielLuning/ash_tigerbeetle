@@ -1,7 +1,7 @@
 defmodule AshTigerBeetle.Exists do
   @moduledoc false
-  # TigerBeetle's `exists` rules at 0.17.9, copied for the chain lookup (design.md section
-  # 6, item 10; ADR 0007). Source: src/state_machine.zig at tag 0.17.9,
+  # TigerBeetle's `exists` rules at 0.17.9, copied for the lookup of a chain whose cause is
+  # `exists` (see AshTigerBeetle.Changes.Results). Source: src/state_machine.zig at tag 0.17.9,
   # create_account_exists (line 3691), create_transfer_exists (line 3988) and
   # post_or_void_pending_transfer_exists (line 4301). The order of the checks is
   # TigerBeetle's, so the first difference gives the same status.

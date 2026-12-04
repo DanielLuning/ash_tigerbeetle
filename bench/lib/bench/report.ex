@@ -1,7 +1,7 @@
 defmodule Bench.Report do
   @moduledoc false
   # Writes a run pair to bench/results/<stamp>.json (everything, every round) and
-  # <stamp>.md (the summary). Local; git ignores bench/results/ (design.md 8, item 9).
+  # <stamp>.md (the summary). Local; git ignores bench/results/.
 
   @dir Path.expand("../../results", __DIR__)
 

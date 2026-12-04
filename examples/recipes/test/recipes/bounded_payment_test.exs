@@ -1,5 +1,8 @@
 defmodule Recipes.BoundedPaymentTest do
-  # R5 (research-6je.21): https://docs.tigerbeetle.com/coding/recipes/balance-bounds/
+  # TigerBeetle's balance-bounds recipe:
+  # https://docs.tigerbeetle.com/coding/recipes/balance-bounds/
+  # A payment goes through only when the destination balance stays within a limit: a pending
+  # balancing check against the limit and its void, linked with the payment.
   use Recipes.DataCase, async: true
 
   alias AshTigerBeetle.Error

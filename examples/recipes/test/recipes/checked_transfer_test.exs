@@ -1,6 +1,8 @@
 defmodule Recipes.CheckedTransferTest do
-  # R6 (research-6je.22):
+  # TigerBeetle's balance-invariant-transfers recipe:
   # https://docs.tigerbeetle.com/coding/recipes/balance-invariant-transfers/
+  # A Transfer fails when it breaks an invariant of an Account's balance: a pending
+  # balancing check against a control Account and its void, linked with the Transfer.
   use Recipes.DataCase, async: true
 
   alias AshTigerBeetle.Error

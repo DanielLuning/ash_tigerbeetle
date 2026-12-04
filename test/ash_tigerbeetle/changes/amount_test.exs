@@ -1,6 +1,6 @@
 defmodule AshTigerBeetle.Changes.AmountTest do
-  # S2.5: a Transfer without an amount is never sent as 0, because TigerBeetle accepts
-  # amount 0 and no money moves. To send 0, write 0.
+  # A Transfer without an amount is never sent as 0, because TigerBeetle accepts amount 0
+  # and no money moves. To send 0, write 0.
   use AshTigerBeetle.Test.DataCase, async: true
 
   import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2, refute_transfer: 1]

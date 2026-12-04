@@ -1,7 +1,6 @@
 defmodule AshTigerBeetle.Property.WritePathTest do
-  # The model-based property suite (design.md section 13, item 15; build plan S6). The
-  # commands, the model and the checks are in AshTigerBeetle.Test.PropertyModel
-  # (test/support/property_model.ex).
+  # The model-based property suite. The commands, the model and the checks are in
+  # AshTigerBeetle.Test.PropertyModel (test/support/property_model.ex).
   #
   #     mix test --only property                 # PROPERTY_RUNS=500 for a longer run
   #
@@ -85,7 +84,7 @@ defmodule AshTigerBeetle.Property.WritePathTest do
     # PROPERTY_COVERAGE=0 skips this check (CI on push, 50 runs: the rarest outcomes occur
     # in about 9 to 12 of 100 runs, so 50 runs can miss one with no defect). On by default.
     # At 100 runs the chance that some outcome is missed with no defect was 1.8e-4 in a
-    # 500-run measurement (research-6je.51; target at most 1e-3). A change to the weights in
+    # 500-run measurement (target at most 1e-3). A change to the weights in
     # PropertyModel.command/1 changes this: measure again with PROPERTY_STATS=1.
     if System.get_env("PROPERTY_COVERAGE") != "0" do
       never = Enum.reject(PropertyModel.required(), &:ets.member(seen, &1))

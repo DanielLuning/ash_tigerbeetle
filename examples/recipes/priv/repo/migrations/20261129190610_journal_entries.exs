@@ -1,4 +1,4 @@
-defmodule Recipes.Repo.Migrations.R2JournalEntries do
+defmodule Recipes.Repo.Migrations.JournalEntries do
   @moduledoc """
   Updates resources based on their most recent snapshots.
 

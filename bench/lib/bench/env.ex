@@ -1,7 +1,7 @@
 defmodule Bench.Env do
   @moduledoc false
-  # What a result must record (design.md section 8, item 7): machine, load, versions, and
-  # how requests reach the replica (on macOS through Podman's port forwarder into the VM).
+  # What a result must record: machine, load, versions, and how requests reach the replica
+  # (on macOS through Podman's port forwarder into the VM).
 
   def collect(replica) do
     %{

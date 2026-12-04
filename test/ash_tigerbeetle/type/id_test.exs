@@ -6,7 +6,7 @@ defmodule AshTigerBeetle.Type.IDTest do
 
   @max Integer.pow(2, 128) - 1
 
-  # An independent reading of the rule (design.md section 4.3.1, item 5.1), as an oracle.
+  # An independent reading of the UUID string rule of cast_input/2, as an oracle.
   @uuid ~r/\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z/
 
   defp cast(value), do: Ash.Type.cast_input(ID, value, [])

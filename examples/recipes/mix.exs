@@ -1,7 +1,7 @@
 defmodule Recipes.MixProject do
   use Mix.Project
 
-  # The recipe demos (build plan, section 5): TigerBeetle's coding recipes written as a
+  # The recipe demos: TigerBeetle's coding recipes written as a
   # user writes them, with the public API of ash_tigerbeetle only. A separate project: the
   # library does not depend on it, and `mix test` in the root does not compile it.
   def project do

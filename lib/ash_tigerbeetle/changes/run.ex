@@ -24,17 +24,17 @@ defmodule AshTigerBeetle.Changes.Run do
     end
   end
 
-  @doc "Refuses an Ash bulk action (S2.2): adds the error before any request."
+  @doc "Refuses an Ash bulk action: adds the error before any request."
   def refuse_bulk(changeset, change) do
     Ash.Changeset.add_error(changeset, Error.BulkNotSupported.exception(change: change))
   end
 
   @doc """
-  The atomic/3 of both changes (update actions, research-6je.4). In a bulk
+  The atomic/3 of both changes (update actions). In a bulk
   update, Ash calls atomic/3 with `bulk?: false`, but passes
   `%Ash.Changeset.OriginalDataNotAvailable{reason: :atomic_query_update}` as the data,
   where a single update passes the loaded row (probe, Ash 3.38.1). That marker is refused
-  like a bulk call (ADR 0008); otherwise the change adds its after_action hook.
+  like a bulk call; otherwise the change adds its after_action hook.
   """
   def atomic(changeset, opts, kind, change) do
     case changeset.data do
@@ -64,7 +64,7 @@ defmodule AshTigerBeetle.Changes.Run do
     else
       # One error class, not a bare list: Ash adds each element of a list to the front of
       # changeset.errors (Ash.Changeset.add_error/2), which would reverse the index order
-      # (design.md section 6, item 7; research-6je.48).
+      # so the errors must keep the order of the events.
       {:error, errors} when is_list(errors) -> {:error, Ash.Error.to_error_class(errors)}
       {:error, error} -> {:error, error}
     end
@@ -94,7 +94,7 @@ defmodule AshTigerBeetle.Changes.Run do
               "name the list argument with the :argument option"
     end
 
-    # One result for each event (research-6je.46): independent events may partly succeed,
+    # One result for each event: independent events may partly succeed,
     # and a stored success must not hide inside an error.
     with {:ok, events} <-
            Plan.Build.build_list(kind, name, Ash.ActionInput.get_argument(input, name)),
