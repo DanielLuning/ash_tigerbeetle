@@ -14,7 +14,10 @@ defmodule AshTigerBeetle.Facts.ReadsTest do
   #     `too_much_data` from the client, and nothing is sent.
   #   * On the test replica, one lookup takes 2031 ids, and 2032 get `too_much_data`. The
   #     client splits a lookup at `request_events_max` (253 for this replica), which is
-  #     always below that.
+  #     below that. A replica in the default configuration takes 8189 ids in one lookup, and
+  #     8190 get `too_much_data` (measured on 2026-12-04 with a native replica without
+  #     `--development`; not in this suite, which runs only the test replica). So the value
+  #     of `request_events_max` for each replica is also safe for its lookups.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Test.Facts

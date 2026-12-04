@@ -37,8 +37,9 @@ defmodule AshTigerBeetle.Client do
 
   The default is 8189, the limit of a replica in TigerBeetle's default configuration. A
   replica started with `--development` (the dev cluster of this library) takes 253 events,
-  so set 253 for it. The value counts Accounts and Transfers of 128 bytes; a lookup sends ids
-  of 16 bytes, so the same value is always safe for a lookup too.
+  so set 253 for it. The value counts Accounts and Transfers of 128 bytes. The same value
+  is safe for a lookup: with TigerBeetle 0.17.9, a default replica takes 8189 ids in one
+  lookup, and a replica with `--development` takes 2031.
 
   A lookup with more ids than the limit is sent as several requests, one after another, and
   the results are joined in the order of the ids. A value above the replica's limit gets

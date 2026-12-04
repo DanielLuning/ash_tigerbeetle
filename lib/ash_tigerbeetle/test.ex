@@ -245,8 +245,10 @@ defmodule AshTigerBeetle.Test do
 
   It counts the client's telemetry event for each call, and only events from this
   process and from processes that have it in their `$callers` (tasks), so it works in
-  async tests. It counts calls, not wire requests: TigerBeetle's client can merge the
-  calls of several tests into one request.
+  async tests. It counts the requests that the extension sends: a lookup or a generic
+  create action over `request_events_max` counts once for each request of its split. These
+  are not wire requests: TigerBeetle's client can merge the requests of several tests into
+  one.
   """
   def assert_tigerbeetle_calls(expected, fun) when is_list(expected) and is_function(fun, 0) do
     me = self()
