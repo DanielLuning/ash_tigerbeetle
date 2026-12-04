@@ -134,16 +134,15 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
 
     # No hidden partial state: several Transfers only as one linked chain, refused here
     # before the row is written when the flags are already known (AshTigerBeetle.Chain).
-    case AshTigerBeetle.Chain.check_early(plan, changeset) do
-      :ok ->
-        changeset
-        |> deferred_filter_guard()
-        |> Ash.Changeset.after_action(fn changeset, record ->
-          Run.after_action(plan, changeset, record)
-        end)
-
-      {:error, error} ->
-        Ash.Changeset.add_error(changeset, error)
+    with :ok <- Run.check_size_early(plan, changeset),
+         :ok <- AshTigerBeetle.Chain.check_early(plan, changeset) do
+      changeset
+      |> deferred_filter_guard()
+      |> Ash.Changeset.after_action(fn changeset, record ->
+        Run.after_action(plan, changeset, record)
+      end)
+    else
+      {:error, error} -> Ash.Changeset.add_error(changeset, error)
     end
   end
 

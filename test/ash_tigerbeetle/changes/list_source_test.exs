@@ -161,24 +161,21 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
     end
   end
 
-  test "a list over the batch size gives too_much_data in one request, and the row rolls back" do
+  test "a list over the request size is refused before any request, and the row rolls back" do
     ledger = fresh_ledger()
     [a, b] = for _ <- 1..2, do: account!(ledger)
-    # 254 is over the batch size of the test replica (--development).
+    # 254 is over request_events_max of the test config (253, the test replica's limit).
     # One linked chain, so the list passes the one-chain rule.
     transfers =
       for i <- 1..254,
           do: transfer(ledger, a, b, 1, flags: if(i < 254, do: [:linked], else: []))
 
-    result =
-      assert_tigerbeetle_calls([create_transfers: 1], fn -> fund_many(ledger, transfers) end)
+    result = assert_tigerbeetle_calls([], fn -> fund_many(ledger, transfers) end)
 
     assert {:error, error} = result
-    assert [%Error.Client{reason: :too_much_data, events: 254} = client_error] = error.errors
 
-    # Ash puts the bread crumbs of the action before the text.
-    assert Exception.message(client_error) =~
-             "TigerBeetle create_transfers failed: too_much_data (254 events in one request)"
+    assert [%Ash.Error.Changes.InvalidArgument{field: :transfers} = invalid] = error.errors
+    assert Exception.message(invalid) =~ "the action has 254 Transfers"
 
     assert Ash.read!(Wallet) == []
     assert lookup(:account, b).credits_posted == 0

@@ -224,7 +224,8 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
 
   # The test replica runs with --development, which shrinks the batch size: 253 events of
   # 128 bytes fit in one request (probe, TigerBeetle 0.17.9), not 8189.
-  test "the largest request the test replica takes: 253 events fit, 254 do not" do
+  # The test config sets request_events_max to 253, the limit of the test replica.
+  test "253 events go in one request; 254 go in two" do
     ledger = fresh_ledger()
     [a, b] = for _ <- 1..2, do: account!(ledger)
     transfers = for _ <- 1..253, do: transfer(ledger, a, b, 1)
@@ -239,23 +240,13 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
 
     over = for _ <- 1..254, do: transfer(ledger, a, b, 1)
 
-    assert {:error, %{errors: [%Error.Client{reason: :too_much_data}]}} =
-             run(:create_transfers, %{transfers: over})
-
-    assert lookup(:account, b).credits_posted == 253
-  end
-
-  test "more events than TigerBeetle takes in one request give too_much_data, no split" do
-    ledger = fresh_ledger()
-    [a, b] = for _ <- 1..2, do: account!(ledger)
-    transfers = for _ <- 1..254, do: transfer(ledger, a, b, 1)
-
-    assert {:error, error} =
-             assert_tigerbeetle_calls([create_transfers: 1], fn ->
-               run(:create_transfers, %{transfers: transfers})
+    assert {:ok, entries} =
+             assert_tigerbeetle_calls([create_transfers: 2], fn ->
+               run(:create_transfers, %{transfers: over})
              end)
 
-    assert %Error.Client{reason: :too_much_data, events: 254} = hd(error.errors)
-    assert lookup(:account, b).credits_posted == 0
+    assert Enum.map(entries, & &1.id) == Enum.map(over, & &1.id)
+    assert Enum.all?(entries, &(&1.status == :created))
+    assert lookup(:account, b).credits_posted == 253 + 254
   end
 end

@@ -81,7 +81,10 @@ of another system. Send them through the generic actions
 bulk actions are not supported yet.
 
 * Every event of one request must be imported, or none:
-  `imported_event_not_expected` or `imported_event_expected` otherwise.
+  `imported_event_not_expected` or `imported_event_expected` otherwise. A generic action
+  splits a long list into several requests (see "Size" in the creating-events guide), so do
+  not mix imported and normal events in one list: the result then depends on where a
+  request ends.
 * A timestamp must be in the past, and **must not go back** before the newest Account (for
   Accounts) or Transfer (for Transfers) on the cluster:
   `imported_event_timestamp_must_not_regress`. So import in time order, before the cluster
@@ -89,5 +92,6 @@ bulk actions are not supported yet.
 * A Transfer's timestamp must be after both of its Accounts' timestamps.
 * An imported Transfer cannot have a `timeout`.
 * Each request holds at most the replica's TigerBeetle batch size (8189 events; 253 with
-  `--development`). Split a migration into requests in time order, and keep each event's
-  id, so a retry with the same ids is safe.
+  `--development`). The generic actions split a longer list into requests of
+  `request_events_max` events, in list order, so give the events in time order. Keep each
+  event's id, so a retry with the same ids is safe.

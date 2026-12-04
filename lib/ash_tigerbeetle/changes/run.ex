@@ -44,7 +44,8 @@ defmodule AshTigerBeetle.Changes.Run do
       _ ->
         plan = plan!(opts, changeset, kind)
 
-        with :ok <- AshTigerBeetle.Chain.check_early(plan, changeset) do
+        with :ok <- check_size_early(plan, changeset),
+             :ok <- AshTigerBeetle.Chain.check_early(plan, changeset) do
           {:ok, Ash.Changeset.after_action(changeset, &after_action(plan, &1, &2))}
         end
     end
@@ -59,6 +60,7 @@ defmodule AshTigerBeetle.Changes.Run do
 
     with {:ok, events} <- Plan.Build.build(plan, changeset, record),
          :ok <- AshTigerBeetle.Chain.check_built(kind, events),
+         :ok <- check_size(plan, events),
          {:ok, entries} <- send_events(kind, events) do
       {:ok, Ash.Resource.put_metadata(record, metadata_key(kind), entries)}
     else
@@ -98,10 +100,111 @@ defmodule AshTigerBeetle.Changes.Run do
     # and a stored success must not hide inside an error.
     with {:ok, events} <-
            Plan.Build.build_list(kind, name, Ash.ActionInput.get_argument(input, name)),
-         {:ok, results} <- request_unless_empty(kind, Enum.map(events, &elem(&1, 0))) do
-      AshTigerBeetle.Changes.Results.per_event(kind, events, results)
+         {:ok, chunks} <- chunks(kind, name, events) do
+      case request_chunks(kind, chunks) do
+        {:ok, results} ->
+          AshTigerBeetle.Changes.Results.per_event(kind, events, results)
+
+        {:error, error, answered_events, answered_results} ->
+          {:error, with_answered(error, kind, answered_events, answered_results)}
+      end
     end
   end
+
+  # A request of a split failed as a whole: the error keeps the results of the requests
+  # answered before it. A chain never spans two requests, so those results are complete. If
+  # their mapping needs a lookup that fails, the error has no results.
+  defp with_answered(%Error.Client{} = error, kind, events, results) do
+    case AshTigerBeetle.Changes.Results.per_event(kind, events, results) do
+      {:ok, entries} -> %{error | results: entries}
+      {:error, _} -> error
+    end
+  end
+
+  @doc """
+  The size check before the row is written, when the count of events is already known: a
+  static list, or a list argument. Events from a function or an attribute are counted only
+  in the `after_action` hook.
+  """
+  def check_size_early(%Plan{events: events} = plan, _changeset) when is_list(events),
+    do: check_count(plan, length(events))
+
+  def check_size_early(%Plan{list: name} = plan, changeset) when name != nil do
+    case Ash.Changeset.get_argument(changeset, name) do
+      list when is_list(list) -> check_count(plan, length(list))
+      _nil -> :ok
+    end
+  end
+
+  def check_size_early(_plan, _changeset), do: :ok
+
+  # A row action sends its events in one request: they are one linked chain (Transfers)
+  # or the events of one row, so they cannot be split.
+  defp check_size(plan, events), do: check_count(plan, length(events))
+
+  defp check_count(plan, count) do
+    max = Client.request_events_max()
+
+    if count <= max do
+      :ok
+    else
+      message =
+        "the action has #{count} #{noun(plan.kind)}, and one request takes at most " <>
+          "#{max} (config :ash_tigerbeetle, :request_events_max). A row action sends its " <>
+          "#{noun(plan.kind)} in one request, so it cannot split them"
+
+      {:error,
+       if(plan.list,
+         do: Ash.Error.Changes.InvalidArgument.exception(field: plan.list, message: message),
+         else: Ash.Error.Changes.InvalidChanges.exception(message: message)
+       )}
+    end
+  end
+
+  defp chunks(kind, name, events) do
+    max = Client.request_events_max()
+
+    case AshTigerBeetle.Chain.chunks(events, max) do
+      {:ok, chunks} ->
+        {:ok, chunks}
+
+      {:error, first..last//1} ->
+        {:error,
+         Ash.Error.Changes.InvalidArgument.exception(
+           field: name,
+           message:
+             "the linked chain of elements #{first}..#{last} has #{last - first + 1} " <>
+               "#{noun(kind)}, and one request takes at most #{max} (config " <>
+               ":ash_tigerbeetle, :request_events_max). A linked chain is never split over " <>
+               "two requests"
+         )}
+    end
+  end
+
+  # One request for each chunk, one after another. A chunk that fails as a whole stops the
+  # call: the chunks before it are stored, the failed chunk may be stored, so the outcome is
+  # unknown, and a retry with the same ids is safe. The error comes with the events and the
+  # results of the chunks answered before it.
+  defp request_chunks(kind, chunks) do
+    chunks
+    |> Enum.reduce_while({:ok, [], []}, fn chunk, {:ok, events, results} ->
+      case request(kind, Enum.map(chunk, &elem(&1, 0))) do
+        {:ok, answered} -> {:cont, {:ok, [chunk | events], [answered | results]}}
+        {:error, error} -> {:halt, {:error, error, events, results}}
+      end
+    end)
+    |> case do
+      {:ok, _events, results} ->
+        {:ok, results |> Enum.reverse() |> Enum.concat()}
+
+      {:error, error, events, results} ->
+        {:error, error, events |> Enum.reverse() |> Enum.concat(),
+         results |> Enum.reverse() |> Enum.concat()}
+    end
+  end
+
+  defp noun(:account), do: "Accounts"
+  defp noun(:transfer), do: "Transfers"
 
   @doc "The options of the generic actions."
   def generic_options, do: @generic_options

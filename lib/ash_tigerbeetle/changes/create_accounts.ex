@@ -100,9 +100,15 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   def change(changeset, opts, _context) do
     plan = Run.plan!(opts, changeset, :account)
 
-    Ash.Changeset.after_action(changeset, fn changeset, record ->
-      Run.after_action(plan, changeset, record)
-    end)
+    case Run.check_size_early(plan, changeset) do
+      :ok ->
+        Ash.Changeset.after_action(changeset, fn changeset, record ->
+          Run.after_action(plan, changeset, record)
+        end)
+
+      {:error, error} ->
+        Ash.Changeset.add_error(changeset, error)
+    end
   end
 
   @impl true

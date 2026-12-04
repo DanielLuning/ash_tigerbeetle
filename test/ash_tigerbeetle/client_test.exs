@@ -92,4 +92,93 @@ defmodule AshTigerBeetle.ClientTest do
     assert {:error, %Error.Client{operation: :lookup_accounts, reason: :connection_stopped}} =
              Task.await(call, 5_000)
   end
+
+  describe "reads with a filter" do
+    setup do
+      ledger = Enum.random(1_000..4_000_000_000)
+      [a, b] = for _ <- 1..2, do: ID.generate()
+
+      {:ok, [%{status: :created}, %{status: :created}]} =
+        Client.create_accounts([
+          %Account{
+            id: a,
+            ledger: ledger,
+            code: 1,
+            flags: %TigerBeetlex.AccountFlags{history: true}
+          },
+          %Account{id: b, ledger: ledger, code: 1}
+        ])
+
+      {:ok, [%{status: :created}]} =
+        Client.create_transfers([
+          %TigerBeetlex.Transfer{
+            id: ID.generate(),
+            debit_account_id: a,
+            credit_account_id: b,
+            amount: 3,
+            ledger: ledger,
+            code: 1
+          }
+        ])
+
+      %{a: a, ledger: ledger}
+    end
+
+    defp events_of(operation, fun) do
+      me = self()
+      ref = make_ref()
+
+      :telemetry.attach(
+        ref,
+        [:ash_tigerbeetle, :client, :request, :stop],
+        fn _, _, meta, _ ->
+          if meta.caller == me and meta.operation == operation, do: send(me, {ref, meta.events})
+        end,
+        nil
+      )
+
+      result =
+        try do
+          AshTigerBeetle.Test.assert_tigerbeetle_calls([{operation, 1}], fun)
+        after
+          :telemetry.detach(ref)
+        end
+
+      assert_received {^ref, 1}
+      result
+    end
+
+    test "each is one request with one event, and gives the tigerbeetlex records",
+         %{a: a, ledger: ledger} do
+      both = %TigerBeetlex.AccountFilterFlags{debits: true, credits: true}
+      account_filter = %TigerBeetlex.AccountFilter{account_id: a, limit: 10, flags: both}
+      query_filter = %TigerBeetlex.QueryFilter{ledger: ledger, limit: 10}
+
+      assert {:ok, [%TigerBeetlex.Transfer{amount: 3}]} =
+               events_of(:get_account_transfers, fn ->
+                 Client.get_account_transfers(account_filter)
+               end)
+
+      assert {:ok, [%TigerBeetlex.AccountBalance{debits_posted: 3}]} =
+               events_of(:get_account_balances, fn ->
+                 Client.get_account_balances(account_filter)
+               end)
+
+      assert {:ok, [_, _]} =
+               events_of(:query_accounts, fn -> Client.query_accounts(query_filter) end)
+
+      assert {:ok, [%TigerBeetlex.Transfer{}]} =
+               events_of(:query_transfers, fn -> Client.query_transfers(query_filter) end)
+    end
+
+    test "a limit that the reply cannot hold gets too_much_data, with no count", %{
+      ledger: ledger
+    } do
+      assert {:error, %Error.Client{operation: :query_transfers, reason: :too_much_data} = e} =
+               Client.query_transfers(%TigerBeetlex.QueryFilter{ledger: ledger, limit: 8190})
+
+      assert e.events == 1
+      assert Exception.message(e) == "TigerBeetle query_transfers failed: too_much_data"
+    end
+  end
 end
