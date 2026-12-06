@@ -22,20 +22,22 @@ defmodule AshTigerBeetle.Actions.QueryTransfers do
   no defaults.
 
     * `limit` (`:integer`), required: the most results, from 1 to 8189. One reply holds at
-      most 8189 results; read more with several calls, each from the last `timestamp`.
+      most 8189 results. Read the next page with `timestamp_min` set to the last
+      `timestamp` + 1 (with `:reversed`, `timestamp_max` set to the last `timestamp` - 1).
     * `user_data_128` (`AshTigerBeetle.Type.ID`), `user_data_64`, `user_data_32`,
       `ledger`, `code` (`:integer`): only the records with this value.
     * `timestamp_min`, `timestamp_max` (`:integer`): only the records in this range of
-      timestamps, inclusive.
+      timestamps, inclusive, each from 0 to 2^63 - 1. TigerBeetle timestamps are below
+      2^63. A `timestamp_max` of 0 is no upper bound.
     * `flags` (`{:array, :atom}`): `[:reversed]` for newest first.
 
   A field that the action does not declare, or that is `nil` or 0, does not filter. This
   is TigerBeetle's rule: it cannot filter for the value 0.
 
   Before the send, the action refuses a filter for which TigerBeetle returns nothing, with
-  an `Ash.Error.Changes.InvalidArgument` on the argument: a `limit` outside 1..8189, or a
-  `timestamp_min` after a `timestamp_max` that is not 0. A value out of the range of its
-  TigerBeetle field is refused in the same way.
+  an `Ash.Error.Changes.InvalidArgument` on the argument: a `limit` outside 1..8189, a
+  `timestamp_min` after a `timestamp_max` that is not 0, or a timestamp above 2^63 - 1. A
+  value out of the range of its TigerBeetle field is refused in the same way.
 
   Declare `returns` on the action. The type is not checked. With the
   `AshTigerBeetle.Resource` extension, the resource checks the argument names, their types

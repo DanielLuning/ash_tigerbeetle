@@ -9,7 +9,8 @@ defmodule AshTigerBeetle.Actions.Reads do
   #     rule). The flags are one argument `flags`, a list of atoms.
   #   * Before the send, a filter that TigerBeetle's rules make always empty is refused
   #     with an InvalidArgument on the argument: no or a zero limit, no account_id, no
-  #     debits or credits flag, timestamp_min after timestamp_max. So is a limit above
+  #     debits or credits flag, timestamp_min after timestamp_max, a timestamp bound above
+  #     2^63 - 1 (TigerBeetle timestamps are below 2^63). So is a limit above
   #     the most results that one reply of the client holds.
 
   alias AshTigerBeetle.{Client, Read}
@@ -25,6 +26,10 @@ defmodule AshTigerBeetle.Actions.Reads do
   @u32 Bitwise.bsl(1, 32) - 1
   @u64 Bitwise.bsl(1, 64) - 1
 
+  # The largest timestamp bound for which TigerBeetle 0.17.9 can return a record: its
+  # timestamps are below 2^63, and a bound above that makes the filter always empty.
+  @timestamp_max Bitwise.bsl(1, 63) - 1
+
   @fields %{
     account: [
       account_id: :id,
@@ -32,8 +37,8 @@ defmodule AshTigerBeetle.Actions.Reads do
       user_data_64: {:integer, @u64},
       user_data_32: {:integer, @u32},
       code: {:integer, @u16},
-      timestamp_min: {:integer, @u64},
-      timestamp_max: {:integer, @u64},
+      timestamp_min: :timestamp,
+      timestamp_max: :timestamp,
       limit: :limit,
       flags: {:flags, [:debits, :credits, :reversed]}
     ],
@@ -43,8 +48,8 @@ defmodule AshTigerBeetle.Actions.Reads do
       user_data_32: {:integer, @u32},
       ledger: {:integer, @u32},
       code: {:integer, @u16},
-      timestamp_min: {:integer, @u64},
-      timestamp_max: {:integer, @u64},
+      timestamp_min: :timestamp,
+      timestamp_max: :timestamp,
       limit: :limit,
       flags: {:flags, [:reversed]}
     ]
@@ -94,6 +99,7 @@ defmodule AshTigerBeetle.Actions.Reads do
   defp type(:id), do: ID
   defp type({:integer, _max}), do: Ash.Type.Integer
   defp type(:limit), do: Ash.Type.Integer
+  defp type(:timestamp), do: Ash.Type.Integer
   defp type({:flags, _names}), do: {:array, Ash.Type.Atom}
 
   @doc "Runs the read of `op` for an action input."
@@ -203,13 +209,24 @@ defmodule AshTigerBeetle.Actions.Reads do
   defp value({:integer, max}, n),
     do: {:error, "must be an integer from 0 to #{max}, got: #{inspect(n)}"}
 
+  defp value(:timestamp, nil), do: {:ok, 0}
+
+  defp value(:timestamp, n) when is_integer(n) and n >= 0 and n <= @timestamp_max, do: {:ok, n}
+
+  defp value(:timestamp, n) do
+    {:error,
+     "must be an integer from 0 to #{@timestamp_max}, got: #{inspect(n)}. TigerBeetle " <>
+       "timestamps are below 2^63, and it returns nothing for a bound above that"}
+  end
+
   defp value(:limit, n) when is_integer(n) and n >= 1 and n <= @reply_max, do: {:ok, n}
 
   defp value(:limit, n) do
     {:error,
      "must be an integer from 1 to #{@reply_max}, got: #{inspect(n)}. TigerBeetle returns " <>
-       "nothing for limit 0, and one reply holds at most #{@reply_max} results; read more " <>
-       "with several calls, each from the last timestamp"}
+       "nothing for limit 0, and one reply holds at most #{@reply_max} results. Read the " <>
+       "next page with timestamp_min set to the last timestamp + 1 (with :reversed, " <>
+       "timestamp_max set to the last timestamp - 1): both bounds are inclusive"}
   end
 
   defp value({:flags, _names}, nil), do: {:ok, []}

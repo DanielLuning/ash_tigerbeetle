@@ -216,7 +216,9 @@ defmodule AshTigerBeetle.Actions.ReadActionsTest do
             {%{flags: []}, :flags, ":debits, :credits or both"},
             {%{flags: [:reversed]}, :flags, ":debits, :credits or both"},
             {%{timestamp_min: 5, timestamp_max: 4}, :timestamp_min, "after timestamp_max"},
-            {%{account_id: nil}, :account_id, "is required"}
+            {%{account_id: nil}, :account_id, "is required"},
+            {%{timestamp_min: 9_223_372_036_854_775_808}, :timestamp_min, "below 2^63"},
+            {%{timestamp_max: 9_223_372_036_854_775_808}, :timestamp_max, "below 2^63"}
           ] do
         error = refused(:account_transfers, Map.merge(%{account_id: account}, args))
         assert {error.field, error.message =~ text} == {field, true}
@@ -229,18 +231,52 @@ defmodule AshTigerBeetle.Actions.ReadActionsTest do
              "unknown flags [:x]"},
             {:find_accounts, %{flags: [:debits]}, :flags, "unknown flags [:debits]"},
             {:find_accounts, %{user_data_32: 4_294_967_296}, :user_data_32, "0 to 4294967295"},
-            {:find_accounts, %{code: -1}, :code, "0 to 65535"}
+            {:find_accounts, %{code: -1}, :code, "0 to 65535"},
+            {:find_transfers, %{timestamp_max: 18_446_744_073_709_551_615}, :timestamp_max,
+             "below 2^63"}
           ] do
         error = refused(action, args)
         assert {error.field, error.message =~ text} == {field, true}
       end
     end
 
-    test "a limit of 8189 and a timestamp_min with no timestamp_max are sent" do
-      assert {:ok, []} =
-               run(:account_transfers, %{account_id: ID.generate(), limit: 8189, timestamp_min: 5})
+    test "the bounds that TigerBeetle accepts are sent and return records" do
+      ledger = fresh_ledger()
+      [a, b] = for _ <- 1..2, do: account!(ledger)
+      ids = for _ <- 1..3, do: transfer!(ledger, a, b)
+      {:ok, transfers} = run(:account_transfers, %{account_id: a, limit: 8189})
+      assert Enum.map(transfers, & &1.id) == ids
+      [t1, t2, t3] = Enum.map(transfers, & &1.timestamp)
 
-      assert {:ok, []} = run(:find_transfers, %{ledger: fresh_ledger(), limit: 8189})
+      timestamps = fn args ->
+        run(:account_transfers, Map.put(args, :account_id, a))
+        |> then(fn {:ok, l} -> Enum.map(l, & &1.timestamp) end)
+      end
+
+      # A timestamp_min alone, a timestamp_max alone, and the largest bound.
+      assert timestamps.(%{timestamp_min: t2}) == [t2, t3]
+      assert timestamps.(%{timestamp_max: t2}) == [t1, t2]
+
+      assert timestamps.(%{timestamp_min: t1, timestamp_max: 9_223_372_036_854_775_807}) == [
+               t1,
+               t2,
+               t3
+             ]
+
+      # Paging as the docs say: the next page starts at the last timestamp + 1, or, with
+      # reversed, ends at the last timestamp - 1.
+      assert timestamps.(%{limit: 1}) == [t1]
+      assert timestamps.(%{limit: 1, timestamp_min: t1 + 1}) == [t2]
+      assert timestamps.(%{limit: 1, flags: [:debits, :credits, :reversed]}) == [t3]
+
+      assert timestamps.(%{
+               limit: 1,
+               timestamp_max: t3 - 1,
+               flags: [:debits, :credits, :reversed]
+             }) ==
+               [t2]
+
+      assert {:ok, [_ | _]} = run(:find_transfers, %{ledger: ledger, limit: 8189})
     end
   end
 end
