@@ -1,0 +1,356 @@
+# Reading Accounts and Transfers
+
+This guide shows how to read TigerBeetle records from an Ash resource: the Account of a
+row with its balances, the read actions, and some patterns that use them.
+
+TigerBeetle stores the records; the database stores your rows. A read of a TigerBeetle
+value always goes to TigerBeetle, so the database cannot filter, sort or aggregate by it.
+
+The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
+uses.
+
+## The Account of a row
+
+The Account calculation gives the TigerBeetle Account of each record, as an
+`AshTigerBeetle.Account` with every field that TigerBeetle stores:
+
+```elixir
+attributes do
+  tigerbeetle_id :id, primary_key?: true
+  tigerbeetle_id :account_id
+end
+
+calculations do
+  calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id)
+end
+```
+
+`lookup_account/1` names the attribute that holds the Account id. The attribute must have
+the type `AshTigerBeetle.Type.ID`; the resource checks this when it compiles.
+
+```elixir
+wallets = MyApp.Wallet |> Ash.Query.load(:account) |> Ash.read!()
+hd(wallets).account.credits_posted
+```
+
+* One load for any number of records sends one `lookup_accounts` request with the distinct
+  ids, or several when there are more ids than `request_events_max` (see
+  [Size](creating-events.md#size)).
+* A record whose attribute is `nil` gets `nil`.
+* An id that TigerBeetle does not know fails the whole read with one
+  `Ash.Error.Query.NotFound` for each missing id. Ash has no way to give an error to one
+  record of a read.
+* A zero `user_data_128`, `ledger` or `code` is `nil` in the result.
+
+## Balances are your formulas
+
+TigerBeetle stores four balance fields for each Account: `debits_pending`,
+`debits_posted`, `credits_pending` and `credits_posted`. It has no field "balance", and
+the extension adds none: which number is a balance depends on how your application uses
+the Account. Write each number that you need as an expression on the Account calculation.
+Ash runs the Account calculation once for all of them, so they cost one lookup together.
+
+Each example names the ledger model that it assumes:
+
+```elixir
+calculations do
+  calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id)
+
+  # A field as it is.
+  calculate :credits_posted, AshTigerBeetle.Type.Amount, expr(account[:credits_posted]),
+    filterable?: false,
+    sortable?: false
+
+  # Model: money that the row holds comes in as credits and goes out as debits (for
+  # example a customer wallet). Posted Transfers only.
+  calculate :balance, :integer,
+    expr(account[:credits_posted] - account[:debits_posted]),
+    filterable?: false,
+    sortable?: false
+
+  # Same model; a pending debit (a reservation) already counts as spent.
+  calculate :spendable, :integer,
+    expr(account[:credits_posted] - account[:debits_posted] - account[:debits_pending]),
+    filterable?: false,
+    sortable?: false
+
+  # Model: the Account holds what the row owns as debits (for example cash at a bank).
+  calculate :held, :integer,
+    expr(account[:debits_posted] - account[:credits_posted]),
+    filterable?: false,
+    sortable?: false
+end
+```
+
+Give a difference the type `:integer`, not `AshTigerBeetle.Type.Amount`: a difference can
+be negative, and an amount cannot. An Account with the flag
+`debits_must_not_exceed_credits` or `credits_must_not_exceed_debits` keeps one side
+from going below the other; without such a flag, TigerBeetle lets either side be larger.
+
+### No filter, sort or aggregate
+
+The value comes from TigerBeetle, so the database cannot filter, sort or aggregate by it.
+
+* The extension always makes the Account calculation `filterable? false` and
+  `sortable? false`. Ash refuses a filter or a sort by it with a clear error.
+* Declare each formula over it with `filterable? false` and `sortable? false`, as in the
+  examples. Without them, a filter or a sort by the formula fails on AshPostgres with
+  `Ash.Error.Unknown` (`LookupAccount.expression/2 is undefined`). The resource gives a
+  compile warning for each formula that does not set both. The warning follows other
+  formulas and relationships: `expr(wallet.account[:credits_posted])` on another
+  resource gets it too.
+* The warning runs only on a resource that uses the `AshTigerBeetle.Resource` extension.
+  On a resource without the extension, set both options yourself.
+* An Ash aggregate, for example `sum(payments, field: :balance)`, over the Account
+  calculation or a formula over it also fails with `Ash.Error.Unknown`, and nothing warns
+  about it. Load the related records with their formula and add them in Elixir.
+
+To show the rows in balance order, read them and sort the list in Elixir.
+
+## Several Accounts for one row
+
+A row with a fixed set of Accounts has one id attribute and one Account calculation for
+each. A row with any number of Accounts uses a related resource with one row for each
+Account:
+
+```elixir
+defmodule MyApp.Customer do
+  # ...
+  relationships do
+    has_many :accounts, MyApp.CustomerAccount
+  end
+end
+
+defmodule MyApp.CustomerAccount do
+  use Ash.Resource,
+    domain: MyApp.Ledger,
+    data_layer: AshPostgres.DataLayer,
+    extensions: [AshTigerBeetle.Resource]
+
+  attributes do
+    tigerbeetle_id :id, primary_key?: true
+  end
+
+  relationships do
+    belongs_to :customer, MyApp.Customer
+  end
+
+  calculations do
+    calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :id)
+  end
+end
+```
+
+`MyApp.Customer |> Ash.Query.load(accounts: [:account]) |> Ash.read!()` reads the related
+rows of all customers in one database query, and their Accounts with one lookup. An
+`{:array, AshTigerBeetle.Type.ID}` attribute is not supported.
+
+### The `user_data_128` back-reference
+
+An Account or a Transfer can hold the id of its row in `user_data_128`:
+
+```elixir
+change create_accounts(
+         accounts: [
+           [
+             id: {:attribute, :account_id},
+             ledger: {:attribute, :ledger},
+             code: 10,
+             user_data_128: {:attribute, :id}
+           ]
+         ]
+       )
+```
+
+Then a query action finds the records of a row in TigerBeetle, with no database (see
+[the query actions](#find-records-by-their-fields)). The extension does not keep the two in
+step: a back-reference is a value that you write when you create the record.
+
+## The read actions
+
+Six generic actions read TigerBeetle directly. You declare each one on a resource, with
+the arguments that it uses:
+
+| Module | TigerBeetle operation | Returns |
+|---|---|---|
+| `AshTigerBeetle.Actions.LookupAccounts` | `lookup_accounts` | Accounts by id |
+| `AshTigerBeetle.Actions.LookupTransfers` | `lookup_transfers` | Transfers by id |
+| `AshTigerBeetle.Actions.GetAccountTransfers` | `get_account_transfers` | the Transfers of one Account |
+| `AshTigerBeetle.Actions.GetAccountBalances` | `get_account_balances` | the balances of one Account after each Transfer |
+| `AshTigerBeetle.Actions.QueryAccounts` | `query_accounts` | Accounts by their fields |
+| `AshTigerBeetle.Actions.QueryTransfers` | `query_transfers` | Transfers by their fields |
+
+The results are `AshTigerBeetle.Account`, `AshTigerBeetle.Transfer` and
+`AshTigerBeetle.AccountBalance` structs. Declare `returns` on each action; the type is not
+checked.
+
+### Lookups by id
+
+```elixir
+action :lookup_transfers, {:array, AshTigerBeetle.Transfer} do
+  argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+  run AshTigerBeetle.Actions.LookupTransfers
+end
+```
+
+A lookup returns one entry for each id, in the order of the ids, with `nil` for an id that
+TigerBeetle does not know. Remove the `nil` entries with `Enum.reject(list, &is_nil/1)`.
+Long lists are split at `request_events_max`.
+
+### The amount of a balancing Transfer
+
+A Transfer with `balancing_debit` or `balancing_credit` can move less than its `amount`.
+The result of the create has no amount, so look the Transfer up:
+
+```elixir
+transfer = %{
+  id: id,
+  debit_account_id: a,
+  credit_account_id: b,
+  amount: 100,
+  ledger: 1,
+  code: 1,
+  flags: [:balancing_debit]
+}
+
+{:ok, [%AshTigerBeetle.CreateTransferResult{status: :created}]} =
+  MyApp.Wallet
+  |> Ash.ActionInput.for_action(:send_transfers, %{transfers: [transfer]})
+  |> Ash.run_action()
+
+{:ok, [%AshTigerBeetle.Transfer{amount: moved}]} =
+  MyApp.Wallet
+  |> Ash.ActionInput.for_action(:lookup_transfers, %{ids: [id]})
+  |> Ash.run_action()
+```
+
+`:send_transfers` is a generic action with `AshTigerBeetle.Actions.CreateTransfers` (see
+[Many events without a row](creating-events.md#many-events-without-a-row)).
+
+`moved` is the amount that TigerBeetle stored, for example 30 when the debit Account had
+only 30 to give.
+
+### Filter arguments
+
+The other four actions take one argument for each TigerBeetle filter field that they use,
+with the field's name:
+
+```elixir
+action :account_transfers, {:array, AshTigerBeetle.Transfer} do
+  argument :account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+  argument :code, :integer
+  argument :limit, :integer, default: 100
+  argument :flags, {:array, :atom}, default: [:debits, :credits]
+  run AshTigerBeetle.Actions.GetAccountTransfers
+end
+```
+
+* The extension sets no defaults. Set a fixed value with the argument's `default`.
+* A field with no argument, or with `nil` or 0, does not filter. TigerBeetle cannot filter
+  for the value 0.
+* The type of an argument is the type of its field, or an `Ash.Type.NewType` of it (a
+  typed `code`, for example). `flags` can also be an array of an `Ash.Type.Enum`.
+* `limit` is required on all four. `account_id` and `flags` are also required on
+  `GetAccountTransfers` and `GetAccountBalances`. Without them TigerBeetle returns
+  nothing, so an action without them does not compile.
+* An action can have arguments of its own, for example for a policy or for a
+  preparation that sets `account_id` from another value. The read does not use them. The
+  resource warns when such a name looks like a field with a typo, such as
+  `user_data128`.
+
+Before the send, the action refuses a filter for which TigerBeetle returns nothing, with
+an `Ash.Error.Changes.InvalidArgument` on the argument: no `account_id`, a `limit` outside
+1..8189, no `:debits` or `:credits` flag, a `timestamp_min` after a `timestamp_max` that is
+not 0, or a timestamp above 2^63 - 1. Each action's module documentation lists its fields.
+
+### The Transfers and balances of one Account
+
+`GetAccountTransfers` returns the Transfers of one Account, oldest first. An empty list is
+a normal answer, also for an Account that does not exist: the Account id is part of the
+filter. To check that an Account exists, look it up.
+
+`GetAccountBalances` returns one `AshTigerBeetle.AccountBalance` for each Transfer of an
+Account with the flag `history`. TigerBeetle gives an empty list in three cases: no
+Transfer matched, the Account has no `history` flag, or the Account does not exist. On an
+empty list the action sends one lookup to tell them apart: a missing Account gives
+`Ash.Error.Query.NotFound`, an Account without `history` gives an `InvalidArgument` on
+`account_id`. The option `check_empty: false` turns that lookup off, for a call that
+often matches nothing, such as a poll for new Transfers:
+
+```elixir
+run {AshTigerBeetle.Actions.GetAccountBalances, check_empty: false}
+```
+
+### Find records by their fields
+
+`QueryAccounts` and `QueryTransfers` find records by `user_data_128`, `user_data_64`,
+`user_data_32`, `ledger`, `code` and a timestamp range. A field matches only its exact
+value, and all given fields must match.
+
+```elixir
+action :find_accounts, {:array, AshTigerBeetle.Account} do
+  argument :user_data_128, AshTigerBeetle.Type.ID
+  argument :ledger, :integer
+  argument :limit, :integer, default: 100
+  run AshTigerBeetle.Actions.QueryAccounts
+end
+```
+
+With the back-reference above, this finds the Account of a wallet:
+
+```elixir
+{:ok, [account]} =
+  MyApp.Wallet
+  |> Ash.ActionInput.for_action(:find_accounts, %{user_data_128: wallet.id})
+  |> Ash.run_action()
+```
+
+### Pages
+
+One reply holds at most 8189 results, so `limit` is at most 8189. This is the reply size
+of the TigerBeetle client, measured with a replica in the default configuration and with
+a replica started with `--development`. It does not depend on `request_events_max`. To read more, read the next
+page from the last timestamp:
+
+* oldest first: set `timestamp_min` to the last record's `timestamp` + 1;
+* newest first (`flags: [:reversed]`, with `:debits` or `:credits` on the Account
+  reads): set `timestamp_max` to the last record's `timestamp` - 1.
+
+Both bounds are inclusive, so without the + 1 or - 1 the next page starts with the last
+record again. A `timestamp_max` of 0 is no upper bound. Stop when a page has fewer records
+than `limit`.
+
+## Find what the commit gap left
+
+The Transfer change sends to TigerBeetle inside the database transaction, before the
+commit. When the commit fails after TigerBeetle stored the events, the events stay and the
+row does not (see [Patterns that are not all-or-nothing](creating-events.md#patterns-that-are-not-all-or-nothing)).
+To find such records, give each Transfer the id of its row (as its own id, or in
+`user_data_128`) and compare the two sides:
+
+```elixir
+{:ok, transfers} =
+  MyApp.Wallet
+  |> Ash.ActionInput.for_action(:find_transfers, %{ledger: ledger, code: 1, limit: 8189})
+  |> Ash.run_action()
+
+ids = Enum.map(transfers, & &1.id)
+
+rows =
+  MyApp.Wallet
+  |> Ash.Query.filter(id in ^ids)
+  |> Ash.read!()
+  |> MapSet.new(& &1.id)
+
+no_row = Enum.reject(transfers, &(&1.id in rows))
+```
+
+Read the Transfers page by page for a time range that you choose. This only reports:
+TigerBeetle cannot delete a Transfer, and what to do with one that has no row, for example
+a Transfer back, is a decision of your application.
+
+## Tests
+
+A test that queries by ledger, code or a timestamp range also sees the records of other
+tests, because TigerBeetle keeps every record. Give such a test a ledger of its own or a
+unique `user_data_*` value (see [Testing](testing.md#fresh-ids-no-cleanup)).

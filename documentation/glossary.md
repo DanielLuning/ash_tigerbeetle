@@ -96,6 +96,18 @@ same time into one request.
 [TigerBeetle docs: requests](https://docs.tigerbeetle.com/coding/requests/) ·
 [TigerBeetle docs: sessions](https://docs.tigerbeetle.com/reference/sessions/)
 
+**reply**:
+The answer to one request. One reply holds at most 8189 results, also on a replica that
+runs with `--development`: that flag makes a request smaller, not a reply. A read's
+`limit` is therefore at most 8189.
+
+**filter (of a read)**:
+The fields of `get_account_transfers`, `get_account_balances`, `query_accounts` and
+`query_transfers` that select records (`account_id`, `user_data_*`, `ledger`, `code`, a
+timestamp range, `limit`, `flags`). A field with the value 0 does not filter.
+[TigerBeetle docs: AccountFilter](https://docs.tigerbeetle.com/reference/account-filter/) ·
+[TigerBeetle docs: QueryFilter](https://docs.tigerbeetle.com/reference/query-filter/)
+
 **status**:
 The outcome of one create event (`created`, `exists`, `exceeds_credits`, ...). TigerBeetle
 answers with one status for each event of a request. The documentation does not say
@@ -204,6 +216,18 @@ generic action, which writes none.
 **the Transfer change / the Account change**:
 The changes `AshTigerBeetle.Changes.CreateTransfers` and
 `AshTigerBeetle.Changes.CreateAccounts`.
+
+**the Account calculation**:
+`AshTigerBeetle.Calculations.LookupAccount`, written `lookup_account(account_id: ...)`. It
+gives the whole TigerBeetle Account of each record, with one lookup for all records.
+
+**read action**:
+A generic action with one of the six read modules, `AshTigerBeetle.Actions.LookupAccounts`
+to `AshTigerBeetle.Actions.QueryTransfers`. It reads TigerBeetle and writes no row.
+
+**formula**:
+An expression calculation over the Account calculation, for example
+`expr(account[:credits_posted] - account[:debits_posted])`. The application writes it.
 
 **result**:
 The entry that an action returns for one event, for example an
