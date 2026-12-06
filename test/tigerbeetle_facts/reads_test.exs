@@ -7,6 +7,11 @@ defmodule AshTigerBeetle.Facts.ReadsTest do
   #     TigerBeetle's own rules (`limit` 0, no `debits` or `credits` flag,
   #     `timestamp_min` after `timestamp_max`). The read actions check these rules before
   #     they send, so that such a filter is an error and not "no matches".
+  #   * The timestamp bounds of a filter are inclusive, and a timestamp_max of 0 is no upper
+  #     bound. A bound above 2^63 - 1 matches nothing, because every timestamp is below
+  #     2^63. So the next page of a read starts at the last timestamp + 1 (with `reversed`,
+  #     it ends at the last timestamp - 1), and the read actions refuse a larger bound.
+  #   * A query filter with only a `limit` returns records: no other field is needed.
   #   * A lookup skips an id that does not exist, and answers a duplicate id twice. The
   #     extension cannot match results to ids by position.
   #   * One reply holds up to 8189 results, also on a replica with `--development`: that
@@ -121,6 +126,34 @@ defmodule AshTigerBeetle.Facts.ReadsTest do
         ] do
       assert {:ok, []} = Connection.query_accounts(conn, filter)
     end
+  end
+
+  test "the timestamp bounds are inclusive and a bound above 2^63 - 1 matches nothing",
+       %{conn: conn, a: a, ledger: ledger} do
+    read = fn fields ->
+      {:ok, list} =
+        Connection.get_account_transfers(
+          conn,
+          struct(%AccountFilter{account_id: a, limit: 10, flags: @both}, fields)
+        )
+
+      Enum.map(list, & &1.timestamp)
+    end
+
+    [t1, t2] = read.([])
+    top = Bitwise.bsl(1, 63) - 1
+
+    assert read.(timestamp_min: t2) == [t2]
+    assert read.(timestamp_max: t1) == [t1]
+    assert read.(timestamp_min: t1, timestamp_max: t1) == [t1]
+    assert read.(timestamp_max: top) == [t1, t2]
+
+    for fields <- [[timestamp_max: top + 1], [timestamp_min: top + 1], [timestamp_min: top]] do
+      assert read.(fields) == []
+    end
+
+    assert count(Connection.query_accounts(conn, %QueryFilter{limit: 3})) == 3
+    assert count(Connection.query_transfers(conn, %QueryFilter{ledger: ledger, limit: 10})) == 3
   end
 
   test "a lookup skips an id that does not exist and answers a duplicate id twice",

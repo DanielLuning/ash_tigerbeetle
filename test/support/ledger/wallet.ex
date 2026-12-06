@@ -159,6 +159,96 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       run AshTigerBeetle.Actions.CreateAccounts
     end
 
+    # The read actions, with every argument they take.
+    action :lookup_accounts, {:array, AshTigerBeetle.Account} do
+      argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+      run AshTigerBeetle.Actions.LookupAccounts
+    end
+
+    action :lookup_transfers, {:array, AshTigerBeetle.Transfer} do
+      argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+      run AshTigerBeetle.Actions.LookupTransfers
+    end
+
+    action :account_transfers, {:array, AshTigerBeetle.Transfer} do
+      argument :account_id, AshTigerBeetle.Type.ID
+      argument :user_data_128, AshTigerBeetle.Type.ID
+      argument :user_data_64, :integer
+      argument :user_data_32, :integer
+      argument :code, :integer
+      argument :timestamp_min, :integer
+      argument :timestamp_max, :integer
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}, default: [:debits, :credits]
+      run AshTigerBeetle.Actions.GetAccountTransfers
+    end
+
+    # The same read with a typed code and a flags enum.
+    action :typed_transfers, {:array, AshTigerBeetle.Transfer} do
+      argument :account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :code, AshTigerBeetle.Test.Ledger.TransferCode
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, AshTigerBeetle.Test.Ledger.FilterFlag}, default: [:debits]
+      run AshTigerBeetle.Actions.GetAccountTransfers
+    end
+
+    # An argument of the app's own: a preparation sets account_id from the wallet row.
+    action :wallet_transfers, {:array, AshTigerBeetle.Transfer} do
+      argument :wallet_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :account_id, AshTigerBeetle.Type.ID
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}, default: [:debits, :credits]
+
+      prepare fn input, _context ->
+        wallet = Ash.get!(__MODULE__, Ash.ActionInput.get_argument(input, :wallet_id))
+        Ash.ActionInput.set_argument(input, :account_id, wallet.account_id)
+      end
+
+      run AshTigerBeetle.Actions.GetAccountTransfers
+    end
+
+    action :balance_history, {:array, AshTigerBeetle.AccountBalance} do
+      argument :account_id, AshTigerBeetle.Type.ID
+      argument :code, :integer
+      argument :timestamp_min, :integer
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}, default: [:debits, :credits]
+      run AshTigerBeetle.Actions.GetAccountBalances
+    end
+
+    action :balance_poll, {:array, AshTigerBeetle.AccountBalance} do
+      argument :account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}, default: [:debits, :credits]
+      run {AshTigerBeetle.Actions.GetAccountBalances, check_empty: false}
+    end
+
+    action :find_accounts, {:array, AshTigerBeetle.Account} do
+      argument :user_data_128, AshTigerBeetle.Type.ID
+      argument :user_data_64, :integer
+      argument :user_data_32, :integer
+      argument :ledger, :integer
+      argument :code, :integer
+      argument :timestamp_min, :integer
+      argument :timestamp_max, :integer
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}
+      run AshTigerBeetle.Actions.QueryAccounts
+    end
+
+    action :find_transfers, {:array, AshTigerBeetle.Transfer} do
+      argument :user_data_128, AshTigerBeetle.Type.ID
+      argument :user_data_64, :integer
+      argument :user_data_32, :integer
+      argument :ledger, :integer
+      argument :code, :integer
+      argument :timestamp_min, :integer
+      argument :timestamp_max, :integer
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}
+      run AshTigerBeetle.Actions.QueryTransfers
+    end
+
     action :create_payouts, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :payouts, {:array, AshTigerBeetle.Transfer}
       run {AshTigerBeetle.Actions.CreateTransfers, argument: :payouts}
