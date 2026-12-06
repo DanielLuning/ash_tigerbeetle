@@ -128,7 +128,7 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
   end
 
   describe "at compile time" do
-    defp compile(calculations, attributes \\ nil) do
+    defp compile(calculations, attributes \\ nil, relationships \\ nil) do
       name = Module.concat(__MODULE__, "R#{System.unique_integer([:positive])}")
 
       attributes =
@@ -160,6 +160,10 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
                 defaults [:read]
               end
 
+              relationships do
+                unquote(relationships)
+              end
+
               calculations do
                 unquote(calculations)
               end
@@ -172,8 +176,11 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
 
     # The formulas are source text: in a quote, `account` would be a variable of this module
     # and not a reference.
-    defp warnings(source),
-      do: ExUnit.CaptureIO.capture_io(:stderr, fn -> compile(Code.string_to_quoted!(source)) end)
+    defp warnings(source, relationships \\ nil) do
+      ExUnit.CaptureIO.capture_io(:stderr, fn ->
+        compile(Code.string_to_quoted!(source), nil, relationships)
+      end)
+    end
 
     defp calculation(resource, name), do: Ash.Resource.Info.calculation(resource, name)
 
@@ -261,6 +268,30 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
       assert text =~ ~r/calculation :again: .*Set `filterable\? false`, so/s
       refute text =~ "calculation :twice:"
       refute text =~ "calculation :account:"
+    end
+
+    test "a formula through a relationship is a warning, also through a formula there" do
+      text =
+        warnings(
+          """
+          calculate :posted, :integer, expr(wallet.account[:credits_posted])
+          calculate :left, :integer, expr(wallet.spendable)
+          calculate :parent_posted, :integer, expr(parent.parent.account[:credits_posted])
+          calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id)
+          calculate :deposit, :integer, expr(wallet.deposit)
+          """,
+          quote do
+            belongs_to :wallet, AshTigerBeetle.Test.Ledger.Wallet,
+              attribute_type: AshTigerBeetle.Type.ID
+
+            belongs_to :parent, __MODULE__
+          end
+        )
+
+      assert text =~ "calculation :posted: the value comes from TigerBeetle"
+      assert text =~ "calculation :left: the value comes from TigerBeetle"
+      assert text =~ "calculation :parent_posted: the value comes from TigerBeetle"
+      refute text =~ "calculation :deposit:"
     end
 
     test "a formula that does not use the calculation gives no warning" do

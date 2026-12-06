@@ -59,9 +59,14 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
 
   Declare each expression calculation over it with `filterable? false` and
   `sortable? false` too, as in the examples. Without them, a filter or a sort by the
-  formula fails on AshPostgres with an unclear error. The extension does not change the
-  formula: it gives a compile warning for each formula on the same resource that does not
-  set both.
+  formula fails on AshPostgres with an unclear error. This also applies to a formula on
+  another resource that reads the Account through a relationship, such as
+  `expr(wallet.account[:credits_posted])`, and to a formula over another formula.
+
+  The extension does not change a formula. It gives a compile warning for each formula that
+  does not set both, on each resource that uses the `AshTigerBeetle.Resource` extension. The
+  warning follows relationships and formulas to other resources. A resource without the
+  extension gets no check, so set both options there yourself.
   """
 
   use Ash.Resource.Calculation
