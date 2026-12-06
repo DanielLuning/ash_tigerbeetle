@@ -24,6 +24,23 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
     attribute :closed, :boolean, allow_nil?: false, default: false, public?: true
   end
 
+  calculations do
+    calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id),
+      public?: true
+
+    calculate :credits_posted, AshTigerBeetle.Type.Amount, expr(account[:credits_posted]),
+      public?: true,
+      filterable?: false,
+      sortable?: false
+
+    calculate :spendable,
+              :integer,
+              expr(account[:credits_posted] - account[:debits_posted] - account[:debits_pending]),
+              public?: true,
+              filterable?: false,
+              sortable?: false
+  end
+
   actions do
     defaults [:read]
 

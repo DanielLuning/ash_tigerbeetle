@@ -66,7 +66,8 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     resource = Transformer.get_persisted(dsl, :module)
 
     with :ok <- check_data_layer(dsl, resource),
-         :ok <- refuse_global_changes(dsl, resource) do
+         :ok <- refuse_global_changes(dsl, resource),
+         {:ok, dsl} <- compile_calculations(dsl, resource) do
       dsl
       |> Transformer.get_entities([:actions])
       |> Enum.reduce_while({:ok, dsl}, fn action, {:ok, dsl} ->
@@ -99,6 +100,56 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
        )}
     else
       :ok
+    end
+  end
+
+  # Each LookupAccount calculation names an attribute of this resource with the id type.
+  # Its value comes from TigerBeetle, so no data layer can filter or sort by it: the
+  # calculation is made not filterable and not sortable, and Ash refuses a filter or a
+  # sort with a clear error. Without this, AshPostgres fails with an unclear error.
+  defp compile_calculations(dsl, resource) do
+    dsl
+    |> Transformer.get_entities([:calculations])
+    |> Enum.reduce_while({:ok, dsl}, fn
+      %{name: name, calculation: {AshTigerBeetle.Calculations.LookupAccount, opts}} = calc,
+      {:ok, dsl} ->
+        case check_account_id(dsl, opts[:account_id]) do
+          :ok ->
+            new = %{calc | filterable?: false, sortable?: false}
+
+            {:cont,
+             {:ok, Transformer.replace_entity(dsl, [:calculations], new, &(&1.name == name))}}
+
+          {:error, message} ->
+            {:halt,
+             {:error,
+              DslError.exception(
+                module: resource,
+                path: [:calculations, name],
+                message: "AshTigerBeetle.Calculations.LookupAccount: #{message}"
+              )}}
+        end
+
+      _other, acc ->
+        {:cont, acc}
+    end)
+  end
+
+  defp check_account_id(_dsl, name) when not is_atom(name) or is_nil(name),
+    do: {:error, "the option :account_id must name the attribute that holds the Account id"}
+
+  defp check_account_id(dsl, name) do
+    case lookup(dsl, nil, {:attribute, name}) do
+      {:ok, AshTigerBeetle.Type.ID} ->
+        :ok
+
+      {:ok, type} ->
+        {:error,
+         "account_id: the attribute #{inspect(name)} has the type #{inspect(type)}; an Account " <>
+           "id needs AshTigerBeetle.Type.ID (for example `tigerbeetle_id #{inspect(name)}`)"}
+
+      :error ->
+        {:error, "account_id: the resource has no attribute #{inspect(name)}"}
     end
   end
 

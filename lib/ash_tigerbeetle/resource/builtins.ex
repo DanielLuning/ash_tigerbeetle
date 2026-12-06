@@ -1,6 +1,7 @@
 defmodule AshTigerBeetle.Resource.Builtins do
   @moduledoc """
-  The functions that write the AshTigerBeetle changes in an action.
+  The functions that write the AshTigerBeetle changes in an action, and the Account
+  calculation (`lookup_account/1`).
 
       create :open do
         accept [:account_id, :deposit]
@@ -79,4 +80,15 @@ defmodule AshTigerBeetle.Resource.Builtins do
   """
   @spec create_accounts(keyword()) :: Ash.Resource.Change.ref()
   def create_accounts(opts), do: {AshTigerBeetle.Changes.CreateAccounts, opts}
+
+  @doc """
+  The `AshTigerBeetle.Calculations.LookupAccount` calculation with `opts`:
+
+      calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id)
+
+  The options are those of `AshTigerBeetle.Calculations.LookupAccount`. The resource checks
+  them when it compiles.
+  """
+  @spec lookup_account(keyword()) :: {module(), keyword()}
+  def lookup_account(opts), do: {AshTigerBeetle.Calculations.LookupAccount, opts}
 end

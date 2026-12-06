@@ -5,7 +5,9 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   #   * two static specs with the same id source;
   #   * a Transfer whose debit and credit accounts have the same source;
   #   * a pending Transfer with no timeout source;
-  #   * a resource-level change that runs after the Transfer change of an action.
+  #   * a resource-level change that runs after the Transfer change of an action;
+  #   * an expression calculation over a LookupAccount calculation that is still filterable
+  #     or sortable.
 
   use Spark.Dsl.Verifier
 
@@ -51,8 +53,74 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
       end
     end
 
+    for {name, warning} <- calculation_warnings(Verifier.get_entities(dsl, [:calculations])) do
+      IO.warn("#{inspect(resource)} calculation #{inspect(name)}: #{warning}", [])
+    end
+
     :ok
   end
+
+  @doc false
+  # The warnings for the expression calculations whose value comes from TigerBeetle, as
+  # {name, message}. Such a calculation refers to a LookupAccount calculation of the same
+  # resource, directly or through another such calculation. No data layer can filter or
+  # sort by it: without `filterable? false` and `sortable? false`, a filter or a sort fails
+  # with an unclear error. The CompilePlans transformer sets both on the LookupAccount
+  # calculations; the user's own calculations stay as the user wrote them.
+  def calculation_warnings(calculations) do
+    from_tigerbeetle = from_tigerbeetle(calculations)
+
+    for %{name: name, calculation: {Ash.Resource.Calculation.Expression, _}} = calc <-
+          calculations,
+        name in from_tigerbeetle,
+        options = Enum.reject([:filterable?, :sortable?], &(Map.get(calc, &1) == false)),
+        options != [] do
+      {name,
+       "the value comes from TigerBeetle through a LookupAccount calculation, so no data " <>
+         "layer can filter or sort by it, and a filter or a sort fails with an unclear " <>
+         "error. Set #{Enum.map_join(options, " and ", &"`#{&1} false`")}, so that Ash " <>
+         "refuses them with a clear error"}
+    end
+  end
+
+  # The names of the LookupAccount calculations and of every expression calculation that
+  # refers to one of them, to a fixed point. Only references on the same resource count: a
+  # reference through a relationship needs the other resource, which is not compiled here.
+  defp from_tigerbeetle(calculations) do
+    lookups =
+      for %{name: name, calculation: {AshTigerBeetle.Calculations.LookupAccount, _}} <-
+            calculations,
+          into: MapSet.new(),
+          do: name
+
+    refs =
+      for %{name: name, calculation: {Ash.Resource.Calculation.Expression, opts}} <-
+            calculations,
+          do: {name, local_refs(opts[:expr])}
+
+    grow(lookups, refs)
+  end
+
+  defp grow(known, refs) do
+    more =
+      for {name, names} <- refs,
+          name not in known,
+          Enum.any?(names, &(&1 in known)),
+          into: MapSet.new(),
+          do: name
+
+    if Enum.empty?(more), do: known, else: grow(MapSet.union(known, more), refs)
+  end
+
+  defp local_refs(expr) do
+    for %Ash.Query.Ref{relationship_path: [], attribute: attribute} <-
+          Ash.Filter.list_refs(expr),
+        name = ref_name(attribute),
+        do: name
+  end
+
+  defp ref_name(name) when is_atom(name), do: name
+  defp ref_name(%{name: name}), do: name
 
   @doc """
   The fields of a static spec as a map, field => source. Defaults for the specs
