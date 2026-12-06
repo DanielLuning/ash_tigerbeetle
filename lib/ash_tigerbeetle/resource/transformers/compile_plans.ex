@@ -463,14 +463,45 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
         Enum.find_value(action.arguments, :ok, fn argument ->
           expected = Keyword.fetch!(allowed, argument.name)
 
-          if argument.type != expected,
+          if not fits?(argument.type, expected),
             do:
               {:error,
                "the argument #{inspect(argument.name)} has the type #{inspect(argument.type)}; " <>
-                 "it needs #{inspect(expected)}"}
+                 "it needs #{inspect(expected)}, an Ash.Type.NewType of it" <>
+                 if(expected == {:array, Ash.Type.Atom},
+                   do: ", or an array of an Ash.Type.Enum",
+                   else: ""
+                 )}
         end)
     end
   end
+
+  # The argument type is the field's type, a NewType of it (a typed code, for example), or
+  # for an atom an Ash.Type.Enum (a flags enum, for example). The run step still checks
+  # each value before the send.
+  defp fits?(type, type), do: true
+  defp fits?({:array, type}, {:array, expected}), do: fits?(type, expected)
+
+  defp fits?(type, expected) when is_atom(type) do
+    case Code.ensure_compiled(type) do
+      {:module, type} ->
+        cond do
+          Ash.Type.NewType.new_type?(type) ->
+            type |> Ash.Type.NewType.subtype_of() |> Ash.Type.get_type() |> fits?(expected)
+
+          expected == Ash.Type.Atom ->
+            Spark.implements_behaviour?(type, Ash.Type.Enum)
+
+          true ->
+            false
+        end
+
+      _ ->
+        false
+    end
+  end
+
+  defp fits?(_type, _expected), do: false
 
   defp example(op) when op in [:lookup_accounts, :query_accounts],
     do: "{:array, AshTigerBeetle.Account}"

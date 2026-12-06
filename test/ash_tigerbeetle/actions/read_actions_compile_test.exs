@@ -131,6 +131,34 @@ defmodule AshTigerBeetle.Actions.ReadActionsCompileTest do
            ) =~ "the argument :ids has the type {:array, Ash.Type.UUID}"
   end
 
+  test "a NewType of the field's type and an enum for the flags are accepted" do
+    compile(
+      quote do
+        action :transfers, {:array, AshTigerBeetle.Transfer} do
+          argument :account_id, AshTigerBeetle.Type.ID
+          argument :code, AshTigerBeetle.Test.Ledger.TransferCode
+          argument :limit, :integer
+          argument :flags, {:array, AshTigerBeetle.Test.Ledger.FilterFlag}
+          run AshTigerBeetle.Actions.GetAccountTransfers
+        end
+      end
+    )
+
+    message =
+      compile_error(
+        quote do
+          action :find, {:array, AshTigerBeetle.Account} do
+            argument :limit, :integer
+            argument :ledger, AshTigerBeetle.Test.Ledger.FilterFlag
+            run AshTigerBeetle.Actions.QueryAccounts
+          end
+        end
+      )
+
+    assert message =~ "the argument :ledger has the type AshTigerBeetle.Test.Ledger.FilterFlag"
+    assert message =~ "it needs Ash.Type.Integer, an Ash.Type.NewType of it"
+  end
+
   test "the options and the return type are checked" do
     assert compile_error(
              quote do

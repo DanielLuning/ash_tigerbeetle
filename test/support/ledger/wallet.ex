@@ -183,6 +183,15 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       run AshTigerBeetle.Actions.GetAccountTransfers
     end
 
+    # The same read with a typed code and a flags enum.
+    action :typed_transfers, {:array, AshTigerBeetle.Transfer} do
+      argument :account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :code, AshTigerBeetle.Test.Ledger.TransferCode
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, AshTigerBeetle.Test.Ledger.FilterFlag}, default: [:debits]
+      run AshTigerBeetle.Actions.GetAccountTransfers
+    end
+
     action :balance_history, {:array, AshTigerBeetle.AccountBalance} do
       argument :account_id, AshTigerBeetle.Type.ID
       argument :code, :integer

@@ -34,9 +34,11 @@ defmodule AshTigerBeetle.Actions.GetAccountBalances do
 
   ## Arguments
 
-  Declare one argument for each filter field that the action uses, with the name and the
-  type of the field. Set a fixed value with the argument's `default`. The extension sets
-  no defaults.
+  Declare one argument for each filter field that the action uses, with the name of the
+  field. The type is the type of the field or an `Ash.Type.NewType` of it (a typed `code`,
+  for example); `flags` can also be an array of an `Ash.Type.Enum`. Each value is checked
+  before the send. Set a fixed value with the argument's `default`. The extension sets no
+  defaults.
 
     * `account_id` (`AshTigerBeetle.Type.ID`), required.
     * `limit` (`:integer`), required: the most results, from 1 to 8189. One reply holds at

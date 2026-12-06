@@ -102,6 +102,16 @@ defmodule AshTigerBeetle.Actions.ReadActionsTest do
       assert ids.(run(:account_transfers, %{account_id: a, code: 7, limit: 1})) == [first]
     end
 
+    test "a typed code and a flags enum filter as the plain types do" do
+      ledger = fresh_ledger()
+      [a, b] = for _ <- 1..2, do: account!(ledger)
+      t = transfer!(ledger, a, b, %{code: 7})
+      transfer!(ledger, b, a, %{code: 7})
+      transfer!(ledger, a, b, %{code: 8})
+
+      assert {:ok, [%Transfer{id: ^t}]} = run(:typed_transfers, %{account_id: a, code: 7})
+    end
+
     test "an Account that does not exist gives an empty list, with no check" do
       assert {:ok, []} =
                assert_tigerbeetle_calls([get_account_transfers: 1], fn ->
