@@ -5,7 +5,9 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   #   * two static specs with the same id source;
   #   * a Transfer whose debit and credit accounts have the same source;
   #   * a pending Transfer with no timeout source;
-  #   * a resource-level change that runs after the Transfer change of an action.
+  #   * a resource-level change that runs after the Transfer change of an action;
+  #   * an expression calculation over a LookupAccount calculation that is still filterable
+  #     or sortable.
 
   use Spark.Dsl.Verifier
 
@@ -51,8 +53,120 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
       end
     end
 
+    for {name, warning} <- calculation_warnings(dsl) do
+      IO.warn("#{inspect(resource)} calculation #{inspect(name)}: #{warning}", [])
+    end
+
     :ok
   end
+
+  @doc false
+  # The warnings for the expression calculations of this resource whose value comes from
+  # TigerBeetle, as {name, message}. Such a calculation refers to a LookupAccount
+  # calculation, directly, through other expression calculations, or through
+  # relationships to other resources. No data layer can filter or sort by it: without
+  # `filterable? false` and `sortable? false`, a filter or a sort fails with an unclear
+  # error. The CompilePlans transformer sets both on the LookupAccount calculations; the
+  # user's own calculations stay as the user wrote them.
+  def calculation_warnings(dsl) do
+    resource = Verifier.get_persisted(dsl, :module)
+    from_tigerbeetle = from_tigerbeetle(resource, dsl)
+
+    for %{name: name, calculation: {Ash.Resource.Calculation.Expression, _}} = calc <-
+          Ash.Resource.Info.calculations(dsl),
+        {resource, name} in from_tigerbeetle,
+        options = Enum.reject([:filterable?, :sortable?], &(Map.get(calc, &1) == false)),
+        options != [] do
+      {name,
+       "the value comes from TigerBeetle through a LookupAccount calculation, so no data " <>
+         "layer can filter or sort by it, and a filter or a sort fails with an unclear " <>
+         "error. Set #{Enum.map_join(options, " and ", &"`#{&1} false`")}, so that Ash " <>
+         "refuses them with a clear error"}
+    end
+  end
+
+  # The calculations whose value comes from TigerBeetle, as {resource, name}: the
+  # LookupAccount calculations and every expression calculation that refers to one, to a
+  # fixed point. The graph holds the calculations of this resource and of each resource
+  # that a reference reaches through relationships, so a cycle of relationships ends. A
+  # destination that does not compile is left out, as are its calculations.
+  defp from_tigerbeetle(resource, dsl) do
+    graph = explore([{resource, dsl}], %{}, MapSet.new([resource]))
+    lookups = for {node, :lookup} <- graph, into: MapSet.new(), do: node
+    edges = for {node, {:expr, targets}} <- graph, do: {node, targets}
+    grow(lookups, edges)
+  end
+
+  # `source` is the DSL state for this resource (it is not compiled yet) and the module
+  # for the others.
+  defp explore([], graph, _seen), do: graph
+
+  defp explore([{module, source} | queue], graph, seen) do
+    nodes =
+      for calc <- Ash.Resource.Info.calculations(source),
+          node = calculation_node(module, source, calc),
+          into: %{},
+          do: {{module, calc.name}, node}
+
+    new =
+      for {_node, {:expr, targets}} <- nodes,
+          {destination, _name} <- targets,
+          destination not in seen,
+          uniq: true,
+          do: destination
+
+    explore(
+      queue ++ Enum.map(new, &{&1, &1}),
+      Map.merge(graph, nodes),
+      MapSet.union(seen, MapSet.new(new))
+    )
+  end
+
+  defp calculation_node(_module, _source, %{
+         calculation: {AshTigerBeetle.Calculations.LookupAccount, _}
+       }),
+       do: :lookup
+
+  defp calculation_node(module, source, %{
+         calculation: {Ash.Resource.Calculation.Expression, opts}
+       }) do
+    targets =
+      for %Ash.Query.Ref{relationship_path: path, attribute: attribute} <-
+            Ash.Filter.list_refs(opts[:expr]),
+          destination = follow(module, source, path),
+          uniq: true,
+          do: {destination, ref_name(attribute)}
+
+    {:expr, targets}
+  end
+
+  defp calculation_node(_module, _source, _calc), do: nil
+
+  # The resource at the end of a relationship path, or nil.
+  defp follow(module, _source, []), do: module
+
+  defp follow(_module, source, [name | rest]) do
+    with %{destination: destination} <- Ash.Resource.Info.relationship(source, name),
+         {:module, destination} <- Code.ensure_compiled(destination) do
+      follow(destination, destination, rest)
+    else
+      _ -> nil
+    end
+  end
+
+  defp grow(known, edges) do
+    more =
+      for {node, targets} <- edges,
+          node not in known,
+          Enum.any?(targets, &(&1 in known)),
+          into: MapSet.new(),
+          do: node
+
+    if Enum.empty?(more), do: known, else: grow(MapSet.union(known, more), edges)
+  end
+
+  defp ref_name(name) when is_atom(name), do: name
+  defp ref_name(%{name: name}), do: name
 
   @doc """
   The fields of a static spec as a map, field => source. Defaults for the specs

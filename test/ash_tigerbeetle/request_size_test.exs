@@ -131,6 +131,30 @@ defmodule AshTigerBeetle.RequestSizeTest do
       assert Enum.map(accounts, &IDType.from_wire(&1.id)) == ids
     end
 
+    test "of the Account calculation is split over its distinct ids" do
+      ledger = fresh_ledger()
+      from = account!(ledger)
+
+      wallets =
+        for deposit <- 1..5 do
+          Wallet
+          |> Ash.Changeset.for_create(:open, %{
+            ledger: ledger,
+            deposit: deposit,
+            from_account_id: from
+          })
+          |> Ash.create!()
+        end
+
+      max!(2)
+
+      loaded =
+        assert_tigerbeetle_calls([lookup_accounts: 3], fn -> Ash.load!(wallets, :account) end)
+
+      assert Enum.map(loaded, & &1.account.id) == Enum.map(wallets, & &1.account_id)
+      assert Enum.map(loaded, & &1.account.credits_posted) == Enum.to_list(1..5)
+    end
+
     test "with no ids sends nothing" do
       assert {:ok, []} = assert_tigerbeetle_calls([], fn -> Client.lookup_transfers([]) end)
     end
