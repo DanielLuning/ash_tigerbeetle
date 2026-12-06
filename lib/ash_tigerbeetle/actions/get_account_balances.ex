@@ -1,0 +1,70 @@
+defmodule AshTigerBeetle.Actions.GetAccountBalances do
+  @moduledoc """
+  A generic action that reads the balances of one TigerBeetle Account after each of its
+  Transfers, with TigerBeetle's `get_account_balances`.
+
+      action :balance_history, {:array, AshTigerBeetle.AccountBalance} do
+        argument :account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+        argument :limit, :integer, default: 100
+        argument :flags, {:array, :atom}, default: [:debits, :credits]
+
+        run AshTigerBeetle.Actions.GetAccountBalances
+      end
+
+  The action returns one `AshTigerBeetle.AccountBalance` for each matching Transfer,
+  oldest first (newest first with `:reversed`). TigerBeetle keeps these balances only
+  for an Account with the `history` flag.
+
+  ## An empty result
+
+  TigerBeetle gives an empty list in three cases: no Transfer matched the filter, the
+  Account has no `history` flag, or the Account does not exist. On an empty list, the
+  action sends one `lookup_accounts` request to tell them apart:
+
+    * the Account does not exist: `Ash.Error.Query.NotFound`;
+    * the Account has no `history` flag: an `Ash.Error.Changes.InvalidArgument` on
+      `account_id` that names the flag;
+    * else: the empty list.
+
+  ## Options
+
+    * `:check_empty` - `true` (the default) sends the lookup above. With `false`, the
+      action sends no lookup, and an empty list can mean each of the three cases. Use
+      `false` for a call that often matches nothing, such as a poll for new Transfers.
+
+  ## Arguments
+
+  Declare one argument for each filter field that the action uses, with the name and the
+  type of the field. Set a fixed value with the argument's `default`. The extension sets
+  no defaults.
+
+    * `account_id` (`AshTigerBeetle.Type.ID`), required.
+    * `limit` (`:integer`), required: the most results, from 1 to 8189. One reply holds at
+      most 8189 results; read more with several calls, each from the last `timestamp`.
+    * `flags` (`{:array, :atom}`), required: `:debits`, `:credits` or both, and
+      optionally `:reversed` (newest first).
+    * `user_data_128` (`AshTigerBeetle.Type.ID`), `user_data_64`, `user_data_32`, `code`
+      (`:integer`): only the Transfers with this value.
+    * `timestamp_min`, `timestamp_max` (`:integer`): only the Transfers in this range of
+      timestamps, inclusive.
+
+  A field that the action does not declare, or that is `nil` or 0, does not filter. This
+  is TigerBeetle's rule: it cannot filter for the value 0.
+
+  Before the send, the action refuses a filter for which TigerBeetle returns nothing, with
+  an `Ash.Error.Changes.InvalidArgument` on the argument: no `account_id`, a `limit`
+  outside 1..8189, no `:debits` or `:credits` flag, or a `timestamp_min` after a
+  `timestamp_max` that is not 0. A value out of the range of its TigerBeetle field is
+  refused in the same way.
+
+  Declare `returns` on the action. The type is not checked. With the
+  `AshTigerBeetle.Resource` extension, the resource checks the argument names, their types
+  and the required arguments at compile time.
+  """
+
+  use Ash.Resource.Actions.Implementation
+
+  @impl true
+  def run(input, opts, _context),
+    do: AshTigerBeetle.Actions.Reads.run(:get_account_balances, input, opts)
+end

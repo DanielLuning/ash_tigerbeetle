@@ -1,0 +1,56 @@
+defmodule AshTigerBeetle.Actions.GetAccountTransfers do
+  @moduledoc """
+  A generic action that reads the Transfers of one TigerBeetle Account, with TigerBeetle's
+  `get_account_transfers`.
+
+      action :account_transfers, {:array, AshTigerBeetle.Transfer} do
+        argument :account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+        argument :limit, :integer, default: 100
+        argument :flags, {:array, :atom}, default: [:debits, :credits]
+
+        run AshTigerBeetle.Actions.GetAccountTransfers
+      end
+
+  The action returns the matching Transfers as `AshTigerBeetle.Transfer` structs, oldest
+  first (newest first with `:reversed`).
+
+  An empty list is a normal answer: no Transfer matched the filter. The Account id is part
+  of the filter, so an Account that does not exist also gives an empty list. To check that
+  an Account exists, use `AshTigerBeetle.Actions.LookupAccounts`.
+
+  ## Arguments
+
+  Declare one argument for each filter field that the action uses, with the name and the
+  type of the field. Set a fixed value with the argument's `default`. The extension sets
+  no defaults.
+
+    * `account_id` (`AshTigerBeetle.Type.ID`), required.
+    * `limit` (`:integer`), required: the most results, from 1 to 8189. One reply holds at
+      most 8189 results; read more with several calls, each from the last `timestamp`.
+    * `flags` (`{:array, :atom}`), required: `:debits`, `:credits` or both, and
+      optionally `:reversed` (newest first).
+    * `user_data_128` (`AshTigerBeetle.Type.ID`), `user_data_64`, `user_data_32`, `code`
+      (`:integer`): only the Transfers with this value.
+    * `timestamp_min`, `timestamp_max` (`:integer`): only the Transfers in this range of
+      timestamps, inclusive.
+
+  A field that the action does not declare, or that is `nil` or 0, does not filter. This
+  is TigerBeetle's rule: it cannot filter for the value 0.
+
+  Before the send, the action refuses a filter for which TigerBeetle returns nothing, with
+  an `Ash.Error.Changes.InvalidArgument` on the argument: no `account_id`, a `limit`
+  outside 1..8189, no `:debits` or `:credits` flag, or a `timestamp_min` after a
+  `timestamp_max` that is not 0. A value out of the range of its TigerBeetle field is
+  refused in the same way.
+
+  Declare `returns` on the action. The type is not checked. With the
+  `AshTigerBeetle.Resource` extension, the resource checks the argument names, their types
+  and the required arguments at compile time.
+  """
+
+  use Ash.Resource.Actions.Implementation
+
+  @impl true
+  def run(input, opts, _context),
+    do: AshTigerBeetle.Actions.Reads.run(:get_account_transfers, input, opts)
+end

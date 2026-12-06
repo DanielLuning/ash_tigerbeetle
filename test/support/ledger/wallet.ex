@@ -159,6 +159,72 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       run AshTigerBeetle.Actions.CreateAccounts
     end
 
+    # The read actions, with every argument they take.
+    action :lookup_accounts, {:array, AshTigerBeetle.Account} do
+      argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+      run AshTigerBeetle.Actions.LookupAccounts
+    end
+
+    action :lookup_transfers, {:array, AshTigerBeetle.Transfer} do
+      argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+      run AshTigerBeetle.Actions.LookupTransfers
+    end
+
+    action :account_transfers, {:array, AshTigerBeetle.Transfer} do
+      argument :account_id, AshTigerBeetle.Type.ID
+      argument :user_data_128, AshTigerBeetle.Type.ID
+      argument :user_data_64, :integer
+      argument :user_data_32, :integer
+      argument :code, :integer
+      argument :timestamp_min, :integer
+      argument :timestamp_max, :integer
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}, default: [:debits, :credits]
+      run AshTigerBeetle.Actions.GetAccountTransfers
+    end
+
+    action :balance_history, {:array, AshTigerBeetle.AccountBalance} do
+      argument :account_id, AshTigerBeetle.Type.ID
+      argument :code, :integer
+      argument :timestamp_min, :integer
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}, default: [:debits, :credits]
+      run AshTigerBeetle.Actions.GetAccountBalances
+    end
+
+    action :balance_poll, {:array, AshTigerBeetle.AccountBalance} do
+      argument :account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}, default: [:debits, :credits]
+      run {AshTigerBeetle.Actions.GetAccountBalances, check_empty: false}
+    end
+
+    action :find_accounts, {:array, AshTigerBeetle.Account} do
+      argument :user_data_128, AshTigerBeetle.Type.ID
+      argument :user_data_64, :integer
+      argument :user_data_32, :integer
+      argument :ledger, :integer
+      argument :code, :integer
+      argument :timestamp_min, :integer
+      argument :timestamp_max, :integer
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}
+      run AshTigerBeetle.Actions.QueryAccounts
+    end
+
+    action :find_transfers, {:array, AshTigerBeetle.Transfer} do
+      argument :user_data_128, AshTigerBeetle.Type.ID
+      argument :user_data_64, :integer
+      argument :user_data_32, :integer
+      argument :ledger, :integer
+      argument :code, :integer
+      argument :timestamp_min, :integer
+      argument :timestamp_max, :integer
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}
+      run AshTigerBeetle.Actions.QueryTransfers
+    end
+
     action :create_payouts, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :payouts, {:array, AshTigerBeetle.Transfer}
       run {AshTigerBeetle.Actions.CreateTransfers, argument: :payouts}

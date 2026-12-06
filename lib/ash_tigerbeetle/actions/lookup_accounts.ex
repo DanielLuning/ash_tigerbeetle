@@ -1,0 +1,37 @@
+defmodule AshTigerBeetle.Actions.LookupAccounts do
+  @moduledoc """
+  A generic action that reads TigerBeetle Accounts by id.
+
+      action :lookup_accounts, {:array, AshTigerBeetle.Account} do
+        argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+
+        run AshTigerBeetle.Actions.LookupAccounts
+      end
+
+  The action takes one argument, `ids`, with the type `{:array, AshTigerBeetle.Type.ID}`.
+  It returns one entry for each id, in the order of the ids:
+
+    * an `AshTigerBeetle.Account` for an id that TigerBeetle knows (a zero
+      `user_data_128`, `ledger` or `code` is `nil`; see `AshTigerBeetle.Account`);
+    * `nil` for an id that TigerBeetle does not know.
+
+  An id that is in the list twice gets its Account twice. Make "only the found Accounts"
+  with `Enum.reject(accounts, &is_nil/1)`. For a read that must fail when an Account is
+  missing, check for `nil`, or use `AshTigerBeetle.Calculations.LookupAccount`, which gives
+  `Ash.Error.Query.NotFound`.
+
+  The action sends `lookup_accounts` requests of at most
+  `config :ash_tigerbeetle, :request_events_max` ids, one after another
+  (see `AshTigerBeetle.Client`). A `nil` or empty list sends no request.
+
+  Declare `returns` on the action, for example `{:array, AshTigerBeetle.Account}`. The type
+  is not checked. With the `AshTigerBeetle.Resource` extension, the resource checks the
+  argument and its type at compile time.
+  """
+
+  use Ash.Resource.Actions.Implementation
+
+  @impl true
+  def run(input, opts, _context),
+    do: AshTigerBeetle.Actions.Reads.run(:lookup_accounts, input, opts)
+end

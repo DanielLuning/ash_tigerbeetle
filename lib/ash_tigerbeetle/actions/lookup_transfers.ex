@@ -1,0 +1,35 @@
+defmodule AshTigerBeetle.Actions.LookupTransfers do
+  @moduledoc """
+  A generic action that reads TigerBeetle Transfers by id.
+
+      action :lookup_transfers, {:array, AshTigerBeetle.Transfer} do
+        argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+
+        run AshTigerBeetle.Actions.LookupTransfers
+      end
+
+  The action takes one argument, `ids`, with the type `{:array, AshTigerBeetle.Type.ID}`.
+  It returns one entry for each id, in the order of the ids:
+
+    * an `AshTigerBeetle.Transfer` for an id that TigerBeetle knows (a zero `pending_id`,
+      `user_data_128`, `ledger` or `code` is `nil`; see `AshTigerBeetle.Transfer`);
+    * `nil` for an id that TigerBeetle does not know.
+
+  An id that is in the list twice gets its Transfer twice. Make "only the found Transfers"
+  with `Enum.reject(transfers, &is_nil/1)`.
+
+  The action sends `lookup_transfers` requests of at most
+  `config :ash_tigerbeetle, :request_events_max` ids, one after another
+  (see `AshTigerBeetle.Client`). A `nil` or empty list sends no request.
+
+  Declare `returns` on the action, for example `{:array, AshTigerBeetle.Transfer}`. The type
+  is not checked. With the `AshTigerBeetle.Resource` extension, the resource checks the
+  argument and its type at compile time.
+  """
+
+  use Ash.Resource.Actions.Implementation
+
+  @impl true
+  def run(input, opts, _context),
+    do: AshTigerBeetle.Actions.Reads.run(:lookup_transfers, input, opts)
+end

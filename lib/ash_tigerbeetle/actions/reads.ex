@@ -1,0 +1,284 @@
+defmodule AshTigerBeetle.Actions.Reads do
+  @moduledoc false
+  # The run step and the argument rules of the six read actions.
+  #
+  #   * A lookup takes the argument `ids` and returns one entry for each id, in the order of
+  #     the ids, with nil for an id that TigerBeetle does not know.
+  #   * A filter read takes one argument for each filter field, with TigerBeetle's name. A
+  #     field with no argument, or with nil, is 0: no filter on that field (TigerBeetle's
+  #     rule). The flags are one argument `flags`, a list of atoms.
+  #   * Before the send, a filter that TigerBeetle's rules make always empty is refused
+  #     with an InvalidArgument on the argument: no or a zero limit, no account_id, no
+  #     debits or credits flag, timestamp_min after timestamp_max. So is a limit above
+  #     the most results that one reply of the client holds.
+
+  alias AshTigerBeetle.{Client, Read}
+  alias AshTigerBeetle.Type.ID
+  alias Ash.Error.Changes.InvalidArgument
+
+  # The most results one reply holds: TigerBeetle 0.17.9 with its default message size,
+  # the size the tigerbeetlex client is built with (a replica in its default and in its
+  # development configuration answers 8189; a limit of 8190 gets too_much_data).
+  @reply_max 8189
+
+  @u16 Bitwise.bsl(1, 16) - 1
+  @u32 Bitwise.bsl(1, 32) - 1
+  @u64 Bitwise.bsl(1, 64) - 1
+
+  @fields %{
+    account: [
+      account_id: :id,
+      user_data_128: :id,
+      user_data_64: {:integer, @u64},
+      user_data_32: {:integer, @u32},
+      code: {:integer, @u16},
+      timestamp_min: {:integer, @u64},
+      timestamp_max: {:integer, @u64},
+      limit: :limit,
+      flags: {:flags, [:debits, :credits, :reversed]}
+    ],
+    query: [
+      user_data_128: :id,
+      user_data_64: {:integer, @u64},
+      user_data_32: {:integer, @u32},
+      ledger: {:integer, @u32},
+      code: {:integer, @u16},
+      timestamp_min: {:integer, @u64},
+      timestamp_max: {:integer, @u64},
+      limit: :limit,
+      flags: {:flags, [:reversed]}
+    ]
+  }
+
+  # Without these arguments TigerBeetle returns nothing for any call.
+  @required %{account: [:account_id, :limit, :flags], query: [:limit]}
+
+  @operations %{
+    AshTigerBeetle.Actions.LookupAccounts => :lookup_accounts,
+    AshTigerBeetle.Actions.LookupTransfers => :lookup_transfers,
+    AshTigerBeetle.Actions.GetAccountTransfers => :get_account_transfers,
+    AshTigerBeetle.Actions.GetAccountBalances => :get_account_balances,
+    AshTigerBeetle.Actions.QueryAccounts => :query_accounts,
+    AshTigerBeetle.Actions.QueryTransfers => :query_transfers
+  }
+
+  @doc "The read action modules, each with its TigerBeetle operation."
+  def operations, do: @operations
+
+  @doc "The most results that one reply of the client holds."
+  def reply_max, do: @reply_max
+
+  @doc "The filter of an operation: :account, :query, or nil for a lookup."
+  def filter(op) when op in [:get_account_transfers, :get_account_balances], do: :account
+  def filter(op) when op in [:query_accounts, :query_transfers], do: :query
+  def filter(op) when op in [:lookup_accounts, :lookup_transfers], do: nil
+
+  @doc "The options of an operation's action module."
+  def options(:get_account_balances), do: [:check_empty]
+  def options(_op), do: []
+
+  @doc """
+  The arguments an action of the operation can declare, as {name, Ash type}, and the
+  names it must declare.
+  """
+  def arguments(op) do
+    case filter(op) do
+      nil ->
+        {[ids: {:array, ID}], [:ids]}
+
+      filter ->
+        {Enum.map(@fields[filter], fn {name, kind} -> {name, type(kind)} end), @required[filter]}
+    end
+  end
+
+  defp type(:id), do: ID
+  defp type({:integer, _max}), do: Ash.Type.Integer
+  defp type(:limit), do: Ash.Type.Integer
+  defp type({:flags, _names}), do: {:array, Ash.Type.Atom}
+
+  @doc "Runs the read of `op` for an action input."
+  def run(op, input, _opts) when op in [:lookup_accounts, :lookup_transfers] do
+    wires = Enum.map(Map.get(input.arguments, :ids) || [], &ID.to_wire/1)
+
+    with {:ok, records} <- lookup(op, wires) do
+      {:ok, Enum.map(wires, &Map.get(records, &1))}
+    end
+  end
+
+  def run(op, input, opts) do
+    with {:ok, filter} <- build(filter(op), input.arguments),
+         {:ok, records} <- request(op, filter) do
+      empty(op, records, filter, input.arguments, opts)
+    end
+  end
+
+  defp lookup(_op, []), do: {:ok, %{}}
+
+  defp lookup(:lookup_accounts, wires) do
+    with {:ok, records} <- Client.lookup_accounts(wires),
+         do: {:ok, Map.new(records, &{&1.id, Read.account(&1)})}
+  end
+
+  defp lookup(:lookup_transfers, wires) do
+    with {:ok, records} <- Client.lookup_transfers(wires),
+         do: {:ok, Map.new(records, &{&1.id, Read.transfer(&1)})}
+  end
+
+  defp request(:get_account_transfers, filter),
+    do: map(Client.get_account_transfers(filter), &Read.transfer/1)
+
+  defp request(:get_account_balances, filter),
+    do: map(Client.get_account_balances(filter), &Read.account_balance/1)
+
+  defp request(:query_accounts, filter),
+    do: map(Client.query_accounts(filter), &Read.account/1)
+
+  defp request(:query_transfers, filter),
+    do: map(Client.query_transfers(filter), &Read.transfer/1)
+
+  defp map({:ok, records}, fun), do: {:ok, Enum.map(records, fun)}
+  defp map(error, _fun), do: error
+
+  # TigerBeetle gives an empty list for an Account without the history flag and for a
+  # missing Account, the same as for a filter that matched nothing. One lookup tells them
+  # apart, unless the action turns it off.
+  defp empty(:get_account_balances, [], _filter, arguments, opts) do
+    if Keyword.get(opts, :check_empty, true),
+      do: check_empty(arguments.account_id),
+      else: {:ok, []}
+  end
+
+  defp empty(_op, records, _filter, _arguments, _opts), do: {:ok, records}
+
+  defp check_empty(account_id) do
+    case Client.lookup_accounts([ID.to_wire(account_id)]) do
+      {:ok, []} ->
+        {:error, Ash.Error.Query.NotFound.exception(primary_key: %{id: account_id})}
+
+      {:ok, [%{flags: %{history: false}}]} ->
+        {:error,
+         InvalidArgument.exception(
+           field: :account_id,
+           message:
+             "the Account has no history flag, so TigerBeetle keeps no balances for it and " <>
+               "get_account_balances is always empty. The flag is set when the Account is " <>
+               "created; it cannot be added later"
+         )}
+
+      {:ok, [_account]} ->
+        {:ok, []}
+
+      error ->
+        error
+    end
+  end
+
+  # The tigerbeetlex filter from the arguments, or the InvalidArgument of the first
+  # argument that is wrong.
+  defp build(filter, arguments) do
+    fields = @fields[filter]
+
+    with {:ok, values} <- values(fields, arguments),
+         :ok <- check(filter, values) do
+      {:ok, to_struct(filter, values)}
+    end
+  end
+
+  defp values(fields, arguments) do
+    Enum.reduce_while(fields, {:ok, %{}}, fn {name, kind}, {:ok, acc} ->
+      case value(kind, Map.get(arguments, name)) do
+        {:ok, value} -> {:cont, {:ok, Map.put(acc, name, value)}}
+        {:error, message} -> {:halt, {:error, invalid(name, message)}}
+      end
+    end)
+  end
+
+  defp value(:id, nil), do: {:ok, nil}
+  defp value(:id, id), do: {:ok, id}
+
+  defp value({:integer, _max}, nil), do: {:ok, 0}
+
+  defp value({:integer, max}, n) when is_integer(n) and n >= 0 and n <= max, do: {:ok, n}
+
+  defp value({:integer, max}, n),
+    do: {:error, "must be an integer from 0 to #{max}, got: #{inspect(n)}"}
+
+  defp value(:limit, n) when is_integer(n) and n >= 1 and n <= @reply_max, do: {:ok, n}
+
+  defp value(:limit, n) do
+    {:error,
+     "must be an integer from 1 to #{@reply_max}, got: #{inspect(n)}. TigerBeetle returns " <>
+       "nothing for limit 0, and one reply holds at most #{@reply_max} results; read more " <>
+       "with several calls, each from the last timestamp"}
+  end
+
+  defp value({:flags, _names}, nil), do: {:ok, []}
+
+  defp value({:flags, names}, flags) when is_list(flags) do
+    case Enum.reject(flags, &(&1 in names)) do
+      [] -> {:ok, flags}
+      unknown -> {:error, "unknown flags #{inspect(unknown)}; the flags are #{inspect(names)}"}
+    end
+  end
+
+  defp value({:flags, names}, other),
+    do: {:error, "must be a list of the flags #{inspect(names)}, got: #{inspect(other)}"}
+
+  defp check(filter, values) do
+    cond do
+      filter == :account and values.account_id == nil ->
+        {:error,
+         invalid(:account_id, "is required: TigerBeetle returns nothing for Account id 0")}
+
+      filter == :account and not Enum.any?([:debits, :credits], &(&1 in values.flags)) ->
+        {:error,
+         invalid(
+           :flags,
+           "must hold :debits, :credits or both: TigerBeetle returns nothing without them"
+         )}
+
+      values.timestamp_max != 0 and values.timestamp_min > values.timestamp_max ->
+        {:error,
+         invalid(
+           :timestamp_min,
+           "is after timestamp_max (#{values.timestamp_max}): TigerBeetle returns nothing"
+         )}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp invalid(field, message), do: InvalidArgument.exception(field: field, message: message)
+
+  defp to_struct(:account, values) do
+    %TigerBeetlex.AccountFilter{
+      account_id: ID.to_wire(values.account_id),
+      user_data_128: wire(values.user_data_128),
+      user_data_64: values.user_data_64,
+      user_data_32: values.user_data_32,
+      code: values.code,
+      timestamp_min: values.timestamp_min,
+      timestamp_max: values.timestamp_max,
+      limit: values.limit,
+      flags: struct!(TigerBeetlex.AccountFilterFlags, Enum.map(values.flags, &{&1, true}))
+    }
+  end
+
+  defp to_struct(:query, values) do
+    %TigerBeetlex.QueryFilter{
+      user_data_128: wire(values.user_data_128),
+      user_data_64: values.user_data_64,
+      user_data_32: values.user_data_32,
+      ledger: values.ledger,
+      code: values.code,
+      timestamp_min: values.timestamp_min,
+      timestamp_max: values.timestamp_max,
+      limit: values.limit,
+      flags: struct!(TigerBeetlex.QueryFilterFlags, Enum.map(values.flags, &{&1, true}))
+    }
+  end
+
+  defp wire(nil), do: <<0::128>>
+  defp wire(id), do: ID.to_wire(id)
+end

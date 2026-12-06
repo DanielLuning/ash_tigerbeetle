@@ -3,11 +3,13 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   # Refuses every data layer but AshPostgres, compiles the field plan of each Account and
   # Transfer change into its options, so that an error in a spec stops the build and the run
   # step reads a finished plan, and declares the record metadata the changes put on each
-  # action with a change.
+  # action with a change. It also checks the generic read actions and the Account
+  # calculations.
 
   use Spark.Dsl.Transformer
 
   alias AshTigerBeetle.{Chain, Changes, Plan}
+  alias AshTigerBeetle.Actions.Reads
   alias Spark.Dsl.Transformer
   alias Spark.Error.DslError
 
@@ -16,6 +18,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     AshTigerBeetle.Actions.CreateAccounts => :account,
     AshTigerBeetle.Actions.CreateTransfers => :transfer
   }
+  @reads AshTigerBeetle.Actions.Reads.operations()
 
   # The typed results the changes put in the record metadata.
   @results %{
@@ -195,6 +198,16 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
 
     case result do
       {:ok, _plan} -> {:ok, action}
+      {:error, message} -> {:error, error(resource, action, "#{inspect(module)}: #{message}")}
+    end
+  end
+
+  defp compile_action(_dsl, resource, %{type: :action, run: {module, opts}} = action)
+       when is_map_key(@reads, module) do
+    op = Map.fetch!(@reads, module)
+
+    case check_read(op, opts, action) do
+      :ok -> {:ok, action}
       {:error, message} -> {:error, error(resource, action, "#{inspect(module)}: #{message}")}
     end
   end
@@ -413,6 +426,59 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
          "unknown options #{inspect(unknown)}; the options are #{inspect([option, :defaults])}"}
     end
   end
+
+  # A read action: its options, a return type, and its arguments, each a field of the
+  # operation with the field's type, with every argument that TigerBeetle needs for any
+  # result.
+  defp check_read(op, opts, action) do
+    {allowed, required} = Reads.arguments(op)
+    names = Enum.map(action.arguments, & &1.name)
+
+    cond do
+      (unknown = Keyword.keys(opts) -- Reads.options(op)) != [] ->
+        {:error,
+         "unknown options #{inspect(unknown)}; " <>
+           case Reads.options(op) do
+             [] -> "the action takes no options"
+             options -> "the options are #{inspect(options)}"
+           end}
+
+      Keyword.has_key?(opts, :check_empty) and not is_boolean(opts[:check_empty]) ->
+        {:error, "the option :check_empty must be true or false"}
+
+      action.returns == nil ->
+        {:error, "the action must declare a return type, for example #{example(op)}"}
+
+      (unknown = names -- Keyword.keys(allowed)) != [] ->
+        {:error,
+         "unknown arguments #{inspect(unknown)}; the arguments are the fields " <>
+           inspect(Keyword.keys(allowed))}
+
+      (missing = required -- names) != [] ->
+        {:error,
+         "the action needs the arguments #{inspect(missing)}: without them TigerBeetle " <>
+           "returns nothing"}
+
+      true ->
+        Enum.find_value(action.arguments, :ok, fn argument ->
+          expected = Keyword.fetch!(allowed, argument.name)
+
+          if argument.type != expected,
+            do:
+              {:error,
+               "the argument #{inspect(argument.name)} has the type #{inspect(argument.type)}; " <>
+                 "it needs #{inspect(expected)}"}
+        end)
+    end
+  end
+
+  defp example(op) when op in [:lookup_accounts, :query_accounts],
+    do: "{:array, AshTigerBeetle.Account}"
+
+  defp example(op) when op in [:lookup_transfers, :query_transfers, :get_account_transfers],
+    do: "{:array, AshTigerBeetle.Transfer}"
+
+  defp example(:get_account_balances), do: "{:array, AshTigerBeetle.AccountBalance}"
 
   defp lookup(dsl, _action, {:attribute, name}) do
     dsl
