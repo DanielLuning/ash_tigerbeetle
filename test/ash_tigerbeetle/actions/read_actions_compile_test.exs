@@ -58,20 +58,30 @@ defmodule AshTigerBeetle.Actions.ReadActionsCompileTest do
     )
   end
 
-  test "an unknown argument names the fields" do
-    message =
-      compile_error(
-        quote do
-          action :find, {:array, AshTigerBeetle.Account} do
-            argument :limit, :integer
-            argument :user_data128, :integer
-            run AshTigerBeetle.Actions.QueryAccounts
+  test "an argument of the app's own compiles; one that looks like a field is a warning" do
+    warnings =
+      ExUnit.CaptureIO.capture_io(:stderr, fn ->
+        compile(
+          quote do
+            action :find, {:array, AshTigerBeetle.Account} do
+              argument :limit, :integer
+              argument :wallet_id, :uuid
+              argument :user_data128, :integer
+              argument :Ledger, :string
+              run AshTigerBeetle.Actions.QueryAccounts
+            end
           end
-        end
-      )
+        )
+      end)
 
-    assert message =~ "AshTigerBeetle.Actions.QueryAccounts: unknown arguments [:user_data128]"
-    assert message =~ ":user_data_128"
+    assert warnings =~
+             "action :find: the argument :user_data128 is not a field of " <>
+               "AshTigerBeetle.Actions.QueryAccounts, so the action does not use it. " <>
+               "Did you mean :user_data_128?"
+
+    assert warnings =~ "the argument :Ledger is not a field"
+    assert warnings =~ "Did you mean :ledger?"
+    refute warnings =~ ":wallet_id"
   end
 
   test "an argument that TigerBeetle needs for any result is required" do

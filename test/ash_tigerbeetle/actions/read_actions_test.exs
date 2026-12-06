@@ -112,6 +112,21 @@ defmodule AshTigerBeetle.Actions.ReadActionsTest do
       assert {:ok, [%Transfer{id: ^t}]} = run(:typed_transfers, %{account_id: a, code: 7})
     end
 
+    test "an argument of the app's own works with a preparation that sets account_id" do
+      ledger = fresh_ledger()
+      from = account!(ledger)
+
+      wallet =
+        Wallet
+        |> Ash.Changeset.for_create(:open, %{ledger: ledger, deposit: 6, from_account_id: from})
+        |> Ash.create!()
+
+      assert {:ok, [%Transfer{id: id, credit_account_id: account_id, amount: 6}]} =
+               run(:wallet_transfers, %{wallet_id: wallet.id})
+
+      assert {id, account_id} == {wallet.id, wallet.account_id}
+    end
+
     test "an Account that does not exist gives an empty list, with no check" do
       assert {:ok, []} =
                assert_tigerbeetle_calls([get_account_transfers: 1], fn ->

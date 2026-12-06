@@ -55,6 +55,11 @@ defmodule AshTigerBeetle.Actions.GetAccountBalances do
   A field that the action does not declare, or that is `nil` or 0, does not filter. This
   is TigerBeetle's rule: it cannot filter for the value 0.
 
+  The action can also have arguments of its own, for example for a preparation that sets
+  `account_id` from another value, or for a policy. The action does not read them. The
+  resource warns at compile time when such a name looks like a field with a typo (such as
+  `user_data128`).
+
   Before the send, the action refuses a filter for which TigerBeetle returns nothing, with
   an `Ash.Error.Changes.InvalidArgument` on the argument: no `account_id`, a `limit`
   outside 1..8189, no `:debits` or `:credits` flag, a `timestamp_min` after a

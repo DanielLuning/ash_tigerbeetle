@@ -427,9 +427,11 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     end
   end
 
-  # A read action: its options, a return type, and its arguments, each a field of the
-  # operation with the field's type, with every argument that TigerBeetle needs for any
-  # result.
+  # A read action: its options, a return type, every argument that TigerBeetle needs for
+  # any result, and the type of each argument that has the name of a field. An argument
+  # with another name is the app's own (for a preparation or a policy, for example): the
+  # run step does not read it, and the Fields verifier warns when its name looks like a
+  # field with a typo.
   defp check_read(op, opts, action) do
     {allowed, required} = Reads.arguments(op)
     names = Enum.map(action.arguments, & &1.name)
@@ -449,11 +451,6 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
       action.returns == nil ->
         {:error, "the action must declare a return type, for example #{example(op)}"}
 
-      (unknown = names -- Keyword.keys(allowed)) != [] ->
-        {:error,
-         "unknown arguments #{inspect(unknown)}; the arguments are the fields " <>
-           inspect(Keyword.keys(allowed))}
-
       (missing = required -- names) != [] ->
         {:error,
          "the action needs the arguments #{inspect(missing)}: without them TigerBeetle " <>
@@ -461,9 +458,9 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
 
       true ->
         Enum.find_value(action.arguments, :ok, fn argument ->
-          expected = Keyword.fetch!(allowed, argument.name)
+          expected = Keyword.get(allowed, argument.name)
 
-          if not fits?(argument.type, expected),
+          if expected != nil and not fits?(argument.type, expected),
             do:
               {:error,
                "the argument #{inspect(argument.name)} has the type #{inspect(argument.type)}; " <>

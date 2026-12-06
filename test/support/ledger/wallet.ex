@@ -192,6 +192,21 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
       run AshTigerBeetle.Actions.GetAccountTransfers
     end
 
+    # An argument of the app's own: a preparation sets account_id from the wallet row.
+    action :wallet_transfers, {:array, AshTigerBeetle.Transfer} do
+      argument :wallet_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :account_id, AshTigerBeetle.Type.ID
+      argument :limit, :integer, default: 100
+      argument :flags, {:array, :atom}, default: [:debits, :credits]
+
+      prepare fn input, _context ->
+        wallet = Ash.get!(__MODULE__, Ash.ActionInput.get_argument(input, :wallet_id))
+        Ash.ActionInput.set_argument(input, :account_id, wallet.account_id)
+      end
+
+      run AshTigerBeetle.Actions.GetAccountTransfers
+    end
+
     action :balance_history, {:array, AshTigerBeetle.AccountBalance} do
       argument :account_id, AshTigerBeetle.Type.ID
       argument :code, :integer
