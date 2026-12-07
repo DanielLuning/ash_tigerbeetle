@@ -5,6 +5,8 @@ row with its balances, the read actions, and some patterns that use them.
 
 TigerBeetle stores the records; the database stores your rows. A read of a TigerBeetle
 value always goes to TigerBeetle, so the database cannot filter, sort or aggregate by it.
+An aggregate over such a value runs in memory instead (see
+[Aggregates over Accounts](#aggregates-over-accounts)).
 
 The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
 uses.
@@ -87,9 +89,9 @@ be negative, and an amount cannot. An Account with the flag
 `debits_must_not_exceed_credits` or `credits_must_not_exceed_debits` keeps one side
 from going below the other; without such a flag, TigerBeetle lets either side be larger.
 
-### No filter, sort or aggregate
+### No filter or sort
 
-The value comes from TigerBeetle, so the database cannot filter, sort or aggregate by it.
+The value comes from TigerBeetle, so the database cannot filter or sort by it.
 
 * The extension always makes the Account calculation `filterable? false` and
   `sortable? false`. Ash refuses a filter or a sort by it with a clear error.
@@ -101,9 +103,9 @@ The value comes from TigerBeetle, so the database cannot filter, sort or aggrega
   resource gets it too.
 * The warning runs only on a resource that uses the `AshTigerBeetle.Resource` extension.
   On a resource without the extension, set both options yourself.
-* An Ash aggregate, for example `sum(payments, field: :balance)`, over the Account
-  calculation or a formula over it also fails with `Ash.Error.Unknown`, and nothing warns
-  about it. Load the related records with their formula and add them in Elixir.
+* An Ash aggregate over the Account calculation or a formula over it runs as SQL and
+  fails. Use a `tigerbeetle_*` aggregate instead (see
+  [Aggregates over Accounts](#aggregates-over-accounts)).
 
 To show the rows in balance order, read them and sort the list in Elixir.
 
@@ -144,6 +146,59 @@ end
 `MyApp.Customer |> Ash.Query.load(accounts: [:account]) |> Ash.read!()` reads the related
 rows of all customers in one database query, and their Accounts with one lookup. An
 `{:array, AshTigerBeetle.Type.ID}` attribute is not supported.
+
+### Aggregates over Accounts
+
+An Ash aggregate runs as SQL, and the database does not have a TigerBeetle value. For an
+aggregate over one, the extension adds an entity for each kind to the `aggregates`
+section: `tigerbeetle_count`, `tigerbeetle_sum`, `tigerbeetle_min`, `tigerbeetle_max`,
+`tigerbeetle_avg`, `tigerbeetle_exists`, `tigerbeetle_first` and `tigerbeetle_list`.
+
+```elixir
+defmodule MyApp.Customer do
+  # ...
+  aggregates do
+    # Runs as SQL: the database has the field.
+    count :account_count, :accounts
+
+    # Runs in memory: the balance comes from TigerBeetle.
+    tigerbeetle_sum :total_balance, :accounts, :balance, type: :integer
+
+    tigerbeetle_exists :overdrawn?, :accounts do
+      filter expr(balance < 0)
+    end
+  end
+end
+```
+
+The example assumes that `MyApp.CustomerAccount` has a formula `balance` of type
+`:integer`, as in [Balances are your formulas](#balances-are-your-formulas).
+
+* Each entity takes the arguments and options of the Ash aggregate of the same kind:
+  `filter`, `sort`, `uniq?`, `include_nil?`, `default`, `join_filter`, `read_action` and
+  `authorize?`. The filter can use a value from TigerBeetle.
+* `tigerbeetle_sum`, `tigerbeetle_min`, `tigerbeetle_max`, `tigerbeetle_first` and
+  `tigerbeetle_list` need `type`: the type of the field that they read. A list gets an
+  array of that type. The other kinds have a fixed type.
+* The aggregate becomes a calculation with the same name. A load reads the related rows
+  of all records in one database query and their Accounts with one lookup, then computes
+  the value as Ash computes the aggregate. The read policies of the related resource apply,
+  as for an Ash aggregate, unless the aggregate has `authorize? false`.
+* No data layer has the value, so Ash refuses a filter or a sort by the aggregate with a
+  clear error.
+* Each load reads every related row into memory. The cost grows with the number of
+  related rows. Use it for a relationship with a moderate number of rows.
+* An aggregate that a query adds at run time, with `Ash.Query.aggregate/5`, runs as SQL,
+  so over a TigerBeetle value it fails.
+
+The resource warns when it compiles:
+
+* about an Ash aggregate, or an inline aggregate in a formula such as
+  `expr(sum(accounts, field: :balance))`, that reads a TigerBeetle value. The warning names
+  the `tigerbeetle_*` entity to use;
+* about a `tigerbeetle_*` aggregate that reads no TigerBeetle value: an Ash aggregate is
+  faster and can be filtered and sorted;
+* about a `type` that is not the type of the field.
 
 ### The `user_data_128` back-reference
 
