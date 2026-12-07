@@ -123,7 +123,24 @@ The extension also adds `tigerbeetle_id` to the `attributes` section: an
 `AshTigerBeetle.Type.ID` attribute that is never nil and defaults to
 `AshTigerBeetle.ID.generate/0`. The ids guide shows its options.
 
-See the guides for tests, ids and error messages. The
+To read the Account of a row and its balances, add the Account calculation and write each
+balance as an expression on it:
+
+```elixir
+calculations do
+  calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id)
+
+  calculate :balance, :integer,
+    expr(account[:credits_posted] - account[:debits_posted]),
+    filterable?: false,
+    sortable?: false
+end
+```
+
+The reading guide shows the formulas, each with the ledger model that it assumes, and the
+read actions.
+
+See the guides for tests, ids, reads and error messages. The
 [glossary](documentation/glossary.md) defines the TigerBeetle terms and the Ash terms that
 the documentation uses, and marks the words that the two systems use for different things.
 
