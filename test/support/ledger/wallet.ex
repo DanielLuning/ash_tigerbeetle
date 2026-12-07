@@ -24,6 +24,12 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
     attribute :closed, :boolean, allow_nil?: false, default: false, public?: true
   end
 
+  relationships do
+    belongs_to :holder, AshTigerBeetle.Test.Ledger.Holder,
+      attribute_writable?: true,
+      public?: true
+  end
+
   calculations do
     calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id),
       public?: true
@@ -43,6 +49,11 @@ defmodule AshTigerBeetle.Test.Ledger.Wallet do
 
   actions do
     defaults [:read]
+
+    # The read action of an aggregate: only the Wallets that are not closed.
+    read :open_wallets do
+      filter expr(closed == false)
+    end
 
     create :open do
       accept [:ledger, :deposit]

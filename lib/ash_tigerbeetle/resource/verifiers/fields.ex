@@ -6,15 +6,21 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   #   * a Transfer whose debit and credit accounts have the same source;
   #   * a pending Transfer with no timeout source;
   #   * a resource-level change that runs after the Transfer change of an action;
-  #   * an expression calculation over a LookupAccount calculation that is still filterable
-  #     or sortable.
+  #   * an expression calculation over a field that runs in memory that is still filterable
+  #     or sortable, or that holds an inline aggregate over one;
+  #   * a `tigerbeetle_sum` (or other kind) declaration that reads no value from
+  #     TigerBeetle, or whose `type` is not the type of its field.
+  # One error, which Spark prints as a warning too: an Ash aggregate over a value that runs
+  # in memory, which fails as SQL.
 
   use Spark.Dsl.Verifier
 
   alias AshTigerBeetle.Changes.CreateTransfers
   alias AshTigerBeetle.Plan
   alias AshTigerBeetle.Plan.Fields
+  alias AshTigerBeetle.Resource.Values
   alias Spark.Dsl.Verifier
+  alias Spark.Error.DslError
 
   # TigerBeetle 0.17.9: create_transfers flags_are_mutually_exclusive and
   # closing_transfer_must_be_pending; create_accounts flags_are_mutually_exclusive.
@@ -62,7 +68,14 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
       IO.warn("#{inspect(resource)} calculation #{inspect(name)}: #{warning}", [])
     end
 
-    :ok
+    for {name, warning} <- aggregate_warnings(dsl) do
+      IO.warn("#{inspect(resource)} aggregate #{inspect(name)}: #{warning}", [])
+    end
+
+    case aggregate_errors(dsl) do
+      [] -> :ok
+      errors -> {:error, errors}
+    end
   end
 
   @doc false
@@ -93,112 +106,159 @@ defmodule AshTigerBeetle.Resource.Verifiers.Fields do
   defp loose(name), do: name |> Atom.to_string() |> String.downcase() |> String.replace("_", "")
 
   @doc false
-  # The warnings for the expression calculations of this resource whose value comes from
-  # TigerBeetle, as {name, message}. Such a calculation refers to a LookupAccount
-  # calculation, directly, through other expression calculations, or through
-  # relationships to other resources. No data layer can filter or sort by it: without
-  # `filterable? false` and `sortable? false`, a filter or a sort fails with an unclear
-  # error. The CompilePlans transformer sets both on the LookupAccount calculations; the
-  # user's own calculations stay as the user wrote them.
+  # The warnings for the expression calculations of this resource that run in memory, as
+  # {name, message}. Such a calculation refers to a LookupAccount calculation or a
+  # `tigerbeetle_sum` (or other kind) declaration, directly, through other expression
+  # calculations, or through relationships to other resources. No data layer can filter or
+  # sort by it: without `filterable? false` and `sortable? false`, a filter or a sort fails
+  # with an unclear error. The CompilePlans transformer sets both on the calculations that
+  # it builds; the user's own calculations stay as the user wrote them. A calculation with
+  # an inline aggregate or exists over such a value fails on any load, so it gets that
+  # warning instead.
   def calculation_warnings(dsl) do
     resource = Verifier.get_persisted(dsl, :module)
-    from_tigerbeetle = from_tigerbeetle(resource, dsl)
+    graph = Values.graph(resource, dsl)
+    in_memory = Values.in_memory(graph)
 
     for %{name: name, calculation: {Ash.Resource.Calculation.Expression, _}} = calc <-
           Ash.Resource.Info.calculations(dsl),
-        {resource, name} in from_tigerbeetle,
-        options = Enum.reject([:filterable?, :sortable?], &(Map.get(calc, &1) == false)),
-        options != [] do
-      {name,
-       "the value comes from TigerBeetle through a LookupAccount calculation, so no data " <>
-         "layer can filter or sort by it, and a filter or a sort fails with an unclear " <>
-         "error. Set #{Enum.map_join(options, " and ", &"`#{&1} false`")}, so that Ash " <>
-         "refuses them with a clear error"}
+        {resource, name} in in_memory,
+        warning = calculation_warning(calc, graph[{resource, name}], in_memory),
+        do: {name, warning}
+  end
+
+  defp calculation_warning(calc, kind, in_memory) do
+    inline =
+      kind
+      |> Values.inline()
+      |> Enum.find(fn targets -> Enum.any?(targets, &(&1 in in_memory)) end)
+
+    options = Enum.reject([:filterable?, :sortable?], &(Map.get(calc, &1) == false))
+
+    cond do
+      inline ->
+        "an inline aggregate or exists in the expression reads a value that no data layer " <>
+          "has (it comes from TigerBeetle), so it cannot run as SQL, and each load fails " <>
+          "with an unclear error. Declare it in the aggregates section with " <>
+          "`tigerbeetle_count`, `tigerbeetle_sum` (or the other kinds) and refer to that " <>
+          "aggregate: it runs in memory"
+
+      options != [] ->
+        "the value comes from TigerBeetle, or from an aggregate that runs in memory, so no " <>
+          "data layer can filter or sort by it, and a filter or a sort fails with an unclear " <>
+          "error. Set #{Enum.map_join(options, " and ", &"`#{&1} false`")}, so that Ash " <>
+          "refuses them with a clear error"
+
+      true ->
+        nil
     end
   end
 
-  # The calculations whose value comes from TigerBeetle, as {resource, name}: the
-  # LookupAccount calculations and every expression calculation that refers to one, to a
-  # fixed point. The graph holds the calculations of this resource and of each resource
-  # that a reference reaches through relationships, so a cycle of relationships ends. A
-  # destination that does not compile is left out, as are its calculations.
-  defp from_tigerbeetle(resource, dsl) do
-    graph = explore([{resource, dsl}], %{}, MapSet.new([resource]))
-    lookups = for {node, :lookup} <- graph, into: MapSet.new(), do: node
-    edges = for {node, {:expr, targets}} <- graph, do: {node, targets}
-    grow(lookups, edges)
+  @doc false
+  # The warnings for the `tigerbeetle_sum` (and other kind) declarations of this resource,
+  # as {name, message}: a declaration that reads no value from TigerBeetle (a plain Ash
+  # aggregate runs as SQL and can be filtered and sorted), and a declaration whose type is
+  # not the type that Ash gives the aggregate of its field.
+  def aggregate_warnings(dsl) do
+    resource = Verifier.get_persisted(dsl, :module)
+    graph = Values.graph(resource, dsl)
+    in_memory = Values.in_memory(graph)
+
+    for %{
+          name: name,
+          type: type,
+          calculation: {AshTigerBeetle.Calculations.Aggregate, opts}
+        } <-
+          Ash.Resource.Info.calculations(dsl),
+        warning <- [
+          reads_no_value(resource, dsl, opts, graph[{resource, name}], in_memory),
+          type_mismatch(resource, dsl, opts, type)
+        ],
+        warning != nil,
+        do: {name, warning}
   end
 
-  # `source` is the DSL state for this resource (it is not compiled yet) and the module
-  # for the others.
-  defp explore([], graph, _seen), do: graph
+  # A related resource that is not available gives no reads, so it gives no warning.
+  defp reads_no_value(resource, dsl, opts, node, in_memory) do
+    kind = opts[:kind]
+    ctx = %{start: resource, source: dsl}
 
-  defp explore([{module, source} | queue], graph, seen) do
-    nodes =
-      for calc <- Ash.Resource.Info.calculations(source),
-          node = calculation_node(module, source, calc),
-          into: %{},
-          do: {{module, calc.name}, node}
-
-    new =
-      for {_node, {:expr, targets}} <- nodes,
-          {destination, _name} <- targets,
-          destination not in seen,
-          uniq: true,
-          do: destination
-
-    explore(
-      queue ++ Enum.map(new, &{&1, &1}),
-      Map.merge(graph, nodes),
-      MapSet.union(seen, MapSet.new(new))
-    )
+    if is_nil(Values.follow(resource, dsl, opts[:relationship_path], ctx)) or
+         Enum.any?(Values.aggregate_reads(node), &(&1 in in_memory)) do
+      nil
+    else
+      "the aggregate reads no value from TigerBeetle, so it can run as SQL. Write " <>
+        "`#{kind}` instead of `tigerbeetle_#{kind}`: a SQL aggregate is faster and can be " <>
+        "filtered and sorted"
+    end
   end
 
-  defp calculation_node(_module, _source, %{
-         calculation: {AshTigerBeetle.Calculations.LookupAccount, _}
-       }),
-       do: :lookup
-
-  defp calculation_node(module, source, %{
-         calculation: {Ash.Resource.Calculation.Expression, opts}
-       }) do
-    targets =
-      for %Ash.Query.Ref{relationship_path: path, attribute: attribute} <-
-            Ash.Filter.list_refs(opts[:expr]),
-          destination = follow(module, source, path),
-          uniq: true,
-          do: {destination, ref_name(attribute)}
-
-    {:expr, targets}
-  end
-
-  defp calculation_node(_module, _source, _calc), do: nil
-
-  # The resource at the end of a relationship path, or nil.
-  defp follow(module, _source, []), do: module
-
-  defp follow(_module, source, [name | rest]) do
-    with %{destination: destination} <- Ash.Resource.Info.relationship(source, name),
-         {:module, destination} <- Code.ensure_compiled(destination) do
-      follow(destination, destination, rest)
+  defp type_mismatch(resource, dsl, opts, type) do
+    with {:ok, field_type, field_constraints} <- field_type(resource, dsl, opts),
+         {:ok, expected, _} <-
+           Ash.Query.Aggregate.kind_to_type(opts[:kind], field_type, field_constraints),
+         false <- Ash.Type.get_type(expected) == Ash.Type.get_type(type) do
+      "the aggregate has the type #{inspect(type)}, " <>
+        "but Ash gives a #{opts[:kind]} of #{inspect(opts[:field])} the type " <>
+        "#{inspect(expected)}. Set `type #{inspect(field_type)}`"
     else
       _ -> nil
     end
   end
 
-  defp grow(known, edges) do
-    more =
-      for {node, targets} <- edges,
-          node not in known,
-          Enum.any?(targets, &(&1 in known)),
-          into: MapSet.new(),
-          do: node
+  # The type of the field that an aggregate reads, as {:ok, type, constraints}, or nil.
+  defp field_type(resource, dsl, opts) do
+    with field when is_atom(field) and not is_nil(field) <- opts[:field],
+         {destination, source} <-
+           Values.follow(resource, dsl, opts[:relationship_path], %{
+             start: resource,
+             source: dsl
+           }),
+         %{} = entity <- Ash.Resource.Info.field(source, field) do
+      case entity do
+        %Ash.Resource.Aggregate{} ->
+          case Ash.Resource.Info.aggregate_type(destination, entity) do
+            {:ok, type} -> {:ok, type, entity.constraints || []}
+            _ -> nil
+          end
 
-    if Enum.empty?(more), do: known, else: grow(MapSet.union(known, more), edges)
+        %{type: type} ->
+          {:ok, type, Map.get(entity, :constraints) || []}
+      end
+    else
+      _ -> nil
+    end
   end
 
-  defp ref_name(name) when is_atom(name), do: name
-  defp ref_name(%{name: name}), do: name
+  @doc false
+  # The errors for the Ash aggregates of this resource that read a value that runs in
+  # memory. Such an aggregate runs as SQL, and the database does not have the value, so
+  # each load fails with an unclear error. Spark prints a verifier error as a warning, so
+  # the build stops only with --warnings-as-errors.
+  def aggregate_errors(dsl) do
+    resource = Verifier.get_persisted(dsl, :module)
+    in_memory = resource |> Values.graph(dsl) |> Values.in_memory()
+
+    for %{name: name, kind: kind} = aggregate <- Ash.Resource.Info.aggregates(dsl),
+        {resource, name} in in_memory do
+      type =
+        case {kind in [:sum, :min, :max, :first, :list],
+              field_type(resource, dsl, Map.from_struct(aggregate))} do
+          {false, _} -> ""
+          {true, {:ok, type, _}} -> ", with `type: #{inspect(type)}`"
+          {true, nil} -> ", with the type of the field as `type`"
+        end
+
+      DslError.exception(
+        module: resource,
+        path: [:aggregates, name],
+        message:
+          "the aggregate reads a value that no data layer has (it comes from TigerBeetle), " <>
+            "so it cannot run as SQL, and each load fails with an unclear error. Write " <>
+            "`tigerbeetle_#{kind}` instead of `#{kind}`#{type}: it runs in memory"
+      )
+    end
+  end
 
   @doc """
   The fields of a static spec as a map, field => source. Defaults for the specs

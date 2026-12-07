@@ -10,6 +10,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
 
   alias AshTigerBeetle.{Chain, Changes, Plan}
   alias AshTigerBeetle.Actions.Reads
+  alias AshTigerBeetle.Resource.Values
   alias Spark.Dsl.Transformer
   alias Spark.Error.DslError
 
@@ -70,7 +71,8 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
 
     with :ok <- check_data_layer(dsl, resource),
          :ok <- refuse_global_changes(dsl, resource),
-         {:ok, dsl} <- compile_calculations(dsl, resource) do
+         {:ok, dsl} <- compile_calculations(dsl, resource),
+         {:ok, dsl} <- compile_aggregates(dsl, resource) do
       dsl
       |> Transformer.get_entities([:actions])
       |> Enum.reduce_while({:ok, dsl}, fn action, {:ok, dsl} ->
@@ -103,6 +105,97 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
        )}
     else
       :ok
+    end
+  end
+
+  # An aggregate that reads a value from TigerBeetle cannot run as SQL: the database does
+  # not have the value. The app declares such an aggregate with `tigerbeetle_sum` (and the
+  # other kinds), which builds an Ash aggregate marked by its `implementation`. Each marked
+  # aggregate becomes the aggregate calculation, with the same name, kind and options, which
+  # computes the value in memory. The declaration gives the type, so the transformer does
+  # not wait for the related resource to compile. The Fields verifier checks the
+  # declarations after the compile.
+  defp compile_aggregates(dsl, resource) do
+    dsl
+    |> Transformer.get_entities([:aggregates])
+    |> Enum.filter(&(&1.implementation == AshTigerBeetle.Calculations.Aggregate))
+    |> Enum.reduce_while({:ok, dsl}, fn aggregate, {:ok, dsl} ->
+      case aggregate_calculation(resource, aggregate) do
+        {:ok, calculation} ->
+          {:cont,
+           {:ok,
+            dsl
+            |> Transformer.remove_entity([:aggregates], &(&1.name == aggregate.name))
+            |> Transformer.add_entity([:calculations], calculation)}}
+
+        {:error, message} ->
+          {:halt,
+           {:error,
+            DslError.exception(
+              module: resource,
+              path: [:aggregates, aggregate.name],
+              message: message
+            )}}
+      end
+    end)
+  end
+
+  defp aggregate_calculation(_resource, %{related?: false}),
+    do:
+      {:error,
+       "an aggregate over a resource with no relationship is not supported in memory: " <>
+         "aggregate over a relationship"}
+
+  defp aggregate_calculation(resource, aggregate) do
+    # An avg is a float whatever the field type, but Ash asks for a field type.
+    field_type = if aggregate.kind == :avg, do: :float, else: aggregate.type
+
+    with {:ok, type, constraints} <-
+           Ash.Query.Aggregate.kind_to_type(
+             aggregate.kind,
+             field_type,
+             aggregate.constraints || []
+           ) do
+      Transformer.build_entity(
+        Ash.Resource.Dsl,
+        [:calculations],
+        :calculate,
+        Enum.reject(
+          [
+            name: aggregate.name,
+            type: type,
+            constraints: constraints,
+            description: aggregate.description,
+            public?: aggregate.public?,
+            sensitive?: aggregate.sensitive?,
+            # A calculation loads its relationships without the related read policies
+            # unless it has authorize? true; an aggregate applies them unless it has
+            # authorize? false.
+            authorize?: aggregate.authorize?,
+            filterable?: false,
+            sortable?: false,
+            calculation:
+              {AshTigerBeetle.Calculations.Aggregate,
+               resource: resource,
+               kind: aggregate.kind,
+               relationship_path: aggregate.relationship_path,
+               field: aggregate.field,
+               filter: Values.empty_to_nil(aggregate.filter),
+               sort: aggregate.sort,
+               uniq?: aggregate.uniq?,
+               include_nil?: aggregate.include_nil?,
+               default: aggregate.default,
+               read_action: aggregate.read_action,
+               authorize?: aggregate.authorize?,
+               join_filters: Values.join_filters(aggregate.join_filters)}
+          ],
+          &is_nil(elem(&1, 1))
+        )
+      )
+      |> case do
+        {:ok, calculation} -> {:ok, calculation}
+        {:error, error} -> {:error, Exception.message(error)}
+      end
     end
   end
 

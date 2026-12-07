@@ -1,0 +1,290 @@
+defmodule AshTigerBeetle.Calculations.Aggregate do
+  @moduledoc false
+  # The calculation that a `tigerbeetle_sum` (or other kind) declaration becomes: an
+  # aggregate that reads a value from TigerBeetle. The data layer runs an aggregate as SQL,
+  # and the database does not have the value, so the CompilePlans transformer changes each
+  # declaration into this calculation, with the same name, kind and options.
+  #
+  # It loads the related rows with the value (one lookup for all rows of a read), then
+  # applies the join filters, the filter and the sort in memory, and computes the value as
+  # Ash computes an aggregate. The filter can use a value from TigerBeetle. Each load reads
+  # every related row into memory: the cost grows with the number of related rows.
+  #
+  # Options: :kind, :relationship_path, :field, :filter, :sort, :uniq?, :include_nil?,
+  # :default, :read_action, :authorize?, :join_filters (a list of {path, filter}).
+
+  use Ash.Resource.Calculation
+
+  alias AshTigerBeetle.Resource.Values
+
+  @impl true
+  def init(opts), do: {:ok, opts}
+
+  @impl true
+  def load(_query, opts, context) do
+    [first | _] = path = opts[:relationship_path]
+    [{first, related_query(opts[:resource], path, [], opts, context)}]
+  end
+
+  # The query for the rows at the end of `prefix ++ [name]`, with the loads that the join
+  # filter of that step, and at the end the field, the filter and the sort, need.
+  defp related_query(resource, [name | rest], prefix, opts, context) do
+    step = prefix ++ [name]
+    destination = Ash.Resource.Info.related(resource, [name])
+
+    query =
+      if rest == [] and opts[:read_action] do
+        Ash.Query.for_read(destination, opts[:read_action], %{},
+          actor: context.actor,
+          tenant: context.tenant,
+          authorize?: if(opts[:authorize?] == false, do: false, else: context.authorize?)
+        )
+      else
+        Ash.Query.new(destination)
+      end
+
+    join_filter = join_filter(opts, step)
+
+    names =
+      if rest == [] do
+        [opts[:field]] ++
+          expression_names(destination, opts[:filter]) ++
+          Enum.map(List.wrap(opts[:sort]), &Values.sort_name/1)
+      else
+        []
+      end
+
+    query =
+      select_or_load(query, destination, names ++ expression_names(destination, join_filter))
+
+    case rest do
+      [] ->
+        query
+
+      [next | _] ->
+        Ash.Query.load(query, [{next, related_query(destination, rest, step, opts, context)}])
+    end
+  end
+
+  # A dependency query can select only some attributes, so each attribute that the
+  # calculation reads is selected, and each other field (a calculation, an aggregate, or a
+  # relationship path) is loaded.
+  defp select_or_load(query, resource, names) do
+    {attributes, loads} =
+      names
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+      |> Enum.split_with(&(is_atom(&1) and Ash.Resource.Info.attribute(resource, &1) != nil))
+
+    query |> Ash.Query.ensure_selected(attributes) |> Ash.Query.load(loads)
+  end
+
+  # The fields that an expression reads on `resource`: a field of `resource` by its name,
+  # and a field through relationships as a nested load.
+  defp expression_names(_resource, nil), do: []
+
+  defp expression_names(resource, expr) do
+    expr
+    |> Ash.Filter.list_refs()
+    |> Enum.flat_map(fn %Ash.Query.Ref{relationship_path: path, attribute: attribute} ->
+      name =
+        case attribute do
+          %{name: name} -> name
+          name -> name
+        end
+
+      case {path, Ash.Resource.Info.related(resource, path)} do
+        {_, nil} ->
+          []
+
+        {[], _} ->
+          [name]
+
+        {path, related} ->
+          [nest(path, if(Ash.Resource.Info.attribute(related, name), do: [], else: [name]))]
+      end
+    end)
+  end
+
+  defp nest([name], loads), do: {name, loads}
+  defp nest([name | rest], loads), do: {name, [nest(rest, loads)]}
+
+  defp join_filter(opts, step) do
+    Enum.find_value(opts[:join_filters] || [], fn {path, filter} -> path == step && filter end)
+  end
+
+  @impl true
+  def calculate(records, opts, context) do
+    fill = fn expr ->
+      Ash.Expr.fill_template(expr,
+        actor: context.actor,
+        tenant: context.tenant,
+        args: %{},
+        context: context.source_context
+      )
+    end
+
+    filter = opts[:filter] && fill.(opts[:filter])
+    join_filters = for {path, filter} <- opts[:join_filters] || [], do: {path, fill.(filter)}
+    domain = context.domain
+
+    Enum.reduce_while(records, {:ok, []}, fn record, {:ok, values} ->
+      with {:ok, related} <-
+             related(record, opts[:relationship_path], [], join_filters, domain, context),
+           {:ok, related} <- matches(domain, related, filter, record, context) do
+        related = sort(related, List.wrap(opts[:sort]))
+        {:cont, {:ok, [value(related, opts) | values]}}
+      else
+        {:error, error} -> {:halt, {:error, error}}
+      end
+    end)
+    |> case do
+      {:ok, values} -> {:ok, Enum.reverse(values)}
+      error -> error
+    end
+  end
+
+  # The rows at the end of the path, with each join filter applied at its step.
+  defp related(record, [], _prefix, _join_filters, _domain, _context), do: {:ok, [record]}
+
+  defp related(record, [name | rest], prefix, join_filters, domain, context) do
+    step = prefix ++ [name]
+
+    rows =
+      case Map.get(record, name) do
+        %Ash.NotLoaded{} -> []
+        nil -> []
+        list when is_list(list) -> list
+        one -> [one]
+      end
+
+    join_filter = Enum.find_value(join_filters, fn {path, f} -> path == step && f end)
+
+    with {:ok, rows} <- matches(domain, rows, join_filter, record, context) do
+      Enum.reduce_while(rows, {:ok, []}, fn row, {:ok, acc} ->
+        case related(row, rest, step, join_filters, domain, context) do
+          {:ok, more} -> {:cont, {:ok, acc ++ more}}
+          error -> {:halt, error}
+        end
+      end)
+    end
+  end
+
+  defp matches(_domain, rows, nil, _parent, _context), do: {:ok, rows}
+  defp matches(_domain, [], _filter, _parent, _context), do: {:ok, []}
+
+  defp matches(domain, rows, filter, parent, context) do
+    Ash.Filter.Runtime.filter_matches(domain, rows, filter,
+      parent: parent,
+      actor: context.actor,
+      tenant: context.tenant
+    )
+  end
+
+  # Sorts by fields that are loaded. :asc puts nil last and :desc puts nil first, as
+  # Postgres does.
+  defp sort(rows, []), do: rows
+
+  defp sort(rows, sort) do
+    sort = Enum.map(sort, &normalize_sort/1)
+    Enum.sort(rows, fn a, b -> sorted?(a, b, sort) end)
+  end
+
+  defp normalize_sort({name, order}), do: {name, order}
+  defp normalize_sort(name), do: {name, :asc}
+
+  defp sorted?(_a, _b, []), do: true
+
+  defp sorted?(a, b, [{name, order} | rest]) do
+    case compare(Map.get(a, name), Map.get(b, name), order) do
+      :eq -> sorted?(a, b, rest)
+      :lt -> true
+      :gt -> false
+    end
+  end
+
+  defp compare(nil, nil, _order), do: :eq
+  defp compare(nil, _, order), do: if(nils_first?(order), do: :lt, else: :gt)
+  defp compare(_, nil, order), do: if(nils_first?(order), do: :gt, else: :lt)
+
+  defp compare(a, b, order) do
+    result = compare_values(a, b)
+    if descending?(order), do: flip(result), else: result
+  end
+
+  defp nils_first?(order), do: order in [:desc, :desc_nils_first, :asc_nils_first]
+  defp descending?(order), do: order in [:desc, :desc_nils_first, :desc_nils_last]
+
+  defp compare_values(%Decimal{} = a, b), do: Decimal.compare(a, b)
+  defp compare_values(a, %Decimal{} = b), do: Decimal.compare(a, b)
+
+  defp compare_values(a, b) do
+    cond do
+      a == b -> :eq
+      a < b -> :lt
+      true -> :gt
+    end
+  end
+
+  defp flip(:lt), do: :gt
+  defp flip(:gt), do: :lt
+  defp flip(:eq), do: :eq
+
+  # The value of one aggregate over `rows`, as Ash computes it.
+  defp value(rows, opts) do
+    field = opts[:field]
+    values = fn -> Enum.map(rows, &field_value(&1, field)) end
+
+    result =
+      case opts[:kind] do
+        :count ->
+          if field do
+            values.() |> Enum.reject(&is_nil/1) |> uniq(opts) |> length()
+          else
+            length(rows)
+          end
+
+        :exists ->
+          rows != []
+
+        :first ->
+          if opts[:include_nil?],
+            do: List.first(values.()),
+            else: Enum.find(values.(), &(not is_nil(&1)))
+
+        :list ->
+          values.()
+          |> then(&if(opts[:include_nil?], do: &1, else: Enum.reject(&1, fn v -> is_nil(v) end)))
+          |> uniq(opts)
+
+        :avg ->
+          case values.() |> Enum.reject(&is_nil/1) |> uniq(opts) do
+            [] -> nil
+            list -> average(list)
+          end
+
+        kind when kind in [:sum, :min, :max] ->
+          case values.() |> Enum.reject(&is_nil/1) |> uniq(opts) do
+            [] -> nil
+            list -> fold(kind, list)
+          end
+      end
+
+    if is_nil(result), do: opts[:default], else: result
+  end
+
+  defp field_value(row, nil), do: row
+  defp field_value(row, field), do: Map.get(row, field)
+
+  defp uniq(list, opts), do: if(opts[:uniq?], do: Enum.uniq(list), else: list)
+
+  defp fold(:sum, [%Decimal{} | _] = list), do: Enum.reduce(list, &Decimal.add(&2, &1))
+  defp fold(:sum, list), do: Enum.sum(list)
+  defp fold(:min, list), do: Enum.min(list, &(compare_values(&1, &2) != :gt))
+  defp fold(:max, list), do: Enum.max(list, &(compare_values(&1, &2) != :lt))
+
+  defp average([%Decimal{} | _] = list),
+    do: Decimal.div(fold(:sum, list), length(list)) |> Decimal.to_float()
+
+  defp average(list), do: fold(:sum, list) / length(list)
+end
