@@ -23,6 +23,17 @@ defmodule AshTigerBeetle.Client.Gate do
     :exit, _ -> :ok
   end
 
+  @doc """
+  Opens a blocked client as a poll with an answer does, without the wait for the poll.
+  A no-op when the client is open or the gate is not running. For tests that block a
+  shared client: they open it again at once, so a slow poll cannot leave it blocked.
+  """
+  def open(client) do
+    GenServer.call(gate_name(client), :open)
+  catch
+    :exit, _ -> :ok
+  end
+
   def start_link(opts),
     do: GenServer.start_link(__MODULE__, opts, name: gate_name(Keyword.fetch!(opts, :name)))
 
@@ -75,7 +86,28 @@ defmodule AshTigerBeetle.Client.Gate do
     {:reply, :ok, %{state | reason: reason, since: since, delay: state.min, logged: since}}
   end
 
+  def handle_call(:open, _from, %{reason: nil} = state), do: {:reply, :ok, state}
+
+  def handle_call(:open, _from, state) do
+    state =
+      case state.task do
+        {task, _started} ->
+          Task.shutdown(task, :brutal_kill)
+          %{state | task: nil}
+
+        nil ->
+          state
+      end
+
+    {:reply, :ok, open(state, System.monotonic_time())}
+  end
+
   @impl true
+  # A poll that was scheduled before `open/1` opened the client, or a poll of an earlier
+  # block when the client was blocked again before it fired: another poll runs.
+  def handle_info(:poll, %{reason: nil} = state), do: {:noreply, state}
+  def handle_info(:poll, %{task: {_task, _started}} = state), do: {:noreply, state}
+
   def handle_info(:poll, state) do
     connection = state.connection
     task = Task.async(fn -> check(connection) end)

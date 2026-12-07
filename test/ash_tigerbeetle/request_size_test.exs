@@ -19,13 +19,15 @@ defmodule AshTigerBeetle.RequestSizeTest do
     before = Application.fetch_env(:ash_tigerbeetle, :request_events_max)
 
     on_exit(fn ->
-      # A test that blocks the client leaves it open for the next test.
-      wait_open(150)
-
+      # The config first: the step after it must not keep the value from the next test.
       case before do
         {:ok, value} -> Application.put_env(:ash_tigerbeetle, :request_events_max, value)
         :error -> Application.delete_env(:ash_tigerbeetle, :request_events_max)
       end
+
+      # A test that blocks the shared client leaves it open for the next test.
+      Gate.open(Client)
+      assert Gate.state(Client) == :open, "the shared client is still blocked"
     end)
   end
 
@@ -293,9 +295,10 @@ defmodule AshTigerBeetle.RequestSizeTest do
 
       assert Enum.map(client_error.results, & &1.id) == first_two
 
-      # The client polls the cluster and opens again after about one second; the wait allows
-      # 15 seconds for a slow runner.
-      wait_open(150)
+      # Open the shared client at once: a wait for its poll could fail on a slow runner and
+      # leave the client blocked for the next tests. The release test covers the poll.
+      Gate.open(Client)
+      assert Gate.state(Client) == :open
       assert lookup(:account, b).credits_posted == 2
 
       assert {:ok, results} = run(:create_transfers, %{transfers: list})
@@ -364,19 +367,6 @@ defmodule AshTigerBeetle.RequestSizeTest do
 
       refute changeset.valid?
       assert [%Ash.Error.Changes.InvalidArgument{field: :transfers}] = changeset.errors
-    end
-  end
-
-  defp wait_open(0), do: flunk("the client did not open again")
-
-  defp wait_open(tries) do
-    case Gate.state(Client) do
-      :open ->
-        :ok
-
-      _blocked ->
-        Process.sleep(100)
-        wait_open(tries - 1)
     end
   end
 end
