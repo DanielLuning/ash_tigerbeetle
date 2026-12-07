@@ -102,8 +102,13 @@ defmodule AshTigerBeetle.Actions.Reads do
   defp type(:timestamp), do: Ash.Type.Integer
   defp type({:flags, _names}), do: {:array, Ash.Type.Atom}
 
-  @doc "Runs the read of `op` for an action input."
-  def run(op, input, _opts) when op in [:lookup_accounts, :lookup_transfers] do
+  @doc "Runs the read of `op` for an action input, in an action span."
+  def run(op, input, opts, tracer) do
+    meta = %{resource: input.resource, action: input.action.name, kind: :read, change: nil}
+    AshTigerBeetle.Telemetry.action_span(meta, tracer, fn -> read(op, input, opts) end)
+  end
+
+  defp read(op, input, _opts) when op in [:lookup_accounts, :lookup_transfers] do
     wires = Enum.map(Map.get(input.arguments, :ids) || [], &ID.to_wire/1)
 
     with {:ok, records} <- lookup(op, wires) do
@@ -111,7 +116,7 @@ defmodule AshTigerBeetle.Actions.Reads do
     end
   end
 
-  def run(op, input, opts) do
+  defp read(op, input, opts) do
     with {:ok, filter} <- build(filter(op), input.arguments),
          {:ok, records} <- request(op, filter) do
       empty(op, records, filter, input.arguments, opts)

@@ -70,7 +70,22 @@ defmodule AshTigerBeetle.Client do
       each request. Metadata: `:operation`, `:client` (the name), `:events` (the number of
       events or ids; 1 for a filter), `:caller` (the calling pid) and `:callers` (its
       `$callers`); the
-      `:stop` event adds `:result`, `:ok` or `{:error, reason}`.
+      `:stop` event adds `:result`, `:ok` or `{:error, reason}`. Inside an action span the
+      metadata adds `:parent` (the action span's `:telemetry_span_context`) and `:request`
+      (the request's number in the action, from 1).
+    * `[:ash_tigerbeetle, :action, :start | :stop | :exception]` - a span for the
+      TigerBeetle work of each entry point call: a row action's change (one span for each
+      change), a generic create action, a read action, and the Account calculation. An
+      aggregate's lookup runs in the Account calculation of the related resource, so it is
+      that calculation's span. Metadata: `:resource`, `:action` (`nil` for a calculation),
+      `:kind` (`:create`, `:read` or `:calculation`; an update action is `:create`) and
+      `:change` (for a change, `{module, position}` in the action's changes, so the two
+      spans of an action with an Account change and a Transfer change differ; otherwise
+      `nil`). The `:exception` event has the start metadata. The `:stop` event adds
+      `:requests`, `:events` (the totals of the span's requests) and `:result` (`:ok` or
+      `:error`; refused events in an `{:ok, results}` list are `:ok`). The same work is an
+      `Ash.Tracer` span of type `:custom`, named `"tigerbeetle <Resource>.<action>"`, with
+      the tracer of the action's context and the `:stop` metadata.
     * `[:ash_tigerbeetle, :client, :blocked]` - the client blocked. Metadata: `:client`,
       `:reason`.
     * `[:ash_tigerbeetle, :client, :poll]` - a poll while blocked. Measurements:
@@ -214,13 +229,19 @@ defmodule AshTigerBeetle.Client do
   defp call(operation, payload, opts) do
     name = Keyword.get(opts, :name, __MODULE__)
 
-    metadata = %{
-      operation: operation,
-      client: name,
-      events: events(payload),
-      caller: self(),
-      callers: Process.get(:"$callers", [])
-    }
+    events = events(payload)
+
+    metadata =
+      Map.merge(
+        %{
+          operation: operation,
+          client: name,
+          events: events,
+          caller: self(),
+          callers: Process.get(:"$callers", [])
+        },
+        AshTigerBeetle.Telemetry.request(events)
+      )
 
     :telemetry.span([:ash_tigerbeetle, :client, :request], metadata, fn ->
       result = request(operation, name, payload)

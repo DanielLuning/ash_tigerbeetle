@@ -239,6 +239,11 @@ An expression calculation over the Account calculation, for example
 The entry that an action returns for one event, for example an
 `AshTigerBeetle.CreateTransferResult`. The status is one field of it.
 
+**action span**:
+The span for the TigerBeetle work of one call of a change, a generic action or the Account
+calculation: the telemetry span `[:ash_tigerbeetle, :action]` and an `Ash.Tracer` span.
+Each request span inside it names it. See "Telemetry" in `AshTigerBeetle.Client`.
+
 ## Collisions
 
 **batch**:
