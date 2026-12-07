@@ -36,7 +36,9 @@ defmodule AshTigerBeetle.Changes.Run do
   where a single update passes the loaded row (probe, Ash 3.38.1). That marker is refused
   like a bulk call; otherwise the change adds its after_action hook.
   """
-  def atomic(changeset, opts, kind, change) do
+  def atomic(changeset, opts, kind, change, tracer) do
+    span = {tracer, change_key(changeset, change, opts)}
+
     case changeset.data do
       %Ash.Changeset.OriginalDataNotAvailable{reason: :atomic_query_update} ->
         {:error, Error.BulkNotSupported.exception(change: change)}
@@ -46,16 +48,31 @@ defmodule AshTigerBeetle.Changes.Run do
 
         with :ok <- check_size_early(plan, changeset),
              :ok <- AshTigerBeetle.Chain.check_early(plan, changeset) do
-          {:ok, Ash.Changeset.after_action(changeset, &after_action(plan, &1, &2))}
+          {:ok, Ash.Changeset.after_action(changeset, &after_action(plan, &1, &2, span))}
         end
     end
   end
 
   @doc """
   The after_action hook: one request for the change's events. A list argument that is nil
-  or empty gives no events: no request, and the metadata is `[]`.
+  or empty gives no events: no request, and the metadata is `[]`. It runs in an action span
+  (`AshTigerBeetle.Telemetry`): `span` is `{tracer, change}`, the tracer of the change's
+  context and `change_key/3`.
   """
-  def after_action(plan, changeset, record) do
+  def after_action(plan, changeset, record, {tracer, change}) do
+    meta = %{
+      resource: changeset.resource,
+      action: changeset.action.name,
+      kind: :create,
+      change: change
+    }
+
+    AshTigerBeetle.Telemetry.action_span(meta, tracer, fn ->
+      send_change(plan, changeset, record)
+    end)
+  end
+
+  defp send_change(plan, changeset, record) do
     kind = plan.kind
 
     with {:ok, events} <- Plan.Build.build(plan, changeset, record),
@@ -72,13 +89,29 @@ defmodule AshTigerBeetle.Changes.Run do
     end
   end
 
+  @doc """
+  The `:change` of an action span: the change module and its position in the action's
+  changes (nil for a change that the action does not list, such as a global change). An
+  action with an Account change and a Transfer change has two spans; this tells them
+  apart. The options hold the change's compiled plan, so they identify it.
+  """
+  def change_key(changeset, module, opts) do
+    position =
+      Enum.find_index(changeset.action.changes, fn
+        %Ash.Resource.Change{change: {^module, ^opts}} -> true
+        _other -> false
+      end)
+
+    {module, position}
+  end
+
   @generic_options [:argument]
 
   @doc """
   The run step of the generic actions `AshTigerBeetle.Actions.CreateAccounts` and
   `AshTigerBeetle.Actions.CreateTransfers`: one request for the list argument, no row.
   """
-  def generic(kind, input, opts) do
+  def generic(kind, input, opts, tracer \\ nil) do
     case Keyword.keys(opts) -- @generic_options do
       [] ->
         :ok
@@ -96,8 +129,13 @@ defmodule AshTigerBeetle.Changes.Run do
               "name the list argument with the :argument option"
     end
 
-    # One result for each event: independent events may partly succeed,
-    # and a stored success must not hide inside an error.
+    meta = %{resource: input.resource, action: input.action.name, kind: :create, change: nil}
+    AshTigerBeetle.Telemetry.action_span(meta, tracer, fn -> send_list(kind, name, input) end)
+  end
+
+  # One result for each event: independent events may partly succeed,
+  # and a stored success must not hide inside an error.
+  defp send_list(kind, name, input) do
     with {:ok, events} <-
            Plan.Build.build_list(kind, name, Ash.ActionInput.get_argument(input, name)),
          {:ok, chunks} <- chunks(kind, name, events) do

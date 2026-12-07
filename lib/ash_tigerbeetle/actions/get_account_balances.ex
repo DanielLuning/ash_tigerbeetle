@@ -74,6 +74,6 @@ defmodule AshTigerBeetle.Actions.GetAccountBalances do
   use Ash.Resource.Actions.Implementation
 
   @impl true
-  def run(input, opts, _context),
-    do: AshTigerBeetle.Actions.Reads.run(:get_account_balances, input, opts)
+  def run(input, opts, context),
+    do: AshTigerBeetle.Actions.Reads.run(:get_account_balances, input, opts, context.tracer)
 end

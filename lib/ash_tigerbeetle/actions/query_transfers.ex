@@ -54,6 +54,6 @@ defmodule AshTigerBeetle.Actions.QueryTransfers do
   use Ash.Resource.Actions.Implementation
 
   @impl true
-  def run(input, opts, _context),
-    do: AshTigerBeetle.Actions.Reads.run(:query_transfers, input, opts)
+  def run(input, opts, context),
+    do: AshTigerBeetle.Actions.Reads.run(:query_transfers, input, opts, context.tracer)
 end

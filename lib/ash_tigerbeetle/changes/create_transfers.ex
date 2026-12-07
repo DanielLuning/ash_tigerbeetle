@@ -129,8 +129,9 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   @impl true
   def change(changeset, _opts, %{bulk?: true}), do: Run.refuse_bulk(changeset, __MODULE__)
 
-  def change(changeset, opts, _context) do
+  def change(changeset, opts, context) do
     plan = Run.plan!(opts, changeset, :transfer)
+    span = {context.tracer, Run.change_key(changeset, __MODULE__, opts)}
 
     # No hidden partial state: several Transfers only as one linked chain, refused here
     # before the row is written when the flags are already known (AshTigerBeetle.Chain).
@@ -139,7 +140,7 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
       changeset
       |> deferred_filter_guard()
       |> Ash.Changeset.after_action(fn changeset, record ->
-        Run.after_action(plan, changeset, record)
+        Run.after_action(plan, changeset, record, span)
       end)
     else
       {:error, error} -> Ash.Changeset.add_error(changeset, error)
@@ -147,7 +148,8 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   end
 
   @impl true
-  def atomic(changeset, opts, _context), do: Run.atomic(changeset, opts, :transfer, __MODULE__)
+  def atomic(changeset, opts, context),
+    do: Run.atomic(changeset, opts, :transfer, __MODULE__, context.tracer)
 
   # On a create action, the hook's presence makes Ash refuse a deferred filter check before
   # any write. Create only: on an update the hook would make the action non-atomic.

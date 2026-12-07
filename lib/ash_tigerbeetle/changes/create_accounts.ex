@@ -97,13 +97,14 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   @impl true
   def change(changeset, _opts, %{bulk?: true}), do: Run.refuse_bulk(changeset, __MODULE__)
 
-  def change(changeset, opts, _context) do
+  def change(changeset, opts, context) do
     plan = Run.plan!(opts, changeset, :account)
+    span = {context.tracer, Run.change_key(changeset, __MODULE__, opts)}
 
     case Run.check_size_early(plan, changeset) do
       :ok ->
         Ash.Changeset.after_action(changeset, fn changeset, record ->
-          Run.after_action(plan, changeset, record)
+          Run.after_action(plan, changeset, record, span)
         end)
 
       {:error, error} ->
@@ -112,5 +113,6 @@ defmodule AshTigerBeetle.Changes.CreateAccounts do
   end
 
   @impl true
-  def atomic(changeset, opts, _context), do: Run.atomic(changeset, opts, :account, __MODULE__)
+  def atomic(changeset, opts, context),
+    do: Run.atomic(changeset, opts, :account, __MODULE__, context.tracer)
 end

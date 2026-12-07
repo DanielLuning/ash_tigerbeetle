@@ -92,7 +92,17 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
   def load(_query, opts, _context), do: [opts[:account_id]]
 
   @impl true
-  def calculate(records, opts, _context) do
+  def calculate(records, opts, context) do
+    # The calculation context has no resource (nil, probe Ash 3.38.1): the records name it.
+    resource = with [%{__struct__: struct} | _] <- records, do: struct, else: (_ -> nil)
+    meta = %{resource: resource, action: nil, kind: :calculation, change: nil}
+
+    AshTigerBeetle.Telemetry.action_span(meta, context.tracer, fn ->
+      accounts(records, opts)
+    end)
+  end
+
+  defp accounts(records, opts) do
     # Keyed by the 16-byte form, so two spellings of one id are one Account.
     wires = Enum.map(records, &wire(Map.get(&1, opts[:account_id])))
     wanted = wires |> Enum.reject(&is_nil/1) |> Enum.uniq()

@@ -56,5 +56,6 @@ defmodule AshTigerBeetle.Actions.CreateAccounts do
   use Ash.Resource.Actions.Implementation
 
   @impl true
-  def run(input, opts, _context), do: AshTigerBeetle.Changes.Run.generic(:account, input, opts)
+  def run(input, opts, context),
+    do: AshTigerBeetle.Changes.Run.generic(:account, input, opts, context.tracer)
 end
