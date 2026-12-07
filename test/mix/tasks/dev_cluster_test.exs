@@ -2,6 +2,7 @@ defmodule AshTigerBeetle.DevClusterTest do
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.DevCluster
+  alias AshTigerBeetle.Test.Facts
 
   describe "parse_address/1" do
     test "reads a bare port, a host and port, and an integer" do
@@ -127,6 +128,34 @@ defmodule AshTigerBeetle.DevClusterTest do
       end
 
       :gen_tcp.close(socket)
+    end
+
+    test "refuses a port that a listener on every address holds", %{settings: settings} do
+      {:ok, socket} = :gen_tcp.listen(settings.port, ip: {0, 0, 0, 0})
+
+      assert_raise Mix.Error, ~r/Another process holds .* cannot start/, fn ->
+        DevCluster.start!(settings, detach: true)
+      end
+
+      :gen_tcp.close(socket)
+    end
+
+    # A stop closes the open client connections from the replica's side, so the replica's
+    # port keeps a socket in TIME_WAIT for up to a minute. TigerBeetle binds with
+    # SO_REUSEADDR, so that socket does not stop a new start.
+    test "starts again on the port at once after a stop with a client connected",
+         %{settings: settings} do
+      assert {:ok, _pid} = DevCluster.start!(settings, detach: true)
+
+      # A reply proves that the replica accepted the connection. A connection that is still
+      # in the accept queue gets a reset at the stop and leaves no TIME_WAIT.
+      conn = Facts.connection!(addresses: ["127.0.0.1:#{settings.port}"])
+
+      assert {:ok, []} =
+               TigerBeetlex.Connection.lookup_accounts(conn, [TigerBeetlex.ID.generate()])
+
+      assert DevCluster.stop!(settings) == :stopped
+      assert {:ok, _pid} = DevCluster.start!(settings, detach: true)
     end
 
     test "a pid file that names another process is not a running replica",
