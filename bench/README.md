@@ -1,8 +1,9 @@
 # ash_tigerbeetle benchmark harness
 
 The harness measures the added cost of the extension over the same Ash action without
-TigerBeetle, as a ratio k to raw `create_transfers` at the same N. It is a separate Mix
-project: the library does not depend on it. Report only, run by hand; no gate.
+TigerBeetle, as a ratio k to the same TigerBeetle work through the client alone (raw
+`create_transfers` at the same N, or the same read). It is a separate Mix project: the
+library does not depend on it. Report only, run by hand; no gate.
 
 ## Requirements
 
@@ -32,9 +33,9 @@ stops them.
 
 ## How a run measures
 
-Each case has up to three variants: with TigerBeetle, the same action without it, and raw
-`create_transfers` at the same N. One warm-up call of each, then 5 rounds of 5 calls of
-each, alternating, with the order rotated from call to call. Each call runs in a fresh BEAM
+Each case has up to three variants: with TigerBeetle, the same action without it, and raw:
+the same TigerBeetle requests or read through the client. One warm-up call of each, then
+5 rounds of 5 calls of each, alternating, with the order rotated from call to call. Each call runs in a fresh BEAM
 process; setup and teardown are not timed. A round's added cost is the median "with" time
 minus the median "without" time; k is the median added cost over the median raw time. The
 whole run happens twice, and the report says whether the two runs order the cases the

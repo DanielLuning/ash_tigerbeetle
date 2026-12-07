@@ -5,5 +5,6 @@ defmodule Bench.Ledger do
   resources do
     resource Bench.Ledger.Payment
     resource Bench.Ledger.Guarded
+    resource Bench.Ledger.Holder
   end
 end

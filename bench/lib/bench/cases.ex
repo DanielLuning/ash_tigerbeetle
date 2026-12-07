@@ -10,20 +10,37 @@ defmodule Bench.Cases do
   #   * the generic action CreateTransfers, N = 1, 100, 1000, 8189 (targets at 1 and 8189);
   #   * the generic action behind Ash.Policy.Authorizer and one simple check (no target);
   #   * C = 10 and 100 concurrent single creates at pool sizes 10, 50 and 100 (no target),
-  #     with the events per TigerBeetle request inferred from the Transfer timestamps.
+  #     with the events per TigerBeetle request inferred from the Transfer timestamps;
+  #   * the generic action over the request size: 16378 unlinked Transfers (two requests)
+  #     and 16380 Transfers in linked chains of 10 (three requests, no chain cut);
+  #   * the six read actions at one full reply (8189), and lookup_accounts over the request
+  #     size (16378 ids, two requests);
+  #   * the Account calculation for 1000 rows, and for 10000 rows (two requests), and three
+  #     formulas over it for 1000 rows (one request).
   #
   # Each Ash case times the whole call (changeset or input, then the action), with and
-  # without TigerBeetle; "raw" is create_transfers through the client at the same N.
+  # without TigerBeetle; "raw" is the same TigerBeetle work through the client: create_transfers
+  # at the same N (one request for each request of the split), or the same read.
+  # The cases over the request size and the calculation cases record the requests that one
+  # call sends, as `requests` in the result.
+
+  require Ash.Query
 
   alias AshTigerBeetle.{Client, ID}
   alias AshTigerBeetle.Type.ID, as: TypeID
   alias Bench.{Case, Session}
-  alias Bench.Ledger.{Guarded, Payment}
+  alias Bench.Ledger.{Guarded, Holder, Payment}
 
   @sizes [1, 100, 1000, 8189]
   @targets [1, 8189]
 
+  # One full request (and one full reply) of a replica in TigerBeetle's default
+  # configuration, the value of `request_events_max` when nothing is configured.
+  @full 8189
+
   def all(_ctx) do
+    reads = read_data!(1_600, 1_601)
+
     List.flatten([
       single_create(1_001),
       single_update(1_002),
@@ -33,6 +50,24 @@ defmodule Bench.Cases do
         {{c, pool}, i} <-
           Enum.with_index(for c <- [10, 100], pool <- [10, 50, 100], do: {c, pool}),
         do: concurrent(c, pool, 1_400 + i)
+      ),
+      generic_split(2 * @full, 1, 1_500),
+      generic_split(16_380, 10, 1_501),
+      read_actions(reads),
+      calculation(reads, :small, "Account calculation, 1000 rows", [:account], [:fake_account]),
+      calculation(
+        reads,
+        :large,
+        "Account calculation over the request size, 10000 rows",
+        [:account],
+        [:fake_account]
+      ),
+      calculation(
+        reads,
+        :small,
+        "three formulas over the Account calculation, 1000 rows",
+        [:posted, :pending, :spendable],
+        [:fake_posted, :fake_pending, :fake_spendable]
       )
     ])
   end
@@ -154,6 +189,277 @@ defmodule Bench.Cases do
         %{inferred_events_per_request: inferred_groups(timestamps)}
       end
     }
+  end
+
+  # The generic action over the request size. `chain` is the length of each linked chain
+  # (1: unlinked). The extension packs whole chains into requests of at most @full events;
+  # raw sends the same requests, cut the same way.
+  defp generic_split(n, chain, ledger) do
+    {a, b} = accounts!(ledger)
+    per_request = div(@full, chain) * chain
+
+    %Case{
+      name:
+        if(chain == 1,
+          do: "generic action over the request size, N=#{n}",
+          else: "generic action over the request size, chains of #{chain}, N=#{n}"
+        ),
+      n: n,
+      notes: ["no target; #{div(n + per_request - 1, per_request)} requests for each call"],
+      setup: fn
+        :raw -> raw_structs(n, ledger, a, b) |> link(chain) |> Enum.chunk_every(per_request)
+        _ -> %{transfers: transfer_maps(n, ledger, a, b) |> link(chain)}
+      end,
+      variants: %{
+        with: &run_action(Payment, :create_transfers, &1),
+        without: &run_action(Payment, :create_transfers_without, &1),
+        raw: &raw_requests(&1, fn chunk -> Client.create_transfers(chunk) end)
+      },
+      extra: fn ->
+        input = %{transfers: transfer_maps(n, ledger, a, b) |> link(chain)}
+        %{requests: requests(fn -> run_action(Payment, :create_transfers, input) end)}
+      end
+    }
+  end
+
+  # Sets the linked flag on each Transfer but the last of each chain of `chain`.
+  defp link(transfers, 1), do: transfers
+
+  defp link(transfers, chain) do
+    transfers
+    |> Enum.with_index()
+    |> Enum.map(fn {transfer, i} ->
+      if rem(i + 1, chain) == 0, do: transfer, else: linked(transfer)
+    end)
+  end
+
+  defp linked(%TigerBeetlex.Transfer{} = t),
+    do: %{t | flags: %TigerBeetlex.TransferFlags{linked: true}}
+
+  defp linked(%{} = t), do: Map.put(t, :flags, [:linked])
+
+  # Sends each request in order; the first error stops it.
+  defp raw_requests(chunks, send) do
+    Enum.reduce_while(chunks, {:ok, []}, fn chunk, {:ok, acc} ->
+      case send.(chunk) do
+        {:ok, results} -> {:cont, {:ok, acc ++ results}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  # The read data, made once for a session on the run's own replica: Accounts over the
+  # request size on one ledger, an Account with history and its Transfers (one full
+  # reply) on another, and the rows of the calculation cases.
+  defp read_data!(accounts_ledger, transfers_ledger) do
+    Bench.Repo.query!("TRUNCATE holders")
+
+    accounts = for _ <- 1..(2 * @full), do: ID.generate()
+
+    {:ok, _} =
+      accounts
+      |> Enum.map(
+        &%TigerBeetlex.Account{id: TypeID.to_wire(&1), ledger: accounts_ledger, code: 1}
+      )
+      |> Enum.chunk_every(@full)
+      |> raw_requests(&Client.create_accounts/1)
+
+    [history, other] = for _ <- 1..2, do: ID.generate()
+
+    {:ok, [%{status: :created}, %{status: :created}]} =
+      Client.create_accounts([
+        %TigerBeetlex.Account{
+          id: TypeID.to_wire(history),
+          ledger: transfers_ledger,
+          code: 1,
+          flags: %TigerBeetlex.AccountFlags{history: true}
+        },
+        %TigerBeetlex.Account{id: TypeID.to_wire(other), ledger: transfers_ledger, code: 1}
+      ])
+
+    transfers = raw_structs(@full, transfers_ledger, history, other)
+    {:ok, results} = Client.create_transfers(transfers)
+    true = Enum.all?(results, &(&1.status == :created))
+
+    small = insert_holders!(Enum.take(accounts, 1_000), 1)
+    large = insert_holders!(Enum.take(accounts, 10_000), 2)
+
+    %{
+      accounts: accounts,
+      accounts_ledger: accounts_ledger,
+      history: history,
+      transfer_ids: Enum.map(transfers, &TypeID.from_wire(&1.id)),
+      transfers_ledger: transfers_ledger,
+      small: small,
+      large: large
+    }
+  end
+
+  # Inserts one row for each Account id, outside Ash (setup only). Returns the batch and
+  # the wire ids.
+  defp insert_holders!(account_ids, batch) do
+    account_ids
+    |> Enum.map(fn id ->
+      %{id: Ecto.UUID.dump!(ID.generate()), account_id: Ecto.UUID.dump!(id), batch: batch}
+    end)
+    |> Enum.chunk_every(5_000)
+    |> Enum.each(&Bench.Repo.insert_all("holders", &1))
+
+    %{batch: batch, wires: Enum.map(account_ids, &TypeID.to_wire/1), n: length(account_ids)}
+  end
+
+  defp read_actions(reads) do
+    wires = fn ids -> Enum.map(ids, &TypeID.to_wire/1) end
+    full = Enum.take(reads.accounts, @full)
+
+    account_filter = %TigerBeetlex.AccountFilter{
+      account_id: TypeID.to_wire(reads.history),
+      limit: @full,
+      flags: %TigerBeetlex.AccountFilterFlags{debits: true, credits: true}
+    }
+
+    [
+      read_case("lookup_accounts action, N=#{@full}", @full, :lookup_accounts, %{ids: full}, fn ->
+        Client.lookup_accounts(wires.(full))
+      end),
+      read_case(
+        "lookup_accounts action over the request size, N=#{2 * @full}",
+        2 * @full,
+        :lookup_accounts,
+        %{ids: reads.accounts},
+        fn -> Client.lookup_accounts(wires.(reads.accounts)) end,
+        requests?: true
+      ),
+      read_case(
+        "lookup_transfers action, N=#{@full}",
+        @full,
+        :lookup_transfers,
+        %{ids: reads.transfer_ids},
+        fn -> Client.lookup_transfers(wires.(reads.transfer_ids)) end
+      ),
+      read_case(
+        "get_account_transfers action, limit=#{@full}",
+        @full,
+        :account_transfers,
+        %{account_id: reads.history, limit: @full},
+        fn -> Client.get_account_transfers(account_filter) end
+      ),
+      read_case(
+        "get_account_balances action, limit=#{@full}",
+        @full,
+        :account_balances,
+        %{account_id: reads.history, limit: @full},
+        fn -> Client.get_account_balances(account_filter) end
+      ),
+      read_case(
+        "query_accounts action, limit=#{@full}",
+        @full,
+        :query_accounts,
+        %{ledger: reads.accounts_ledger, limit: @full},
+        fn ->
+          Client.query_accounts(%TigerBeetlex.QueryFilter{
+            ledger: reads.accounts_ledger,
+            limit: @full
+          })
+        end
+      ),
+      read_case(
+        "query_transfers action, limit=#{@full}",
+        @full,
+        :query_transfers,
+        %{ledger: reads.transfers_ledger, limit: @full},
+        fn ->
+          Client.query_transfers(%TigerBeetlex.QueryFilter{
+            ledger: reads.transfers_ledger,
+            limit: @full
+          })
+        end
+      )
+    ]
+  end
+
+  # A read action with TigerBeetle, its twin that casts the same arguments and returns an
+  # empty list, and the same read through the client. Every read returns `n` records.
+  defp read_case(name, n, action, args, raw, opts \\ []) do
+    %Case{
+      name: name,
+      n: n,
+      notes: ["read; no target"],
+      setup: fn _variant -> args end,
+      variants: %{
+        with: fn args -> run_action(Holder, action, args) |> returned!(n) end,
+        without: &run_action(Holder, :"#{action}_without", &1),
+        raw: fn _args -> raw.() |> returned!(n) end
+      },
+      extra:
+        if(opts[:requests?],
+          do: fn -> %{requests: requests(fn -> run_action(Holder, action, args) end)} end
+        )
+    }
+  end
+
+  # The Account calculation, or formulas over it, loaded on the rows of one batch, against
+  # the same load of the in-memory twin. Raw is the lookup of the same ids.
+  defp calculation(reads, size, name, load, fake_load) do
+    %{batch: batch, wires: wires, n: n} = Map.fetch!(reads, size)
+
+    read = fn load ->
+      Holder |> Ash.Query.filter(batch == ^batch) |> Ash.Query.load(load) |> Ash.read()
+    end
+
+    %Case{
+      name: name,
+      n: n,
+      notes: ["read of #{n} rows from the database in each variant but raw; no target"],
+      setup: fn _variant -> nil end,
+      variants: %{
+        with: fn _ -> read.(load) |> returned!(n) end,
+        without: fn _ -> read.(fake_load) |> returned!(n) end,
+        raw: fn _ -> Client.lookup_accounts(wires) |> returned!(n) end
+      },
+      extra: fn -> %{requests: requests(fn -> read.(load) end)} end
+    }
+  end
+
+  defp returned!({:ok, list} = result, n) when length(list) == n, do: result
+
+  defp returned!({:ok, list}, n),
+    do: raise("a bench read returned #{length(list)} records, not #{n}")
+
+  defp returned!(error, _n), do: error
+
+  @doc """
+  The TigerBeetle requests that `fun` sends from this process, by operation, from the
+  client's telemetry.
+  """
+  def requests(fun) do
+    me = self()
+    ref = make_ref()
+
+    :telemetry.attach(
+      ref,
+      [:ash_tigerbeetle, :client, :request, :start],
+      fn _event, _measurements, meta, _ ->
+        if meta.caller == me, do: send(me, {ref, meta.operation})
+      end,
+      nil
+    )
+
+    try do
+      fun.()
+    after
+      :telemetry.detach(ref)
+    end
+
+    collect(ref, %{})
+  end
+
+  defp collect(ref, acc) do
+    receive do
+      {^ref, operation} -> collect(ref, Map.update(acc, operation, 1, &(&1 + 1)))
+    after
+      0 -> acc
+    end
   end
 
   ## Helpers

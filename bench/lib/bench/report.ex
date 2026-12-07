@@ -38,7 +38,8 @@ defmodule Bench.Report do
     * Case order (by median added cost): #{order_text(order)}
 
     Times in ms, run 1 / run 2. Added = with TigerBeetle minus without, paired by round.
-    k = median added / median raw create_transfers at the same N.
+    k = median added / median raw: the same TigerBeetle work through the client (the same
+    requests, or the same read).
 
     | Case | N | C | Target | Added median | Added min..max | Raw median | k |
     |---|---|---|---|---|---|---|---|
@@ -49,13 +50,16 @@ defmodule Bench.Report do
   end
 
   # Per-case extras, for example the inferred events per request of the concurrency cases.
+  @extras_head "Extras (an `inferred_` value is inferred; `requests` are counted from the " <>
+                 "client's telemetry):\n\n"
+
   defp extras(run_1, run_2) do
     lines =
       for {a, b} <- Enum.zip(run_1, run_2), a.extra != %{} do
         "* #{a.name}: run 1 #{inspect(a.extra)}; run 2 #{inspect(b.extra)}"
       end
 
-    if lines == [], do: "", else: "Extras (inferred, not observed):\n\n" <> Enum.join(lines, "\n")
+    if lines == [], do: "", else: @extras_head <> Enum.join(lines, "\n")
   end
 
   defp order_text(:agree), do: "the two runs agree (cases with overlapping ranges count as tied)"
