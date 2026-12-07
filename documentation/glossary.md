@@ -153,6 +153,12 @@ A module that alters a changeset or adds hooks to it (`change/3`, `batch_change/
 A value that Ash computes when a record is loaded. A module calculation gets many records
 in one `calculate/3` call.
 
+**aggregate**:
+A value over the related records of a record (`count`, `sum`, `first`, ...), which the data
+layer computes as SQL. A `tigerbeetle_*` aggregate is computed in memory instead, because
+the database does not have a TigerBeetle value.
+[Ash docs: aggregates](https://hexdocs.pm/ash/aggregates.html)
+
 **extension**:
 A Spark DSL module that adds sections, transformers and verifiers to a resource.
 [Spark docs](https://hexdocs.pm/spark/get-started-with-spark.html)
