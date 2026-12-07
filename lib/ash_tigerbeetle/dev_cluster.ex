@@ -17,6 +17,7 @@ defmodule AshTigerBeetle.DevCluster do
   @port_env %{dev: "TIGERBEETLE_DEV_PORT", test: "TIGERBEETLE_TEST_PORT"}
   @data_file "0_0.tigerbeetle"
   @ready_timeout_ms 30_000
+  @port_release_ms 5_000
 
   @doc "The pinned TigerBeetle version. It must match the tigerbeetlex version in mix.exs."
   def version, do: @version
@@ -383,6 +384,7 @@ defmodule AshTigerBeetle.DevCluster do
         {_, 0} = System.cmd("kill", ["-TERM", pid])
         wait_for_exit(settings, pid, 100)
         File.rm(pid_file(settings))
+        wait_for_port(settings, System.monotonic_time(:millisecond) + @port_release_ms)
         Mix.shell().info("Stopped TigerBeetle for MIX_ENV=#{settings.env} (pid #{pid})")
         :stopped
 
@@ -405,6 +407,24 @@ defmodule AshTigerBeetle.DevCluster do
 
       _ ->
         :ok
+    end
+  end
+
+  # On Linux the listening socket can outlive the process by some tens of milliseconds
+  # (measured: about 25 ms in 2 of 53 stops), so a start right after the stop could find
+  # the port open. Wait until a start would not refuse the port. After the limit, return
+  # anyway: the process is gone, and a start names the port if it is still held.
+  defp wait_for_port(settings, deadline) do
+    cond do
+      not port_open?(settings) and port_free?(settings) ->
+        :ok
+
+      System.monotonic_time(:millisecond) > deadline ->
+        :ok
+
+      true ->
+        Process.sleep(20)
+        wait_for_port(settings, deadline)
     end
   end
 
@@ -494,10 +514,15 @@ defmodule AshTigerBeetle.DevCluster do
     end
   end
 
+  # The bind that TigerBeetle does: it sets SO_REUSEADDR, so a socket in TIME_WAIT does not
+  # stop it. A stop leaves one when a client was connected, on Linux and on macOS, because
+  # the replica closes the connection first; that socket holds the port for up to a minute. A live
+  # listener still fails this bind, except a listener on 0.0.0.0 on macOS, which
+  # `port_open?` finds.
   defp port_free?(settings) do
     {:ok, ip} = :inet.getaddr(String.to_charlist(settings.host), :inet)
 
-    case :gen_tcp.listen(settings.port, ip: ip, reuseaddr: false) do
+    case :gen_tcp.listen(settings.port, ip: ip, reuseaddr: true) do
       {:ok, socket} ->
         :gen_tcp.close(socket)
         true
