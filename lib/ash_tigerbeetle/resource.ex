@@ -9,7 +9,7 @@ defmodule AshTigerBeetle.Resource do
           extensions: [AshTigerBeetle.Resource]
       end
 
-  It adds no DSL section of its own; it adds one entity, `tigerbeetle_id`, to Ash's
+  It adds no DSL section of its own. It adds one entity, `tigerbeetle_id`, to Ash's
   `attributes` section, for an id attribute:
 
       attributes do
@@ -28,6 +28,25 @@ defmodule AshTigerBeetle.Resource do
   an action that accepts it can take the same id on a retry. The default is a building
   block: the extension itself never generates an id. The ids guide shows when a
   retry must pass the id instead ("Store the id before the send").
+
+  It adds one entity for each aggregate kind to Ash's `aggregates` section:
+  `tigerbeetle_count`, `tigerbeetle_sum`, `tigerbeetle_min`, `tigerbeetle_max`,
+  `tigerbeetle_avg`, `tigerbeetle_exists`, `tigerbeetle_first` and `tigerbeetle_list`. Use one
+  for an aggregate that reads a value from TigerBeetle, such as a balance:
+
+      aggregates do
+        tigerbeetle_sum :balance, :wallets, :credits_posted, type: AshTigerBeetle.Type.Amount
+      end
+
+  An Ash aggregate runs as SQL, and the database does not have the value. A
+  `tigerbeetle_*` aggregate becomes a calculation with the same name, which loads every
+  related row, looks up their Accounts (one lookup for all rows of a read) and computes
+  the value as Ash computes the aggregate. Each entity takes the arguments and options of
+  the Ash kind. `sum`, `min`, `max`, `first` and `list` also take `type`, the type of the
+  field that they read. No data layer has the value, so a filter or a sort by it is
+  refused. Each load reads all related rows into memory, so the cost grows with their
+  number. An aggregate that a query adds at run time, with `Ash.Query.aggregate/5`, runs
+  as SQL: over a value from TigerBeetle it fails.
 
   It imports `AshTigerBeetle.Resource.Builtins`, so an action writes
   `change create_transfers(...)` and `change create_accounts(...)`. The import covers the
@@ -48,7 +67,11 @@ defmodule AshTigerBeetle.Resource do
       `{:array, AshTigerBeetle.CreateAccountResult}`, unless the action declares it itself;
     * refuses the Ash templates `arg/1` and `tenant/0` as the source of a field: an
       argument has one form, `{:argument, name}`, and a function reads the tenant;
-    * warns about a static flag list that TigerBeetle must refuse.
+    * warns about a static flag list that TigerBeetle must refuse;
+    * warns about an Ash aggregate, or an inline aggregate in a formula, that reads a value
+      from TigerBeetle, and names the `tigerbeetle_*` entity to use;
+    * warns about a `tigerbeetle_*` aggregate that reads no value from TigerBeetle, or whose
+      `type` is not the type of its field.
   """
 
   # `tigerbeetle_id`, added to Ash's attributes section as uuid_primary_key
@@ -94,10 +117,82 @@ defmodule AshTigerBeetle.Resource do
     transform: {Ash.Resource.Attribute, :transform, []}
   }
 
+  # `tigerbeetle_count` .. `tigerbeetle_list`, added to Ash's aggregates section. Each copies
+  # the Ash entity of its kind, so it takes the same arguments and options, and builds the
+  # same Ash.Resource.Aggregate struct (Spark adds an entity to a section that is not
+  # patchable only when it builds the struct of an entity there). The `implementation`
+  # field marks it: the CompilePlans transformer changes each marked aggregate into a
+  # calculation after Ash's transformers. `filterable?` and `sortable?` are fixed to false,
+  # because no data layer has the value. `type` is the type of the field that the
+  # aggregate reads; count, exists and avg have a type that does not depend on the field.
+  @typed_kinds [:sum, :min, :max, :first, :list]
+
+  @aggregate_entities (for section <- Ash.Resource.Dsl.sections(),
+                           section.name == :aggregates,
+                           entity <- section.entities,
+                           entity.name in [:count, :sum, :min, :max, :avg, :exists, :first, :list] do
+                         kind = entity.name
+
+                         schema =
+                           entity.schema
+                           |> Keyword.drop([:filterable?, :sortable?])
+
+                         schema =
+                           if kind in @typed_kinds do
+                             schema ++
+                               [
+                                 type: [
+                                   type: Ash.OptionsHelpers.ash_type(),
+                                   required: true,
+                                   doc:
+                                     "The type of the field that the aggregate reads. The " <>
+                                       "aggregate has this type#{if kind == :list, do: " as the type of each element", else: ""}."
+                                 ],
+                                 constraints: [
+                                   type: :keyword_list,
+                                   default: [],
+                                   doc: "The constraints of `type`."
+                                 ]
+                               ]
+                           else
+                             schema
+                           end
+
+                         %{
+                           entity
+                           | name: :"tigerbeetle_#{kind}",
+                             describe: """
+                             Declares a `#{kind}` aggregate that runs in memory instead of as
+                             SQL, for an aggregate that reads a value from TigerBeetle: a
+                             `lookup_account` calculation, or a field that refers to one.
+
+                             It takes the arguments and options of
+                             `d:Ash.Resource.Dsl.aggregates.#{kind}`#{if kind in @typed_kinds, do: ", plus `type`", else: ""}.
+                             The extension changes it into a calculation with the same name,
+                             which loads the related rows (one lookup for all rows of a read)
+                             and computes the value as Ash computes the aggregate. No data
+                             layer has the value, so a filter or a sort by it is refused.
+                             """,
+                             examples: [],
+                             schema: schema,
+                             auto_set_fields:
+                               entity.auto_set_fields ++
+                                 [
+                                   implementation: AshTigerBeetle.Calculations.Aggregate,
+                                   filterable?: false,
+                                   sortable?: false
+                                 ]
+                         }
+                       end)
+
   use Spark.Dsl.Extension,
     sections: [],
     dsl_patches: [
       %Spark.Dsl.Patch.AddEntity{section_path: [:attributes], entity: @tigerbeetle_id}
+      | for(
+          entity <- @aggregate_entities,
+          do: %Spark.Dsl.Patch.AddEntity{section_path: [:aggregates], entity: entity}
+        )
     ],
     imports: [AshTigerBeetle.Resource.Builtins],
     transformers: [AshTigerBeetle.Resource.Transformers.CompilePlans],
