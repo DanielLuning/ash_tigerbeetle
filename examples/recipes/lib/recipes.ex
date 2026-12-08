@@ -47,6 +47,16 @@ defmodule Recipes do
       define :limited_pay, action: :pay
     end
 
+    resource Recipes.Hold do
+      define :hold, action: :hold
+      define :capture, action: :capture
+      define :release, action: :release
+    end
+
+    resource Recipes.LinkedBatch do
+      define :linked_transfers, action: :create_transfers, args: [:transfers]
+    end
+
     resource Recipes.Order do
       define :place_order, action: :place
       define :correct_order, action: :correct
