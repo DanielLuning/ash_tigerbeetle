@@ -16,7 +16,8 @@ defmodule Bench.Cases do
   #   * the six read actions at one full reply (8189), and lookup_accounts over the request
   #     size (16378 ids, two requests);
   #   * the Account calculation for 1000 rows, and for 10000 rows (two requests), and three
-  #     formulas over it for 1000 rows (one request).
+  #     formulas over it for 1000 rows (one request);
+  #   * the `tigerbeetle_*` aggregates over a large relationship (Bench.AggregateCases).
   #
   # Each Ash case times the whole call (changeset or input, then the action), with and
   # without TigerBeetle; "raw" is the same TigerBeetle work through the client: create_transfers
@@ -68,7 +69,8 @@ defmodule Bench.Cases do
         "three formulas over the Account calculation, 1000 rows",
         [:posted, :pending, :spendable],
         [:fake_posted, :fake_pending, :fake_spendable]
-      )
+      ),
+      Bench.AggregateCases.all(1_700)
     ])
   end
 
