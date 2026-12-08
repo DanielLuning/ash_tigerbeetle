@@ -137,6 +137,11 @@ When you do not know whether a request was stored, retry with the same ids and t
 input, never with new ids. TigerBeetle answers `exists` for an event it stored, and
 `exists` is a success. A retry with new ids stores the events a second time.
 
+`exists` means that the event was stored, not that its effect is still in place: a
+pending Transfer may have been posted, voided or expired since. The extension cannot know
+what a retry means to the app (a catch-up after a lost reply, or a new attempt), so the
+app decides whether the current state matters, and reads it when it does.
+
 The rule for a retry: the same ids and the same input give the stored result. Other input
 gives an error and changes nothing.
 

@@ -22,10 +22,13 @@ defmodule Recipes.Hold do
   by the difference between the two clocks. A post or void after the expiry fails with
   `pending_transfer_expired`.
 
-  The Transfer change sends the pending Transfer inside the database transaction. When the
-  transaction fails after TigerBeetle stored it, an `after_transaction` hook voids it, so
-  the amount does not stay reserved until the timeout. The hook does not run when the
-  process stops; then the timeout gives the amount back.
+  Retry a failed `:hold` with the same ids, as for every action of the extension. A caller
+  cannot tell a hold that failed from one that was stored but whose reply was lost. When
+  TigerBeetle stored the pending Transfer and the row rolled back, the retry gets `exists`,
+  the hold is still pending, and the row is saved. A failed hold that nobody retries stays
+  reserved until its timeout, so a shorter timeout gives the amount back sooner. The
+  recipe does not void a failed hold at once: a retry with the same ids would then save a
+  row for a hold that reserves nothing.
   """
   use Ash.Resource,
     domain: Recipes,
@@ -83,10 +86,6 @@ defmodule Recipes.Hold do
         :timeout_seconds
       ]
 
-      # Before the Transfer change, which must be the last change: it only adds an
-      # after_transaction hook.
-      change Recipes.Hold.VoidOnError
-
       change create_transfers(
                transfers: [
                  [
@@ -133,14 +132,9 @@ defmodule Recipes.Hold do
              )
     end
 
-    # The read of the status calculation, and the void of Recipes.Hold.VoidOnError. The
-    # void action sends any list of Transfers and the lookup reads any Transfer, so both
-    # are private: only the recipe's own code calls them, never a public interface.
+    # The read of the status calculation. It reads any Transfer, so it is private: only the
+    # recipe's own code calls it, never a public interface.
     tigerbeetle_lookup_transfers :lookup_transfers do
-      public? false
-    end
-
-    tigerbeetle_create_transfers :void_pending do
       public? false
     end
   end
@@ -184,39 +178,4 @@ defmodule Recipes.Hold.Status do
 
   defp expired?(%AshTigerBeetle.Transfer{timestamp: timestamp, timeout: timeout}, now),
     do: timeout > 0 and timestamp + timeout * 1_000_000_000 <= now
-end
-
-defmodule Recipes.Hold.VoidOnError do
-  @moduledoc false
-  # When the hold's transaction fails after TigerBeetle stored the pending Transfer, void
-  # it, so the amount is free again before the timeout. A void of a hold that TigerBeetle
-  # never stored answers pending_transfer_not_found; nothing is reserved then.
-  use Ash.Resource.Change
-
-  @impl true
-  def change(changeset, _opts, _context) do
-    Ash.Changeset.after_transaction(changeset, fn
-      _changeset, {:ok, _} = result ->
-        result
-
-      changeset, {:error, _} = error ->
-        void(changeset)
-        error
-    end)
-  end
-
-  defp void(changeset) do
-    Recipes.Hold
-    |> Ash.ActionInput.for_action(:void_pending, %{
-      transfers: [
-        %{
-          id: Ash.Changeset.get_attribute(changeset, :void_transfer_id),
-          pending_id: Ash.Changeset.get_attribute(changeset, :id),
-          amount: 0,
-          flags: [:void_pending_transfer]
-        }
-      ]
-    })
-    |> Ash.run_action()
-  end
 end
