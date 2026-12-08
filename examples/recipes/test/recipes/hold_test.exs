@@ -119,30 +119,32 @@ defmodule Recipes.HoldTest do
     assert status(hold) == :expired
   end
 
-  test "a failed transaction voids the stored hold at once", ctx do
-    id = AshTigerBeetle.ID.generate()
-    void_id = AshTigerBeetle.ID.generate()
+  test "a failed hold is retried with the same ids: the hold is still pending", ctx do
+    input = %{
+      id: AshTigerBeetle.ID.generate(),
+      post_transfer_id: AshTigerBeetle.ID.generate(),
+      void_transfer_id: AshTigerBeetle.ID.generate(),
+      payer_account_id: ctx.payer,
+      payee_account_id: ctx.payee,
+      ledger: ctx.ledger,
+      amount: @amount,
+      timeout_seconds: @long
+    }
 
-    # A hook after the Transfer change fails the action, so the transaction rolls back after
+    # A hook after the Transfer change fails the action, so the row rolls back after
     # TigerBeetle stored the pending Transfer.
-    result =
-      Recipes.Hold
-      |> Ash.Changeset.for_create(:hold, %{
-        id: id,
-        void_transfer_id: void_id,
-        payer_account_id: ctx.payer,
-        payee_account_id: ctx.payee,
-        ledger: ctx.ledger,
-        amount: @amount,
-        timeout_seconds: @long
-      })
-      |> Ash.Changeset.after_action(fn _changeset, _hold -> {:error, "the row check failed"} end)
-      |> Ash.create()
+    assert {:error, _} =
+             Recipes.Hold
+             |> Ash.Changeset.for_create(:hold, input)
+             |> Ash.Changeset.after_action(fn _changeset, _hold -> {:error, "the row failed"} end)
+             |> Ash.create()
 
-    assert {:error, _} = result
-    assert_transfer(id, flags: [:pending])
-    assert_transfer(void_id, pending_id: id, flags: [:void_pending_transfer])
-    assert_account(ctx.payer, debits_pending: 0, debits_posted: 0)
+    assert_account(ctx.payer, debits_pending: @amount)
+
+    # The retry gets exists for the pending Transfer and saves the row.
+    hold = Recipes.hold!(input)
+    assert status(hold) == :pending
+    assert_account(ctx.payer, debits_pending: @amount)
   end
 
   # TigerBeetle expires a pending Transfer on its own clock, a little after the timeout.

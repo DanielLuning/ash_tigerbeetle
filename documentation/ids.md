@@ -64,6 +64,29 @@ attribute :reopen_transfer_id, AshTigerBeetle.Type.ID, public?: true
 attribute :source_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
 ```
 
+### An Account that has a row
+
+When each Account has a row of its own (an Account resource whose primary key is the
+Account's id), hold a reference to it as a `belongs_to` with the id type. The attribute
+keeps its name, so a spec reads it as before (`{:attribute, :source_account_id}`), and
+the database gets a foreign key:
+
+```elixir
+relationships do
+  belongs_to :source_account, MyApp.Account,
+    attribute_type: AshTigerBeetle.Type.ID,
+    attribute_public?: true,
+    allow_nil?: false
+end
+```
+
+`MyApp.Account` is an example. A reference to an Account that has no row then stops the
+action at the insert, with an `Ash.Error.Changes.InvalidAttribute` "does not exist" on the
+attribute. The insert comes before the Transfer change's `after_action` hook, so nothing
+is sent. `attribute_public?: true` lets an action accept the attribute; `belongs_to` makes
+it private by default. The recipes in `examples/recipes` hold every Account reference
+this way.
+
 ## A default: `AshTigerBeetle.ID.generate/0`
 
 `tigerbeetle_id` defaults to `AshTigerBeetle.ID.generate/0`. It gives TigerBeetle's
@@ -100,8 +123,8 @@ outcome (for example `AshTigerBeetle.Error.Client` with `:connection_stopped`), 
 the same id is safe: TigerBeetle answers `exists`, which is a success, and stores nothing
 twice.
 
-A failed action rolls back its row, so the row cannot hold the id for the retry (ADR
-0004). And when the reply was lost after the commit, the caller does not have the row. So
+A failed action rolls back its row, so the row cannot hold the id for the retry: the
+extension never chooses an id, so only the caller can keep it. And when the reply was lost after the commit, the caller does not have the row. So
 keep the id where the retry can find it: generate it in the caller and pass it as an
 argument or an accepted attribute, for example from an idempotency key of the request. A
 retry passes every id again, never through the default: a default makes a new id, and a
@@ -113,6 +136,11 @@ element its id before the call, and send the same ids again.
 When you do not know whether a request was stored, retry with the same ids and the same
 input, never with new ids. TigerBeetle answers `exists` for an event it stored, and
 `exists` is a success. A retry with new ids stores the events a second time.
+
+`exists` means that the event was stored, not that its effect is still in place: a
+pending Transfer may have been posted, voided or expired since. The extension cannot know
+what a retry means to the app (a catch-up after a lost reply, or a new attempt), so the
+app decides whether the current state matters, and reads it when it does.
 
 The rule for a retry: the same ids and the same input give the stored result. Other input
 gives an error and changes nothing.

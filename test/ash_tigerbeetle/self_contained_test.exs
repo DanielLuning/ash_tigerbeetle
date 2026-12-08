@@ -37,7 +37,7 @@ defmodule AshTigerBeetle.SelfContainedTest do
     {"a build step label in a module name", ~r/\b[SRXAU][0-9]+(\.[0-9]+)?[A-Z][a-z]/},
     {"a design section or item number", ~r/\b([Ss]ections?|[Ii]tems?) [0-9]+(\.[0-9]+)*\b/}
   ]
-  @decision {"a decision number", ~r/\bADR[ -]?[0-9]{1,4}\b|docs\/adr\/[0-9]{4}/}
+  @decision {"a decision number", ~r/\bADR[\s-]*[0-9]{1,4}\b|docs\/adr\/[0-9]{4}/}
 
   test "no tracked text file points into the research repository" do
     hits =
@@ -51,6 +51,23 @@ defmodule AshTigerBeetle.SelfContainedTest do
     assert hits == [], """
     #{length(hits)} line(s) point into the research repository. Write the reason in words \
     instead (see the comment at the top of #{Path.relative_to(__ENV__.file, @root)}):
+
+    #{Enum.join(hits, "\n")}
+    """
+  end
+
+  # The line test cannot see a decision number that a line break splits ("ADR" at the end of
+  # one line, the number at the start of the next), so this test reads each whole file.
+  test "no decision number is split over two lines" do
+    hits =
+      for path <- tracked_text_files(),
+          not String.starts_with?(path, "docs/adr/"),
+          Regex.match?(~r/\bADR[ \t-]*\n[ \t>*-]*[0-9]{1,4}\b/, File.read!(path)),
+          do: path
+
+    assert hits == [], """
+    #{length(hits)} file(s) name a decision by its number over a line break. Write the \
+    reason in words instead:
 
     #{Enum.join(hits, "\n")}
     """
