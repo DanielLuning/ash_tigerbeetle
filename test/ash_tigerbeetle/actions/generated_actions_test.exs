@@ -91,6 +91,22 @@ defmodule AshTigerBeetle.Actions.GeneratedActionsTest do
     end
   end
 
+  test "check_empty: false sends no lookup for an empty balance history" do
+    ledger = fresh_ledger()
+    plain = account!(ledger)
+    args = %{account_id: plain, limit: 10, flags: [:debits, :credits]}
+
+    assert {:ok, []} =
+             assert_tigerbeetle_calls([get_account_balances: 1], fn ->
+               run(:balance_poll, args)
+             end)
+
+    assert {:error, _} =
+             assert_tigerbeetle_calls([get_account_balances: 1, lookup_accounts: 1], fn ->
+               run(:account_balances, args)
+             end)
+  end
+
   test "an app default from the do block replaces the generated argument" do
     ledger = fresh_ledger()
     [a, b] = for _ <- 1..2, do: account!(ledger)

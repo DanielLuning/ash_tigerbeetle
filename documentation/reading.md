@@ -408,8 +408,11 @@ empty list the action sends one lookup to tell them apart: a missing Account giv
 often matches nothing, such as a poll for new Transfers:
 
 ```elixir
-run {AshTigerBeetle.Actions.GetAccountBalances, check_empty: false}
+tigerbeetle_get_account_balances :balance_poll, check_empty: false
 ```
+
+In the long form, the option goes on the run module:
+`run {AshTigerBeetle.Actions.GetAccountBalances, check_empty: false}`.
 
 ### Find records by their fields
 

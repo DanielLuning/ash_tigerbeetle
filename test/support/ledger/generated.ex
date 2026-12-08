@@ -26,6 +26,7 @@ defmodule AshTigerBeetle.Test.Ledger.Generated do
     tigerbeetle_get_account_balances :account_balances
     tigerbeetle_query_accounts :query_accounts
     tigerbeetle_query_transfers :query_transfers
+    tigerbeetle_get_account_balances :balance_poll, check_empty: false
 
     # The do block: an app default for a required argument, and an argument of the app.
     tigerbeetle_get_account_transfers :recent_transfers do

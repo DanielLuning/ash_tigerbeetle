@@ -25,6 +25,9 @@ generic action of its operation in one line. Decided on 2026-12-08.
   enum) or `allow_nil?`.
 - The generated action is the same `Ash.Resource.Actions.Action` struct as the long form,
   an `action` with `returns` and `run`. The compile-time check of the long form checks it.
+- An option of the run module that switches the extension's own behaviour is an option of
+  the entity too: `tigerbeetle_get_account_balances` takes `check_empty`. An option that
+  names something for the application (the list argument's name) is not.
 
 We chose this because a generic action needed four values from the application, and
 three of them have only one usual value: the run module, the list argument with its type,
@@ -51,8 +54,7 @@ fixed, so the extension can write them.
 ## Consequences
 
 - The long form stays valid, documented and checked. An application needs it for a list
-  argument with another name, for another return type, or for an option of the run
-  module such as `check_empty: false`.
+  argument with another name, or for another return type.
 - A required argument is checked before a preparation runs. An action whose preparation
   sets `account_id` from an argument of its own declares `account_id` again without
   `allow_nil?: false`.

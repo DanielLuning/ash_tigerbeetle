@@ -64,12 +64,37 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
           except `returns`, `constraints` and `run`. #{arguments_doc(op)}
           """,
           examples: ["#{name} :#{op}"],
-          schema: Keyword.drop(@ash_action.schema, [:returns, :constraints, :run]),
-          auto_set_fields: [returns: returns, constraints: [], run: {module, []}],
+          schema: Keyword.drop(@ash_action.schema, [:returns, :constraints, :run]) ++ options(op),
+          auto_set_fields: [returns: returns, constraints: []] ++ run(op, module),
           transform: {__MODULE__, :transform, [op]}
       }
     end
   end
+
+  # The options of the run module. get_account_balances has `check_empty`; the option is
+  # written into the `run` field (Spark's `as:`), and the transform turns it into the run
+  # module's options, so the struct stays Ash's Action struct.
+  defp options(:get_account_balances) do
+    [
+      check_empty: [
+        type: :boolean,
+        default: true,
+        as: :run,
+        doc:
+          "On an empty result, one lookup tells a missing Account from an Account without " <>
+            "the `history` flag. `false` turns the lookup off, for a call that often matches " <>
+            "nothing, such as a poll. See `AshTigerBeetle.Actions.GetAccountBalances`."
+      ]
+    ]
+  end
+
+  defp options(_op), do: []
+
+  defp run(:get_account_balances, _module), do: []
+  defp run(_op, module), do: [run: {module, []}]
+
+  defp run_options(:get_account_balances, true), do: []
+  defp run_options(:get_account_balances, false), do: [check_empty: false]
 
   @doc false
   def transform(action, op) do
@@ -91,6 +116,15 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
 
     names = Enum.map(generated, & &1.name)
     others = Enum.reject(action.arguments, &(&1.name in names))
+
+    action =
+      case action.run do
+        check_empty when is_boolean(check_empty) ->
+          %{action | run: {Actions.GetAccountBalances, run_options(op, check_empty)}}
+
+        _run ->
+          action
+      end
 
     Ash.Resource.Actions.Action.transform(%{action | arguments: generated ++ others})
   end

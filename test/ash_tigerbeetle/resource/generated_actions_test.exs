@@ -219,6 +219,30 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
     end
   end
 
+  test "get_account_balances takes check_empty, the option of its run module" do
+    resource =
+      compile(
+        quote do
+          tigerbeetle_get_account_balances :history
+          tigerbeetle_get_account_balances :poll, check_empty: false
+          tigerbeetle_get_account_balances :checked, check_empty: true
+        end
+      )
+
+    module = AshTigerBeetle.Actions.GetAccountBalances
+    assert Ash.Resource.Info.action(resource, :history).run == {module, []}
+    assert Ash.Resource.Info.action(resource, :poll).run == {module, [check_empty: false]}
+    assert Ash.Resource.Info.action(resource, :checked).run == {module, []}
+
+    assert_raise Spark.Error.DslError, fn ->
+      compile(
+        quote do
+          tigerbeetle_get_account_transfers :other, check_empty: false
+        end
+      )
+    end
+  end
+
   test "returns and run are fixed" do
     for option <- [
           quote(do: [returns: :map]),
