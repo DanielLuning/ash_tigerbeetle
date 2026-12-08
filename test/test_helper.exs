@@ -13,4 +13,7 @@ unless :no_tigerbeetle in ExUnit.configuration()[:include] do
   AshTigerBeetle.Test.ensure_replica!()
 end
 
+# The ledgers that DataCase.fresh_ledger/0 gave out in this run.
+:ets.new(:fresh_ledgers, [:named_table, :public, :set])
+
 ExUnit.start(capture_log: true)
