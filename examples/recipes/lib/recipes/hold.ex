@@ -133,9 +133,16 @@ defmodule Recipes.Hold do
              )
     end
 
-    # The read of the status calculation, and the void of Recipes.Hold.VoidOnError.
-    tigerbeetle_lookup_transfers :lookup_transfers
-    tigerbeetle_create_transfers :void_pending
+    # The read of the status calculation, and the void of Recipes.Hold.VoidOnError. The
+    # void action sends any list of Transfers and the lookup reads any Transfer, so both
+    # are private: only the recipe's own code calls them, never a public interface.
+    tigerbeetle_lookup_transfers :lookup_transfers do
+      public? false
+    end
+
+    tigerbeetle_create_transfers :void_pending do
+      public? false
+    end
   end
 end
 
