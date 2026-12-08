@@ -15,8 +15,28 @@ defmodule Recipes.DataCase do
     :ok
   end
 
-  @doc "A ledger number of its own for one test: the replica keeps every run's records."
-  def fresh_ledger, do: Enum.random(1_000..4_000_000_000)
+  @doc """
+  A ledger number of its own for one test: no Account of this run or of an earlier run is
+  on it. A random number that the replica has no Account on, and that this run gave out
+  only once (the table `:fresh_ledgers` from `test_helper.exs`). Sends one
+  `query_accounts`.
+  """
+  def fresh_ledger do
+    ledger = Enum.random(1_000..4_000_000_000)
+
+    if :ets.insert_new(:fresh_ledgers, {ledger}) and unused_ledger?(ledger),
+      do: ledger,
+      else: fresh_ledger()
+  end
+
+  # The replica keeps every Account across runs. A ledger with no Account has no Transfer
+  # either, because a Transfer needs Accounts on its ledger.
+  defp unused_ledger?(ledger) do
+    {:ok, accounts} =
+      AshTigerBeetle.Client.query_accounts(%TigerBeetlex.QueryFilter{ledger: ledger, limit: 1})
+
+    accounts == []
+  end
 
   @doc "Opens an Account through `Recipes.Account` and returns its id."
   def open!(ledger, flags \\ []) do

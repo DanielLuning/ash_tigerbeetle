@@ -17,8 +17,31 @@ defmodule AshTigerBeetle.Test.DataCase do
     :ok
   end
 
-  @doc "A ledger number of its own for one test, so a query by ledger sees no other test."
-  def fresh_ledger, do: Enum.random(1_000..4_000_000_000)
+  @doc """
+  A ledger number of its own for one test, for a query by ledger or code: no Account of
+  this run or of an earlier run is on it. A random number that the replica has no Account
+  on, and that this run gave out only once (the table `:fresh_ledgers` from
+  `test_helper.exs`). Sends one `query_accounts`.
+  """
+  def fresh_ledger do
+    ledger = Enum.random(1_000..4_000_000_000)
+
+    if :ets.insert_new(:fresh_ledgers, {ledger}) and unused_ledger?(ledger),
+      do: ledger,
+      else: fresh_ledger()
+  end
+
+  @doc """
+  True when the replica has no Account on `ledger`. The replica keeps every Account across
+  runs, and a ledger with no Account has no Transfer either: a Transfer needs Accounts on
+  its ledger.
+  """
+  def unused_ledger?(ledger) do
+    {:ok, accounts} =
+      AshTigerBeetle.Client.query_accounts(%TigerBeetlex.QueryFilter{ledger: ledger, limit: 1})
+
+    accounts == []
+  end
 
   @doc "Creates a plain Account through the client and returns its id."
   def account!(ledger, flags \\ %TigerBeetlex.AccountFlags{}) do

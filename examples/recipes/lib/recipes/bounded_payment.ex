@@ -20,8 +20,6 @@ defmodule Recipes.BoundedPayment do
     data_layer: AshPostgres.DataLayer,
     extensions: [AshTigerBeetle.Resource]
 
-  import Recipes.Spec, only: [void: 3]
-
   postgres do
     table "bounded_payments"
     repo Recipes.Repo
@@ -37,13 +35,31 @@ defmodule Recipes.BoundedPayment do
       tigerbeetle_id name
     end
 
-    attribute :source_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :destination_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :control_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :operator_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :ledger, :integer, allow_nil?: false, public?: true
     attribute :amount, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
     attribute :limit, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
+  end
+
+  relationships do
+    belongs_to :source_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :destination_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :control_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :operator_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
   end
 
   @accept [:id | @ids] ++
@@ -88,7 +104,12 @@ defmodule Recipes.BoundedPayment do
       amount: @amount_max,
       flags: [:linked, :balancing_debit, :pending]
     ],
-    void(:void_transfer_id, :check_transfer_id, [:linked]),
+    [
+      id: {:attribute, :void_transfer_id},
+      pending_id: {:attribute, :check_transfer_id},
+      amount: 0,
+      flags: [:linked, :void_pending_transfer]
+    ],
     [
       id: {:attribute, :reset_transfer_id},
       debit_account_id: {:attribute, :operator_account_id},
@@ -119,7 +140,12 @@ defmodule Recipes.BoundedPayment do
       amount: @amount_max,
       flags: [:linked, :balancing_credit, :pending]
     ],
-    void(:void_transfer_id, :check_transfer_id, [:linked]),
+    [
+      id: {:attribute, :void_transfer_id},
+      pending_id: {:attribute, :check_transfer_id},
+      amount: 0,
+      flags: [:linked, :void_pending_transfer]
+    ],
     [
       id: {:attribute, :reset_transfer_id},
       debit_account_id: {:attribute, :control_account_id},
@@ -130,14 +156,13 @@ defmodule Recipes.BoundedPayment do
 
   actions do
     defaults [:read]
+    default_accept @accept
 
     create :pay_to_credit_balance do
-      accept @accept
       change create_transfers(transfers: @credit_side, defaults: @defaults)
     end
 
     create :pay_to_debit_balance do
-      accept @accept
       change create_transfers(transfers: @debit_side, defaults: @defaults)
     end
   end

@@ -31,23 +31,36 @@ defmodule Recipes.CurrencyExchange do
     # The id of the spread Transfer; set only by :exchange_with_spread.
     attribute :spread_transfer_id, AshTigerBeetle.Type.ID, public?: true
 
-    attribute :source_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-
-    attribute :source_liquidity_account_id, AshTigerBeetle.Type.ID,
-      allow_nil?: false,
-      public?: true
-
-    attribute :destination_liquidity_account_id, AshTigerBeetle.Type.ID,
-      allow_nil?: false,
-      public?: true
-
-    attribute :destination_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :source_ledger, :integer, allow_nil?: false, public?: true
     attribute :destination_ledger, :integer, allow_nil?: false, public?: true
     attribute :source_amount, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
     attribute :rate, :decimal, allow_nil?: false, public?: true
     attribute :destination_amount, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
     attribute :spread, AshTigerBeetle.Type.Amount, public?: true
+  end
+
+  # The four Accounts are rows of Recipes.Account; the foreign keys refuse an id with no
+  # row. Each attribute keeps the name and the type that the Transfer specs read.
+  relationships do
+    belongs_to :source_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :source_liquidity_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :destination_liquidity_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :destination_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
   end
 
   # The Transfer ids are optional input, so a caller can retry with the same ids.
@@ -96,13 +109,15 @@ defmodule Recipes.CurrencyExchange do
   actions do
     defaults [:read]
 
+    default_accept @accept
+
     create :exchange do
-      accept @accept
       change Recipes.CurrencyExchange.DestinationAmount
       change create_transfers(transfers: [@source, @destination])
     end
 
     create :exchange_with_spread do
+      # An action's accept replaces default_accept.
       accept @accept ++ [:spread, :spread_transfer_id]
       validate present(:spread)
       change set_new_attribute(:spread_transfer_id, &AshTigerBeetle.ID.generate/0)

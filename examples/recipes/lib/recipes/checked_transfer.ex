@@ -18,8 +18,6 @@ defmodule Recipes.CheckedTransfer do
     data_layer: AshPostgres.DataLayer,
     extensions: [AshTigerBeetle.Resource]
 
-  import Recipes.Spec, only: [transfer: 5, void: 2]
-
   postgres do
     table "checked_transfers"
     repo Recipes.Repo
@@ -33,11 +31,25 @@ defmodule Recipes.CheckedTransfer do
       tigerbeetle_id name
     end
 
-    attribute :source_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :destination_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :control_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :ledger, :integer, allow_nil?: false, public?: true
     attribute :amount, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
+  end
+
+  relationships do
+    belongs_to :source_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :destination_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :control_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
   end
 
   @accept [
@@ -53,37 +65,66 @@ defmodule Recipes.CheckedTransfer do
 
   @amount {:attribute, :amount}
 
+  # The three Transfers share ledger and code, so they come from defaults. The void takes
+  # them too: TigerBeetle accepts a void whose ledger and code equal the pending Transfer's.
+  @defaults [ledger: {:attribute, :ledger}, code: 1]
+
   @credit_check [
-    transfer(:id, :source_account_id, :destination_account_id, @amount, [:linked]),
-    transfer(:check_transfer_id, :destination_account_id, :control_account_id, 1, [
-      :linked,
-      :pending,
-      :balancing_debit
-    ]),
-    void(:void_transfer_id, :check_transfer_id)
+    [
+      id: {:attribute, :id},
+      debit_account_id: {:attribute, :source_account_id},
+      credit_account_id: {:attribute, :destination_account_id},
+      amount: @amount,
+      flags: [:linked]
+    ],
+    [
+      id: {:attribute, :check_transfer_id},
+      debit_account_id: {:attribute, :destination_account_id},
+      credit_account_id: {:attribute, :control_account_id},
+      amount: 1,
+      flags: [:linked, :pending, :balancing_debit]
+    ],
+    [
+      id: {:attribute, :void_transfer_id},
+      pending_id: {:attribute, :check_transfer_id},
+      amount: 0,
+      flags: [:void_pending_transfer]
+    ]
   ]
 
   @debit_check [
-    transfer(:id, :destination_account_id, :source_account_id, @amount, [:linked]),
-    transfer(:check_transfer_id, :control_account_id, :destination_account_id, 1, [
-      :linked,
-      :pending,
-      :balancing_credit
-    ]),
-    void(:void_transfer_id, :check_transfer_id)
+    [
+      id: {:attribute, :id},
+      debit_account_id: {:attribute, :destination_account_id},
+      credit_account_id: {:attribute, :source_account_id},
+      amount: @amount,
+      flags: [:linked]
+    ],
+    [
+      id: {:attribute, :check_transfer_id},
+      debit_account_id: {:attribute, :control_account_id},
+      credit_account_id: {:attribute, :destination_account_id},
+      amount: 1,
+      flags: [:linked, :pending, :balancing_credit]
+    ],
+    [
+      id: {:attribute, :void_transfer_id},
+      pending_id: {:attribute, :check_transfer_id},
+      amount: 0,
+      flags: [:void_pending_transfer]
+    ]
   ]
 
   actions do
     defaults [:read]
+    default_accept @accept
 
     create :credit_with_check do
-      accept @accept
-      change create_transfers(transfers: @credit_check)
+      change create_transfers(transfers: @credit_check, defaults: @defaults)
     end
 
     create :debit_with_check do
-      accept @accept
-      change create_transfers(transfers: @debit_check)
+      change create_transfers(transfers: @debit_check, defaults: @defaults)
     end
   end
 end
