@@ -84,6 +84,14 @@ calculations do
 end
 ```
 
+Each load gives the current balance. `Ash.load/3` on records that already hold their
+Account reads them again and looks up the Accounts again. To use the Accounts that the
+records already hold, with no database query and no lookup, pass `reuse_values?: true`:
+
+```elixir
+Ash.load!(wallets, :spendable, reuse_values?: true)
+```
+
 Give a difference the type `:integer`, not `AshTigerBeetle.Type.Amount`: a difference can
 be negative, and an amount cannot. An Account with the flag
 `debits_must_not_exceed_credits` or `credits_must_not_exceed_debits` keeps one side
@@ -199,6 +207,12 @@ The example assumes that `MyApp.CustomerAccount` has a formula `balance` of type
   The rows of many parents count together: 1000 parents with 10 rows each cost about as
   much as one parent with 10000. Most of the heap is the Ash records of the related rows
   (about 1.1 KB each), which the load reads before any TigerBeetle value.
+* A read that loads the aggregate and the same relationship, for example
+  `load([:total_balance, accounts: [:balance]])`, reads the related rows and looks up their
+  Accounts twice when it runs with authorization. Ash shares a relationship that a
+  calculation needs with the query's own load of it only when the read has
+  `authorize?: false`. To read the rows once, load the relationship and compute the total
+  from the loaded rows, or read with `authorize?: false` where that is allowed.
 * An aggregate that a query adds at run time, with `Ash.Query.aggregate/5`, runs as SQL,
   so over a TigerBeetle value it fails.
 
