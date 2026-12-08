@@ -1,3 +1,13 @@
+defmodule AshTigerBeetle.Resource.GeneratedActionsTest.Domain do
+  @moduledoc false
+  # A domain for the inline resources of the test, so an action input can be built.
+  use Ash.Domain, validate_config_inclusion?: false
+
+  resources do
+    allow_unregistered? true
+  end
+end
+
 defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
   # The entities tigerbeetle_create_accounts .. tigerbeetle_query_transfers in Ash's actions
   # section. Each is the short form of a generic action of one TigerBeetle operation: it
@@ -181,11 +191,12 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
       )
 
     input =
-      Ash.ActionInput.for_action(resource, :wallet_transfers, %{
-        wallet_id: 42,
-        limit: 10,
-        flags: [:debits]
-      })
+      Ash.ActionInput.for_action(
+        resource,
+        :wallet_transfers,
+        %{wallet_id: 42, limit: 10, flags: [:debits]},
+        domain: __MODULE__.Domain
+      )
 
     assert input.valid?
     assert input.arguments.account_id == input.arguments.wallet_id
