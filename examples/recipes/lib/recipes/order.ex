@@ -28,12 +28,26 @@ defmodule Recipes.Order do
 
     tigerbeetle_id :fee_transfer_id
 
-    attribute :payer_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :payee_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :fee_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :ledger, :integer, allow_nil?: false, public?: true
     attribute :amount, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
     attribute :fee, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
+  end
+
+  relationships do
+    belongs_to :payer_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :payee_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :fee_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
   end
 
   @payment 600
@@ -56,15 +70,14 @@ defmodule Recipes.Order do
       ]
 
       change create_transfers(
+               defaults: [ledger: {:attribute, :ledger}, user_data_128: {:attribute, :id}],
                transfers: [
                  [
                    id: {:attribute, :id},
                    debit_account_id: {:attribute, :payer_account_id},
                    credit_account_id: {:attribute, :payee_account_id},
                    amount: {:attribute, :amount},
-                   ledger: {:attribute, :ledger},
                    code: @payment,
-                   user_data_128: {:attribute, :id},
                    flags: [:linked]
                  ],
                  [
@@ -72,9 +85,7 @@ defmodule Recipes.Order do
                    debit_account_id: {:attribute, :payer_account_id},
                    credit_account_id: {:attribute, :fee_account_id},
                    amount: {:attribute, :fee},
-                   ledger: {:attribute, :ledger},
-                   code: @fee,
-                   user_data_128: {:attribute, :id}
+                   code: @fee
                  ]
                ]
              )
@@ -90,15 +101,14 @@ defmodule Recipes.Order do
       change atomic_update(:fee, expr(fee - ^arg(:fee_correction)))
 
       change create_transfers(
+               defaults: [ledger: {:attribute, :ledger}, user_data_128: {:attribute, :id}],
                transfers: [
                  [
                    id: {:argument, :amount_transfer_id},
                    debit_account_id: {:attribute, :payee_account_id},
                    credit_account_id: {:attribute, :payer_account_id},
                    amount: {:argument, :amount_correction},
-                   ledger: {:attribute, :ledger},
                    code: @correction,
-                   user_data_128: {:attribute, :id},
                    flags: [:linked]
                  ],
                  [
@@ -106,9 +116,7 @@ defmodule Recipes.Order do
                    debit_account_id: {:attribute, :fee_account_id},
                    credit_account_id: {:attribute, :payer_account_id},
                    amount: {:argument, :fee_correction},
-                   ledger: {:attribute, :ledger},
-                   code: @correction,
-                   user_data_128: {:attribute, :id}
+                   code: @correction
                  ]
                ]
              )

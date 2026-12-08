@@ -31,9 +31,19 @@ defmodule Recipes.AccountClosing do
     # The id of the void that opened the Account again.
     attribute :reopen_transfer_id, AshTigerBeetle.Type.ID, public?: true
 
-    attribute :account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :control_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :ledger, :integer, allow_nil?: false, public?: true
+  end
+
+  relationships do
+    belongs_to :account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :control_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
   end
 
   @accept [:id, :balancing_transfer_id, :account_id, :control_account_id, :ledger]
@@ -41,19 +51,17 @@ defmodule Recipes.AccountClosing do
 
   actions do
     defaults [:read]
+    default_accept @accept
 
     create :close_credit_balance do
-      accept @accept
-
       change create_transfers(
+               defaults: [ledger: {:attribute, :ledger}, code: 1],
                transfers: [
                  [
                    id: {:attribute, :balancing_transfer_id},
                    debit_account_id: {:attribute, :account_id},
                    credit_account_id: {:attribute, :control_account_id},
                    amount: @amount_max,
-                   ledger: {:attribute, :ledger},
-                   code: 1,
                    flags: [:linked, :balancing_debit]
                  ],
                  [
@@ -61,8 +69,6 @@ defmodule Recipes.AccountClosing do
                    debit_account_id: {:attribute, :account_id},
                    credit_account_id: {:attribute, :control_account_id},
                    amount: 0,
-                   ledger: {:attribute, :ledger},
-                   code: 1,
                    flags: [:pending, :closing_debit]
                  ]
                ]
@@ -70,17 +76,14 @@ defmodule Recipes.AccountClosing do
     end
 
     create :close_debit_balance do
-      accept @accept
-
       change create_transfers(
+               defaults: [ledger: {:attribute, :ledger}, code: 1],
                transfers: [
                  [
                    id: {:attribute, :balancing_transfer_id},
                    debit_account_id: {:attribute, :control_account_id},
                    credit_account_id: {:attribute, :account_id},
                    amount: @amount_max,
-                   ledger: {:attribute, :ledger},
-                   code: 1,
                    flags: [:linked, :balancing_credit]
                  ],
                  [
@@ -88,8 +91,6 @@ defmodule Recipes.AccountClosing do
                    debit_account_id: {:attribute, :control_account_id},
                    credit_account_id: {:attribute, :account_id},
                    amount: 0,
-                   ledger: {:attribute, :ledger},
-                   code: 1,
                    flags: [:pending, :closing_credit]
                  ]
                ]
@@ -97,6 +98,7 @@ defmodule Recipes.AccountClosing do
     end
 
     update :reopen do
+      # An action's accept replaces default_accept.
       accept [:reopen_transfer_id]
       require_attributes [:reopen_transfer_id]
 

@@ -30,12 +30,26 @@ defmodule Recipes.ConditionalPayment do
     tigerbeetle_id :check_transfer_id
     tigerbeetle_id :void_transfer_id
 
-    attribute :source_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :destination_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :control_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :ledger, :integer, allow_nil?: false, public?: true
     attribute :threshold, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
     attribute :amount, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
+  end
+
+  relationships do
+    belongs_to :source_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :destination_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :control_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
   end
 
   @accept [
@@ -50,6 +64,8 @@ defmodule Recipes.ConditionalPayment do
     :amount
   ]
 
+  # The void takes ledger and code from defaults too: TigerBeetle accepts a void whose
+  # ledger and code equal the pending Transfer's.
   @void [
     id: {:attribute, :void_transfer_id},
     pending_id: {:attribute, :check_transfer_id},
@@ -59,19 +75,17 @@ defmodule Recipes.ConditionalPayment do
 
   actions do
     defaults [:read]
+    default_accept @accept
 
     create :pay_from_credit_balance do
-      accept @accept
-
       change create_transfers(
+               defaults: [ledger: {:attribute, :ledger}, code: 1],
                transfers: [
                  [
                    id: {:attribute, :check_transfer_id},
                    debit_account_id: {:attribute, :source_account_id},
                    credit_account_id: {:attribute, :control_account_id},
                    amount: {:attribute, :threshold},
-                   ledger: {:attribute, :ledger},
-                   code: 1,
                    flags: [:linked, :pending]
                  ],
                  @void,
@@ -79,26 +93,21 @@ defmodule Recipes.ConditionalPayment do
                    id: {:attribute, :id},
                    debit_account_id: {:attribute, :source_account_id},
                    credit_account_id: {:attribute, :destination_account_id},
-                   amount: {:attribute, :amount},
-                   ledger: {:attribute, :ledger},
-                   code: 1
+                   amount: {:attribute, :amount}
                  ]
                ]
              )
     end
 
     create :pay_from_debit_balance do
-      accept @accept
-
       change create_transfers(
+               defaults: [ledger: {:attribute, :ledger}, code: 1],
                transfers: [
                  [
                    id: {:attribute, :check_transfer_id},
                    debit_account_id: {:attribute, :control_account_id},
                    credit_account_id: {:attribute, :source_account_id},
                    amount: {:attribute, :threshold},
-                   ledger: {:attribute, :ledger},
-                   code: 1,
                    flags: [:linked, :pending]
                  ],
                  @void,
@@ -106,9 +115,7 @@ defmodule Recipes.ConditionalPayment do
                    id: {:attribute, :id},
                    debit_account_id: {:attribute, :destination_account_id},
                    credit_account_id: {:attribute, :source_account_id},
-                   amount: {:attribute, :amount},
-                   ledger: {:attribute, :ledger},
-                   code: 1
+                   amount: {:attribute, :amount}
                  ]
                ]
              )

@@ -190,4 +190,35 @@ defmodule Recipes.CurrencyExchangeTest do
       assert_account(ctx.a1, debits_posted: 10_000)
     end
   end
+
+  test "an Account with no row: the foreign key refuses the exchange, and no Transfer stays",
+       ctx do
+    # The Account exists in TigerBeetle but has no Recipes.Account row.
+    rowless = AshTigerBeetle.ID.generate()
+
+    AshTigerBeetle.Test.create_accounts!([[id: rowless, ledger: ctx.inr, code: 1]])
+
+    ids = %{
+      id: AshTigerBeetle.ID.generate(),
+      destination_transfer_id: AshTigerBeetle.ID.generate()
+    }
+
+    # The insert fails before the Transfer change's after_action hook, so nothing is sent.
+    assert {:error,
+            %Ash.Error.Invalid{
+              errors: [
+                %Ash.Error.Changes.InvalidAttribute{
+                  field: :destination_account_id,
+                  message: "does not exist"
+                }
+              ]
+            }} =
+             assert_tigerbeetle_calls([], fn ->
+               Recipes.exchange(input(ctx, Map.put(ids, :destination_account_id, rowless)))
+             end)
+
+    refute_transfer(ids.id)
+    refute_transfer(ids.destination_transfer_id)
+    assert_account(ctx.a1, debits_posted: 0)
+  end
 end

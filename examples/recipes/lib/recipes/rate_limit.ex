@@ -63,8 +63,6 @@ defmodule Recipes.LimitedPayment do
     data_layer: AshPostgres.DataLayer,
     extensions: [AshTigerBeetle.Resource]
 
-  import Recipes.Spec, only: [transfer: 5]
-
   postgres do
     table "limited_payments"
     repo Recipes.Repo
@@ -76,14 +74,32 @@ defmodule Recipes.LimitedPayment do
 
     tigerbeetle_id :limit_transfer_id
 
-    attribute :limit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :limit_operator_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :limit_ledger, :integer, allow_nil?: false, public?: true
     attribute :window_seconds, :integer, allow_nil?: false, default: 86_400, public?: true
-    attribute :account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
-    attribute :destination_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
     attribute :ledger, :integer, allow_nil?: false, public?: true
     attribute :amount, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
+  end
+
+  relationships do
+    belongs_to :account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :limit_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :limit_operator_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
+
+    belongs_to :destination_account, Recipes.Account,
+      attribute_type: AshTigerBeetle.Type.ID,
+      attribute_public?: true,
+      allow_nil?: false
   end
 
   @limit [
@@ -97,7 +113,14 @@ defmodule Recipes.LimitedPayment do
     flags: [:pending, :linked]
   ]
 
-  @payment transfer(:id, :account_id, :destination_account_id, {:attribute, :amount}, [])
+  @payment [
+    id: {:attribute, :id},
+    debit_account_id: {:attribute, :account_id},
+    credit_account_id: {:attribute, :destination_account_id},
+    amount: {:attribute, :amount},
+    ledger: {:attribute, :ledger},
+    code: 1
+  ]
 
   actions do
     defaults [:read]
