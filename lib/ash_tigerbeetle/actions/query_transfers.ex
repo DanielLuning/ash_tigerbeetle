@@ -11,6 +11,9 @@ defmodule AshTigerBeetle.Actions.QueryTransfers do
         run AshTigerBeetle.Actions.QueryTransfers
       end
 
+  The entity `tigerbeetle_query_transfers` in the `actions` section declares such an action
+  with an argument for every filter field (see `AshTigerBeetle.Resource`).
+
   The action returns the matching Transfers as `AshTigerBeetle.Transfer` structs, oldest
   first (newest first with `flags: [:reversed]`). An empty list is a normal answer: no
   Transfer matched the filter.

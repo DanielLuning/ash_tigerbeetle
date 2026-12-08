@@ -8,6 +8,9 @@ defmodule AshTigerBeetle.Actions.CreateTransfers do
         run AshTigerBeetle.Actions.CreateTransfers
       end
 
+  The entity `tigerbeetle_create_transfers` in the `actions` section is the short form of this
+  action (see `AshTigerBeetle.Resource`).
+
   ## Options
 
     * `:argument` - the list argument that holds the Transfers. Defaults to `:transfers`.

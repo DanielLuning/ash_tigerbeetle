@@ -11,6 +11,9 @@ defmodule AshTigerBeetle.Actions.GetAccountBalances do
         run AshTigerBeetle.Actions.GetAccountBalances
       end
 
+  The entity `tigerbeetle_get_account_balances` in the `actions` section declares such an action
+  with an argument for every filter field (see `AshTigerBeetle.Resource`).
+
   The action returns one `AshTigerBeetle.AccountBalance` for each matching Transfer,
   oldest first (newest first with `:reversed`). TigerBeetle keeps these balances only
   for an Account with the `history` flag.
@@ -31,6 +34,8 @@ defmodule AshTigerBeetle.Actions.GetAccountBalances do
     * `:check_empty` - `true` (the default) sends the lookup above. With `false`, the
       action sends no lookup, and an empty list can mean each of the three cases. Use
       `false` for a call that often matches nothing, such as a poll for new Transfers.
+      The short form takes it too:
+      `tigerbeetle_get_account_balances :poll, check_empty: false`.
 
   ## Arguments
 

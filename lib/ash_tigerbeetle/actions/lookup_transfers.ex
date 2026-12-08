@@ -8,6 +8,9 @@ defmodule AshTigerBeetle.Actions.LookupTransfers do
         run AshTigerBeetle.Actions.LookupTransfers
       end
 
+  The entity `tigerbeetle_lookup_transfers` in the `actions` section is the short form of this
+  action (see `AshTigerBeetle.Resource`).
+
   The action takes one argument, `ids`, with the type `{:array, AshTigerBeetle.Type.ID}`.
   It returns one entry for each id, in the order of the ids:
 
