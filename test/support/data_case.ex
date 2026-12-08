@@ -31,9 +31,12 @@ defmodule AshTigerBeetle.Test.DataCase do
       else: fresh_ledger()
   end
 
-  # The replica keeps every Account across runs. A ledger with no Account has no Transfer
-  # either, because a Transfer needs Accounts on its ledger.
-  defp unused_ledger?(ledger) do
+  @doc """
+  True when the replica has no Account on `ledger`. The replica keeps every Account across
+  runs, and a ledger with no Account has no Transfer either: a Transfer needs Accounts on
+  its ledger.
+  """
+  def unused_ledger?(ledger) do
     {:ok, accounts} =
       AshTigerBeetle.Client.query_accounts(%TigerBeetlex.QueryFilter{ledger: ledger, limit: 1})
 
