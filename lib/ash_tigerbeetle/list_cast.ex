@@ -7,7 +7,8 @@ defmodule AshTigerBeetle.ListCast do
   # is decoded several times and several copies of a long list stay live. new/1 alone
   # casts and checks each field once and gives the same errors, so the typed structs
   # override cast_input_array/2 to call it once for each element, and
-  # apply_constraints_array/2 to check nothing more.
+  # apply_constraints_array/2 to check nothing more. Ash's array options (nil_items?,
+  # remove_nil_items?, min_length, max_length) still apply.
   #
   # The result is the one of Ash's own list path: the same values, and the same error
   # with the element's index in its path, first bad element only. Two differences: an
@@ -66,8 +67,7 @@ defmodule AshTigerBeetle.ListCast do
   # The same error forms as Ash's own list cast.
   defp at(error, item, index) do
     error
-    |> List.wrap()
-    |> Ash.Helpers.flatten_preserving_keywords()
+    |> errors()
     |> Enum.map(fn
       message when is_binary(message) ->
         [message: message, index: index, path: [index]]
@@ -84,6 +84,13 @@ defmodule AshTigerBeetle.ListCast do
         |> Keyword.update(:path, [index], &[index | &1])
     end)
   end
+
+  # One error or a list of errors; a keyword list is one error.
+  defp errors(error) when is_list(error) and error != [] do
+    if Keyword.keyword?(error), do: [error], else: error
+  end
+
+  defp errors(error), do: [error]
 
   # A constraint error of a field (a range, for example) comes without the value.
   defp keep_value(%Ash.Error.Changes.InvalidAttribute{field: field, value: nil} = error, item)

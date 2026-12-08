@@ -86,6 +86,7 @@ defmodule AshTigerBeetle.ListCastTest do
        })},
       {"a UUID string id", Map.put(@transfer, :id, "00000000-0000-0000-0000-00000000002a")},
       {"a valid struct", struct_good},
+      {"a JSON string", Jason.encode!(Map.put(@transfer, :id, 7))},
       {"a bad id", Map.put(@transfer, :id, "zz")},
       {"an id over u128", Map.put(@transfer, :id, Integer.pow(2, 128))},
       {"a code over u16", Map.put(@transfer, :code, 70_000)},
@@ -138,6 +139,30 @@ defmodule AshTigerBeetle.ListCastTest do
 
     assert {:error, [%{field: :code, path: [:transfers, 0]}]} =
              list_cast(:create_transfers, :transfers, list)
+  end
+
+  test "a nil element is refused as before, and removed when the argument asks for that" do
+    for item <- [nil, ""] do
+      assert {:error, [%{field: :transfers, message: "no nil values"}]} =
+               list_cast(:create_transfers, :transfers, [@transfer, item])
+    end
+
+    type = {:array, Transfer}
+    {:ok, constraints} = Ash.Type.init(type, remove_nil_items?: true)
+    {:ok, cast} = Ash.Type.cast_input(type, [@transfer, nil], constraints)
+    assert {:ok, [%Transfer{}]} = Ash.Type.apply_constraints(type, cast, constraints)
+  end
+
+  test "a row action's list argument gives the same element path and value" do
+    changeset = fn transfers ->
+      Ash.Changeset.for_create(Wallet, :fund_many, %{ledger: 1, deposit: 0, transfers: transfers})
+    end
+
+    assert %{errors: [%Ash.Error.Changes.InvalidAttribute{path: [:transfers, 1], value: 5}]} =
+             changeset.([@transfer, 5])
+
+    assert %{errors: [%{field: :code, value: 70_000, path: [:transfers, 0]}]} =
+             changeset.([Map.put(@transfer, :code, 70_000)])
   end
 
   test "a nil or empty list stays as it is" do
