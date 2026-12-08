@@ -192,13 +192,13 @@ The example assumes that `MyApp.CustomerAccount` has a formula `balance` of type
 
   | Related rows in one load | Added time | Peak heap of the caller |
   |---|---|---|
-  | 1000 | about 11 ms | 4 MB |
-  | 10000 | about 150 ms | 18 MB |
-  | 50000 | about 2.3 s | 87 MB |
+  | 1000 | about 8 ms | 3 MB |
+  | 10000 | about 90 ms | 17 MB |
+  | 50000 | about 0.55 s | 90 MB |
 
-  The rows of many parents count together: 1000 parents with 10 rows each cost as much as
-  one parent with 10000. Above about 10000 rows the cost grows faster than the rows, mostly
-  in the Account lookup over that many records.
+  The rows of many parents count together: 1000 parents with 10 rows each cost about as
+  much as one parent with 10000. Most of the heap is the Ash records of the related rows
+  (about 1.1 KB each), which the load reads before any TigerBeetle value.
 * An aggregate that a query adds at run time, with `Ash.Query.aggregate/5`, runs as SQL,
   so over a TigerBeetle value it fails.
 

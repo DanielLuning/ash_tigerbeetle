@@ -147,8 +147,21 @@ defmodule AshTigerBeetle.Type.ID do
 
   defp decode_lower(_), do: :error
 
-  defp format(<<a::binary-4, b::binary-2, c::binary-2, d::binary-2, e::binary-6>>) do
-    hex = &Base.encode16(&1, case: :lower)
-    hex.(a) <> "-" <> hex.(b) <> "-" <> hex.(c) <> "-" <> hex.(d) <> "-" <> hex.(e)
+  # One binary built from the 32 nibbles, with no intermediate binaries: each read formats
+  # several ids for each row, and five Base.encode16 calls joined together cost about
+  # fifteen times as much.
+  defp format(
+         <<a1::4, a2::4, a3::4, a4::4, a5::4, a6::4, a7::4, a8::4, b1::4, b2::4, b3::4, b4::4,
+           c1::4, c2::4, c3::4, c4::4, d1::4, d2::4, d3::4, d4::4, e1::4, e2::4, e3::4, e4::4,
+           e5::4, e6::4, e7::4, e8::4, e9::4, e10::4, e11::4, e12::4>>
+       ) do
+    <<h(a1), h(a2), h(a3), h(a4), h(a5), h(a6), h(a7), h(a8), ?-, h(b1), h(b2), h(b3), h(b4), ?-,
+      h(c1), h(c2), h(c3), h(c4), ?-, h(d1), h(d2), h(d3), h(d4), ?-, h(e1), h(e2), h(e3), h(e4),
+      h(e5), h(e6), h(e7), h(e8), h(e9), h(e10), h(e11), h(e12)>>
+  end
+
+  @compile {:inline, h: 1}
+  for {nibble, char} <- Enum.zip(0..15, ~c"0123456789abcdef") do
+    defp h(unquote(nibble)), do: unquote(char)
   end
 end
