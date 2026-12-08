@@ -1,7 +1,9 @@
 # Translating status messages with Gettext
 
-When TigerBeetle does not create an Account or a Transfer, the action fails with
-`AshTigerBeetle.Error.CreateAccount` or `AshTigerBeetle.Error.CreateTransfer`. The field
+When TigerBeetle does not create an Account or a Transfer, a row action fails with
+`AshTigerBeetle.Error.CreateAccount` or `AshTigerBeetle.Error.CreateTransfer`. A generic
+create action returns the same error as the result of that event, in its list of results
+(see "Many events without a row" in the creating guide). The field
 `status` holds TigerBeetle's status, for example `:exceeds_credits`, and `vars` hold
 `status`, `index` and `operation`. AshTigerBeetle ships no texts for people: the words your
 users see are yours, in your languages.

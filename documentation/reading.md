@@ -421,13 +421,12 @@ In the long form, the option goes on the run module:
 value, and all given fields must match.
 
 ```elixir
-action :find_accounts, {:array, AshTigerBeetle.Account} do
-  argument :user_data_128, AshTigerBeetle.Type.ID
-  argument :ledger, :integer
-  argument :limit, :integer, default: 100
-  run AshTigerBeetle.Actions.QueryAccounts
+tigerbeetle_query_accounts :find_accounts do
+  argument :limit, :integer, allow_nil?: false, default: 100
 end
 ```
+
+The `do` block gives `limit` a default of the app's own, so a call can leave it out.
 
 With the back-reference above, this finds the Account of a wallet:
 
@@ -459,7 +458,8 @@ The Transfer change sends to TigerBeetle inside the database transaction, before
 commit. When the commit fails after TigerBeetle stored the events, the events stay and the
 row does not (see [Patterns that are not all-or-nothing](creating-events.md#patterns-that-are-not-all-or-nothing)).
 To find such records, give each Transfer the id of its row (as its own id, or in
-`user_data_128`) and compare the two sides:
+`user_data_128`) and compare the two sides. `:find_transfers` is a query action, for
+example `tigerbeetle_query_transfers :find_transfers`:
 
 ```elixir
 {:ok, transfers} =

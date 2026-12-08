@@ -123,8 +123,8 @@ outcome (for example `AshTigerBeetle.Error.Client` with `:connection_stopped`), 
 the same id is safe: TigerBeetle answers `exists`, which is a success, and stores nothing
 twice.
 
-A failed action rolls back its row, so the row cannot hold the id for the retry (ADR
-0004). And when the reply was lost after the commit, the caller does not have the row. So
+A failed action rolls back its row, so the row cannot hold the id for the retry: the
+extension never chooses an id, so only the caller can keep it. And when the reply was lost after the commit, the caller does not have the row. So
 keep the id where the retry can find it: generate it in the caller and pass it as an
 argument or an accepted attribute, for example from an idempotency key of the request. A
 retry passes every id again, never through the default: a default makes a new id, and a

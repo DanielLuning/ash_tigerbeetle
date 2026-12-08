@@ -133,7 +133,7 @@ actions do
 end
 ```
 
-The creating and reading guides show the eight entities and their arguments.
+The creating and reading guides show the entities and their arguments.
 
 To read the Account of a row and its balances, add the Account calculation and write each
 balance as an expression on it:
