@@ -123,6 +123,18 @@ The extension also adds `tigerbeetle_id` to the `attributes` section: an
 `AshTigerBeetle.Type.ID` attribute that is never nil and defaults to
 `AshTigerBeetle.ID.generate/0`. The ids guide shows its options.
 
+For each TigerBeetle operation it adds an entity to the `actions` section, which declares
+a generic action that writes no row, with the operation's arguments:
+
+```elixir
+actions do
+  tigerbeetle_create_transfers :send_transfers
+  tigerbeetle_lookup_transfers :lookup_transfers
+end
+```
+
+The creating and reading guides show the eight entities and their arguments.
+
 To read the Account of a row and its balances, add the Account calculation and write each
 balance as an expression on it:
 
