@@ -354,3 +354,24 @@ each) gave these numbers:
 
 The client merges at most about the pool size minus 1 calls. Set the pool size for the
 concurrency that you need, and measure on your own hardware.
+
+### A long list
+
+A generic action with a list of more than one request costs more than twice as much when
+the list doubles. The cause is garbage collection in the process that calls the action: the
+list, the events and the results are all live at the same time, so the process collects a
+large heap many times. Ash's own work on the input grows in the same way, also for an
+action without TigerBeetle. One benchmark (one developer machine, TigerBeetle 0.17.9, a
+replica that takes 8189 events in one request, each call in a new process) gave these
+numbers:
+
+| Transfers | Whole call | Whole call, `min_heap_size` 4M words | Same action without TigerBeetle |
+|---|---|---|---|
+| 8189 (1 request) | 174 ms | 163 ms | 89 ms |
+| 16378 (2 requests) | 564 ms | 334 ms | 300 ms |
+
+If your process sends such lists, raise the minimum heap size of that process, for
+example with `Process.flag(:min_heap_size, 4_000_000)` before the call (4M words is 32 MB
+on a 64-bit system), and set it back after the call. The process keeps the large heap
+until its next major garbage collection. Or send lists of at most one request in each
+call.
