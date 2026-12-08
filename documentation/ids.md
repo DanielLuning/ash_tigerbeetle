@@ -64,6 +64,29 @@ attribute :reopen_transfer_id, AshTigerBeetle.Type.ID, public?: true
 attribute :source_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
 ```
 
+### An Account that has a row
+
+When each Account has a row of its own (an Account resource whose primary key is the
+Account's id), hold a reference to it as a `belongs_to` with the id type. The attribute
+keeps its name, so a spec reads it as before (`{:attribute, :source_account_id}`), and
+the database gets a foreign key:
+
+```elixir
+relationships do
+  belongs_to :source_account, MyApp.Account,
+    attribute_type: AshTigerBeetle.Type.ID,
+    attribute_public?: true,
+    allow_nil?: false
+end
+```
+
+`MyApp.Account` is an example. A reference to an Account that has no row then stops the
+action at the insert, with an `Ash.Error.Changes.InvalidAttribute` "does not exist" on the
+attribute. The insert comes before the Transfer change's `after_action` hook, so nothing
+is sent. `attribute_public?: true` lets an action accept the attribute; `belongs_to` makes
+it private by default. The recipes in `examples/recipes` hold every Account reference
+this way.
+
 ## A default: `AshTigerBeetle.ID.generate/0`
 
 `tigerbeetle_id` defaults to `AshTigerBeetle.ID.generate/0`. It gives TigerBeetle's

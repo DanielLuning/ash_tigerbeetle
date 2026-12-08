@@ -283,6 +283,11 @@ action :send_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
 end
 ```
 
+The action sends every Transfer in its list, between any Accounts. Unless the app means
+to offer that, make the action private (`public? false` in its `do` block), so an API
+extension such as AshJsonApi or AshGraphql does not expose it, or guard it with a policy.
+The same holds for the long form, and for an Account create.
+
 The example does not name the action `:create_transfers`. A code interface
 `define :create_transfers` on the resource would define `create_transfers/1` in the
 resource module, where the extension already imports `create_transfers/1`. A call to it
