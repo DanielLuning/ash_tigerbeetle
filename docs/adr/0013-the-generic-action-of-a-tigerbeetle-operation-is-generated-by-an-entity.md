@@ -14,7 +14,7 @@ generic action of its operation in one line. Decided on 2026-12-08.
   extension.
 - Each entity is a copy of Ash's `action` entity. `returns`, `constraints` and `run` are
   fixed. Every other option and nested entity stays, so the `do` block takes a
-  description, arguments of the application, preparations and metadata.
+  description, arguments of the application and preparations.
 - The entity adds the arguments of its operation. A create gets `transfers` or `accounts`,
   a lookup gets `ids`, each a list that is never nil. A filter read gets every filter
   field with its base type. An argument that TigerBeetle needs (`limit`, and `account_id`
@@ -27,9 +27,10 @@ generic action of its operation in one line. Decided on 2026-12-08.
   an `action` with `returns` and `run`. The compile-time check of the long form checks it.
 
 We chose this because a generic action needed four values from the application, and
-three of them (the return type, the run module and the list argument's type) have only
-one correct value, which the extension checks and refuses otherwise. TigerBeetle's
-operations are fixed, so the extension can write them.
+three of them have only one usual value: the run module, the list argument with its type,
+which the extension checks at compile time, and the return type, which it does not check
+(a refusal in the result list is not of the declared type). TigerBeetle's operations are
+fixed, so the extension can write them.
 
 ## Considered options
 
@@ -50,8 +51,11 @@ operations are fixed, so the extension can write them.
 ## Consequences
 
 - The long form stays valid, documented and checked. An application needs it for a list
-  argument with another name, or for an option of the run module such as
-  `check_empty: false`.
+  argument with another name, for another return type, or for an option of the run
+  module such as `check_empty: false`.
+- A required argument is checked before a preparation runs. An action whose preparation
+  sets `account_id` from an argument of its own declares `account_id` again without
+  `allow_nil?: false`.
 - A filter read in the short form declares every filter field. An application that wants
   fewer arguments writes the long form.
 - The entities depend on the shape of Ash's `action` entity. A new option of Ash's `action`

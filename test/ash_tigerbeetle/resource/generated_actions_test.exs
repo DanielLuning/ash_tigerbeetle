@@ -165,6 +165,32 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
     assert code.type == AshTigerBeetle.Test.Ledger.TransferCode
   end
 
+  test "a preparation can set a needed argument that is declared again as nullable" do
+    resource =
+      compile(
+        quote do
+          tigerbeetle_get_account_transfers :wallet_transfers do
+            argument :wallet_id, AshTigerBeetle.Type.ID, allow_nil?: false
+            argument :account_id, AshTigerBeetle.Type.ID
+
+            prepare fn input, _context ->
+              Ash.ActionInput.set_argument(input, :account_id, input.arguments.wallet_id)
+            end
+          end
+        end
+      )
+
+    input =
+      Ash.ActionInput.for_action(resource, :wallet_transfers, %{
+        wallet_id: 42,
+        limit: 10,
+        flags: [:debits]
+      })
+
+    assert input.valid?
+    assert input.arguments.account_id == input.arguments.wallet_id
+  end
+
   test "an argument declared again with a wrong type does not compile" do
     for {entity, argument, type, pattern} <- [
           {:tigerbeetle_query_accounts, :code, :string, ~r/the argument :code has the type/},

@@ -10,6 +10,7 @@ defmodule AshTigerBeetle.Test.Ledger.Generated do
   postgres do
     table "never_created"
     repo AshTigerBeetle.Test.Repo
+    migrate? false
   end
 
   attributes do

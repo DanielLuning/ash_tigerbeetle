@@ -348,6 +348,21 @@ end
 
 `MyApp.TransferCode` is an example: an `Ash.Type.NewType` of `:integer`.
 
+Ash checks a required argument before a preparation runs. When a preparation sets
+`account_id` from an argument of the action's own, declare `account_id` again without
+`allow_nil?: false`:
+
+```elixir
+tigerbeetle_get_account_transfers :wallet_transfers do
+  argument :wallet_id, AshTigerBeetle.Type.ID, allow_nil?: false
+  argument :account_id, AshTigerBeetle.Type.ID
+  prepare MyApp.Preparations.WalletAccount
+end
+```
+
+`:wallet_id` and `MyApp.Preparations.WalletAccount` are examples. The read still refuses a
+call without `account_id` before the send.
+
 The long form declares only the arguments that it uses:
 
 ```elixir

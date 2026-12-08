@@ -4,7 +4,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
   # actions section by AshTigerBeetle.Resource. Each is the short form of a generic action
   # of one TigerBeetle operation: a copy of Ash's `action` entity whose return type and run
   # module are fixed, so it takes every option and nested entity of `action` (description,
-  # arguments, preparations, metadata) and builds the same Ash.Resource.Actions.Action
+  # options, arguments and preparations) and builds the same Ash.Resource.Actions.Action
   # struct as the long form.
   #
   # The transform adds the arguments that the operation takes, with TigerBeetle's names: the
