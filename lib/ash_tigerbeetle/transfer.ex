@@ -63,7 +63,8 @@ defmodule AshTigerBeetle.Transfer do
          end)
 
   # A misspelled key would otherwise be dropped, and its field sent as 0.
-  # cast_input/2 calls new/1, so the check covers action arguments and direct calls.
+  # cast_input/2 and the list cast call new/1, so the check covers action arguments and
+  # direct calls.
   def new(fields) when (is_map(fields) and not is_struct(fields)) or is_list(fields) do
     case fields |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 in @known)) do
       [] ->
@@ -81,4 +82,15 @@ defmodule AshTigerBeetle.Transfer do
   end
 
   def new(fields), do: super(fields)
+
+  # A list argument: Ash would cast and check each element about five times; the list
+  # cast calls new/1 once for each element (AshTigerBeetle.ListCast).
+  @impl Ash.Type
+  def cast_input_array(list, _constraints),
+    do: AshTigerBeetle.ListCast.cast(list, __MODULE__, &new/1)
+
+  # cast_input_array/2 has checked each field. The list goes back as it is: Ash has
+  # already removed the nil elements when the argument asks for that.
+  @impl Ash.Type
+  def apply_constraints_array(list, _constraints), do: {:ok, list}
 end

@@ -357,21 +357,25 @@ concurrency that you need, and measure on your own hardware.
 
 ### A long list
 
-A generic action with a list of more than one request costs more than twice as much when
-the list doubles. The cause is garbage collection in the process that calls the action: the
-list, the events and the results are all live at the same time, so the process collects a
-large heap many times. Ash's own work on the input grows in the same way, also for an
-action without TigerBeetle. One benchmark (one developer machine, TigerBeetle 0.17.9, a
-replica that takes 8189 events in one request, each call in a new process) gave these
-numbers:
+A list argument of `AshTigerBeetle.Transfer` or `AshTigerBeetle.Account` is cast as one
+list: each element once, field by field. Ash's usual cast of a list of typed structs
+checks each element several times, and a long list then spends most of its time in
+garbage collection.
+
+A generic action with a list of more than one request still costs a little more than
+twice as much when the list doubles. The cause is garbage collection in the process that
+calls the action: the list, the events and the results are all live at the same time, so
+the process collects a large heap several times. One benchmark (one developer machine,
+TigerBeetle 0.17.9, a replica that takes 8189 events in one request, each call in a new
+process) gave these numbers:
 
 | Transfers | Whole call | Whole call, `min_heap_size` 4M words | Same action without TigerBeetle |
 |---|---|---|---|
-| 8189 (1 request) | 174 ms | 163 ms | 89 ms |
-| 16378 (2 requests) | 564 ms | 334 ms | 300 ms |
+| 8189 (1 request) | 68 ms | 69 ms | 16 ms |
+| 16378 (2 requests) | 169 ms | 147 ms | 37 ms |
 
-If your process sends such lists, raise the minimum heap size of that process, for
-example with `Process.flag(:min_heap_size, 4_000_000)` before the call (4M words is 32 MB
-on a 64-bit system), and set it back after the call. The process keeps the large heap
-until its next major garbage collection. Or send lists of at most one request in each
-call.
+If your process sends such lists and each millisecond counts, raise the minimum heap size
+of that process, for example with `Process.flag(:min_heap_size, 4_000_000)` before the
+call (4M words is 32 MB on a 64-bit system), and set it back after the call. The process
+keeps the large heap until its next major garbage collection. Or send lists of at most
+one request in each call.
