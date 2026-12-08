@@ -81,4 +81,14 @@ defmodule AshTigerBeetle.Account do
   end
 
   def new(fields), do: super(fields)
+
+  # A list argument: Ash would cast and check each element about five times; the list
+  # cast calls new/1 once for each element (AshTigerBeetle.ListCast).
+  @impl Ash.Type
+  def cast_input_array(list, _constraints),
+    do: AshTigerBeetle.ListCast.cast(list, __MODULE__, &new/1)
+
+  # cast_input_array/2 has checked each field.
+  @impl Ash.Type
+  def apply_constraints_array(_list, _constraints), do: :ok
 end
