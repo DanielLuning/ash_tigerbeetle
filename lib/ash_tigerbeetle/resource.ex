@@ -192,7 +192,11 @@ defmodule AshTigerBeetle.Resource do
       | for(
           entity <- @aggregate_entities,
           do: %Spark.Dsl.Patch.AddEntity{section_path: [:aggregates], entity: entity}
-        )
+        ) ++
+          for(
+            entity <- AshTigerBeetle.Resource.GeneratedActions.entities(),
+            do: %Spark.Dsl.Patch.AddEntity{section_path: [:actions], entity: entity}
+          )
     ],
     imports: [AshTigerBeetle.Resource.Builtins],
     transformers: [AshTigerBeetle.Resource.Transformers.CompilePlans],

@@ -1,0 +1,127 @@
+defmodule AshTigerBeetle.Resource.GeneratedActions do
+  @moduledoc false
+  # The entities tigerbeetle_create_accounts .. tigerbeetle_query_transfers, added to Ash's
+  # actions section by AshTigerBeetle.Resource. Each is the short form of a generic action
+  # of one TigerBeetle operation: a copy of Ash's `action` entity whose return type and run
+  # module are fixed, so it takes every option and nested entity of `action` (description,
+  # arguments, preparations, metadata) and builds the same Ash.Resource.Actions.Action
+  # struct as the long form.
+  #
+  # The transform adds the arguments that the operation takes, with TigerBeetle's names: the
+  # list (transfers, accounts or ids), or each filter field. An argument that TigerBeetle
+  # needs is never nil and has no default; the extension invents no value. An argument
+  # that the do block declares again replaces the generated one in its place, so an app
+  # sets its own type or default; the other arguments of the do block come after. The
+  # compile-time check of the long form then checks the result.
+
+  alias AshTigerBeetle.Actions
+  alias AshTigerBeetle.Actions.Reads
+  alias AshTigerBeetle.Plan.Fields
+
+  [ash_action] =
+    for section <- Ash.Resource.Dsl.sections(),
+        section.name == :actions,
+        entity <- section.entities,
+        entity.name == :action,
+        do: entity
+
+  @ash_action ash_action
+
+  # {operation, run module, return type, what the action does}
+  @operations [
+    {:create_accounts, Actions.CreateAccounts, {:array, AshTigerBeetle.CreateAccountResult},
+     "creates the Accounts of the argument `accounts`, a list of `AshTigerBeetle.Account`"},
+    {:create_transfers, Actions.CreateTransfers, {:array, AshTigerBeetle.CreateTransferResult},
+     "creates the Transfers of the argument `transfers`, a list of `AshTigerBeetle.Transfer`"},
+    {:lookup_accounts, Actions.LookupAccounts, {:array, AshTigerBeetle.Account},
+     "looks up the Accounts of the argument `ids`"},
+    {:lookup_transfers, Actions.LookupTransfers, {:array, AshTigerBeetle.Transfer},
+     "looks up the Transfers of the argument `ids`"},
+    {:get_account_transfers, Actions.GetAccountTransfers, {:array, AshTigerBeetle.Transfer},
+     "reads the Transfers of one Account, with one argument for each filter field"},
+    {:get_account_balances, Actions.GetAccountBalances, {:array, AshTigerBeetle.AccountBalance},
+     "reads the balance history of one Account, with one argument for each filter field"},
+    {:query_accounts, Actions.QueryAccounts, {:array, AshTigerBeetle.Account},
+     "reads the Accounts that match a filter, with one argument for each filter field"},
+    {:query_transfers, Actions.QueryTransfers, {:array, AshTigerBeetle.Transfer},
+     "reads the Transfers that match a filter, with one argument for each filter field"}
+  ]
+
+  @doc "The entities, one for each TigerBeetle operation."
+  def entities do
+    for {op, module, returns, what} <- @operations do
+      name = :"tigerbeetle_#{op}"
+
+      %{
+        @ash_action
+        | name: name,
+          args: [:name],
+          describe: """
+          A generic action that #{what}: the short form of an `action` that declares
+          `#{inspect(returns)}` and `run #{inspect(module)}`. See `#{inspect(module)}`.
+
+          It takes the options and the nested entities of `d:Ash.Resource.Dsl.actions.action`,
+          except `returns`, `constraints` and `run`. #{arguments_doc(op)}
+          """,
+          examples: ["#{name} :#{op}"],
+          schema: Keyword.drop(@ash_action.schema, [:returns, :constraints, :run]),
+          auto_set_fields: [returns: returns, constraints: [], run: {module, []}],
+          transform: {__MODULE__, :transform, [op]}
+      }
+    end
+  end
+
+  @doc false
+  def transform(action, op) do
+    declared = Map.new(action.arguments, &{&1.name, &1})
+
+    generated =
+      for {name, type, allow_nil?} <- arguments(op) do
+        case Map.fetch(declared, name) do
+          {:ok, argument} ->
+            argument
+
+          :error ->
+            {:ok, argument} =
+              Ash.Resource.Builder.build_action_argument(name, type, allow_nil?: allow_nil?)
+
+            argument
+        end
+      end
+
+    names = Enum.map(generated, & &1.name)
+    others = Enum.reject(action.arguments, &(&1.name in names))
+
+    Ash.Resource.Actions.Action.transform(%{action | arguments: generated ++ others})
+  end
+
+  # {name, type, allow_nil?} for each argument of an operation.
+  defp arguments(op) when op in [:create_accounts, :create_transfers] do
+    kind = if op == :create_accounts, do: :account, else: :transfer
+    [{Fields.option(kind), {:array, Fields.struct_type(kind)}, false}]
+  end
+
+  defp arguments(op) do
+    {fields, required} = Reads.arguments(op)
+    for {name, type} <- fields, do: {name, type, name not in required}
+  end
+
+  defp arguments_doc(op) do
+    case arguments(op) do
+      [{name, type, false}] ->
+        "It adds the argument `#{name}` of type `#{inspect(type)}`, never nil (an empty " <>
+          "list sends no request)."
+
+      arguments ->
+        needed = for {name, _type, false} <- arguments, do: "`#{name}`"
+        optional = for {name, _type, true} <- arguments, do: "`#{name}`"
+
+        "It adds an argument for each filter field, with TigerBeetle's name and its base type. " <>
+          "#{Enum.join(needed, ", ")} are never nil and have no default: TigerBeetle returns " <>
+          "nothing without them. #{Enum.join(optional, ", ")} may be nil, which is no " <>
+          "filter on that field. Declare an argument again in the do block to give it " <>
+          "another type (a `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for " <>
+          "`flags`), a default or `allow_nil?`; it replaces the generated one."
+    end
+  end
+end

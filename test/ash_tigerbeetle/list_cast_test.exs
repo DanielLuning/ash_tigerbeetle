@@ -153,6 +153,14 @@ defmodule AshTigerBeetle.ListCastTest do
     assert {:ok, [%Transfer{}]} = Ash.Type.apply_constraints(type, cast, constraints)
   end
 
+  test "with nil_items?: true a nil element passes the cast, as Ash's option says" do
+    # The build step refuses it before any request: each element must be a Transfer.
+    type = {:array, Transfer}
+    {:ok, constraints} = Ash.Type.init(type, nil_items?: true)
+    {:ok, cast} = Ash.Type.cast_input(type, [@transfer, nil], constraints)
+    assert {:ok, [%Transfer{}, nil]} = Ash.Type.apply_constraints(type, cast, constraints)
+  end
+
   test "a row action's list argument gives the same element path and value" do
     changeset = fn transfers ->
       Ash.Changeset.for_create(Wallet, :fund_many, %{ledger: 1, deposit: 0, transfers: transfers})
