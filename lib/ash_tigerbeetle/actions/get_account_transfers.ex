@@ -11,6 +11,9 @@ defmodule AshTigerBeetle.Actions.GetAccountTransfers do
         run AshTigerBeetle.Actions.GetAccountTransfers
       end
 
+  The entity `tigerbeetle_get_account_transfers` in the `actions` section declares such an action
+  with an argument for every filter field (see `AshTigerBeetle.Resource`).
+
   The action returns the matching Transfers as `AshTigerBeetle.Transfer` structs, oldest
   first (newest first with `:reversed`).
 

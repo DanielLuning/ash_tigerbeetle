@@ -231,6 +231,13 @@ gives the whole TigerBeetle Account of each record, with one lookup for all reco
 A generic action with one of the six read modules, `AshTigerBeetle.Actions.LookupAccounts`
 to `AshTigerBeetle.Actions.QueryTransfers`. It reads TigerBeetle and writes no row.
 
+**short form / long form**:
+The two ways to declare the generic action of a TigerBeetle operation. The short form is
+an entity of the extension in the `actions` section, for example
+`tigerbeetle_create_transfers :send_transfers`, which sets the return type, the run module
+and the operation's arguments. The long form is an Ash `action` that declares them by
+hand, with `run AshTigerBeetle.Actions.CreateTransfers`. Both give the same action.
+
 **formula**:
 An expression calculation over the Account calculation, for example
 `expr(account[:credits_posted] - account[:debits_posted])`. The application writes it.

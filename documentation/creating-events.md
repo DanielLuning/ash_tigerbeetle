@@ -260,7 +260,21 @@ at it.
 
 `AshTigerBeetle.Actions.CreateTransfers` and `AshTigerBeetle.Actions.CreateAccounts` are
 generic actions. They send a list argument in requests of the configured size (see
-"Size"), write no row and open no transaction:
+"Size"), write no row and open no transaction. Declare one in one line:
+
+```elixir
+actions do
+  tigerbeetle_create_transfers :send_transfers
+  tigerbeetle_create_accounts :open_accounts
+end
+```
+
+`tigerbeetle_create_transfers` adds the argument `transfers`, a list of
+`AshTigerBeetle.Transfer` that is never nil (an empty list sends nothing), the return type
+and the run module. It takes a `do` block with every option and entity of an Ash `action`,
+for example a `description`, a `prepare` or an argument of your own. It is the short form
+of this action. Write the action out when the list argument needs another name:
+`run {AshTigerBeetle.Actions.CreateTransfers, argument: :payouts}`.
 
 ```elixir
 action :send_transfers, {:array, AshTigerBeetle.CreateTransferResult} do

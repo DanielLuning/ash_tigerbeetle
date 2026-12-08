@@ -8,6 +8,9 @@ defmodule AshTigerBeetle.Actions.LookupAccounts do
         run AshTigerBeetle.Actions.LookupAccounts
       end
 
+  The entity `tigerbeetle_lookup_accounts` in the `actions` section is the short form of this
+  action (see `AshTigerBeetle.Resource`).
+
   The action takes one argument, `ids`, with the type `{:array, AshTigerBeetle.Type.ID}`.
   It returns one entry for each id, in the order of the ids:
 

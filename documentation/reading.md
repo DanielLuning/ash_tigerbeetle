@@ -261,10 +261,27 @@ the arguments that it uses:
 | `AshTigerBeetle.Actions.QueryTransfers` | `query_transfers` | Transfers by their fields |
 
 The results are `AshTigerBeetle.Account`, `AshTigerBeetle.Transfer` and
-`AshTigerBeetle.AccountBalance` structs. Declare `returns` on each action; the type is not
-checked.
+`AshTigerBeetle.AccountBalance` structs.
+
+Each operation has a short form, an entity in the `actions` section named after the
+operation:
+
+```elixir
+actions do
+  tigerbeetle_lookup_transfers :lookup_transfers
+  tigerbeetle_get_account_transfers :account_transfers
+  tigerbeetle_query_accounts :find_accounts
+end
+```
+
+The entity sets the return type and the run module, and adds the operation's arguments
+with TigerBeetle's names (see "Filter arguments"). It takes a `do` block with every option
+and entity of an Ash `action`. The long form below declares the same action by hand;
+declare `returns` on it. The return type is not checked.
 
 ### Lookups by id
+
+`tigerbeetle_lookup_transfers :lookup_transfers` is the short form of:
 
 ```elixir
 action :lookup_transfers, {:array, AshTigerBeetle.Transfer} do
@@ -313,7 +330,25 @@ only 30 to give.
 ### Filter arguments
 
 The other four actions take one argument for each TigerBeetle filter field that they use,
-with the field's name:
+with the field's name.
+
+The short form declares every filter field of its operation with the field's base type.
+`limit` and, on the Account reads, `account_id` and `flags` are never nil and have no
+default: TigerBeetle returns nothing without them. The other fields may be `nil`, which is
+no filter. To give an argument a default, another type or `allow_nil?`, declare it again in
+the `do` block; it replaces the generated one:
+
+```elixir
+tigerbeetle_get_account_transfers :account_transfers do
+  argument :code, MyApp.TransferCode
+  argument :limit, :integer, allow_nil?: false, default: 100
+  argument :flags, {:array, :atom}, allow_nil?: false, default: [:debits, :credits]
+end
+```
+
+`MyApp.TransferCode` is an example: an `Ash.Type.NewType` of `:integer`.
+
+The long form declares only the arguments that it uses:
 
 ```elixir
 action :account_transfers, {:array, AshTigerBeetle.Transfer} do

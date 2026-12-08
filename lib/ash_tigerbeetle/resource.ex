@@ -48,6 +48,28 @@ defmodule AshTigerBeetle.Resource do
   number. An aggregate that a query adds at run time, with `Ash.Query.aggregate/5`, runs
   as SQL: over a value from TigerBeetle it fails.
 
+  It adds one entity for each TigerBeetle operation to Ash's `actions` section:
+  `tigerbeetle_create_accounts`, `tigerbeetle_create_transfers`,
+  `tigerbeetle_lookup_accounts`, `tigerbeetle_lookup_transfers`,
+  `tigerbeetle_get_account_transfers`, `tigerbeetle_get_account_balances`,
+  `tigerbeetle_query_accounts` and `tigerbeetle_query_transfers`. Each is the short form of
+  the generic action with the module of that operation (`AshTigerBeetle.Actions.*`):
+
+      actions do
+        tigerbeetle_create_transfers :send_transfers
+
+        tigerbeetle_get_account_transfers :account_transfers do
+          argument :limit, :integer, allow_nil?: false, default: 100
+        end
+      end
+
+  The entity sets `returns` and `run`, and adds the operation's arguments with
+  TigerBeetle's names: the list (`transfers`, `accounts` or `ids`), or each filter field
+  with its base type. An argument that TigerBeetle needs is never nil and has no default.
+  The `do` block takes every option and entity of an Ash `action`; an argument that it
+  declares again replaces the generated one. The long form, with `run` and the module,
+  stays for an action whose list argument has another name.
+
   It imports `AshTigerBeetle.Resource.Builtins`, so an action writes
   `change create_transfers(...)` and `change create_accounts(...)`. The import covers the
   whole resource module: a resource that defines its own `create_transfers/1` or

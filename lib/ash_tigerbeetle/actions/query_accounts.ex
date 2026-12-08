@@ -11,6 +11,9 @@ defmodule AshTigerBeetle.Actions.QueryAccounts do
         run AshTigerBeetle.Actions.QueryAccounts
       end
 
+  The entity `tigerbeetle_query_accounts` in the `actions` section declares such an action
+  with an argument for every filter field (see `AshTigerBeetle.Resource`).
+
   The action returns the matching Accounts as `AshTigerBeetle.Account` structs, oldest
   first (newest first with `flags: [:reversed]`). An empty list is a normal answer: no
   Account matched the filter.
