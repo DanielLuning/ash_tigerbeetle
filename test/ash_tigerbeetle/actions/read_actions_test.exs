@@ -7,6 +7,7 @@ defmodule AshTigerBeetle.Actions.ReadActionsTest do
   import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
 
   alias AshTigerBeetle.{Account, AccountBalance, ID, Transfer}
+  alias AshTigerBeetle.Error.AccountNotFound
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   defp run(action, args),
@@ -172,12 +173,13 @@ defmodule AshTigerBeetle.Actions.ReadActionsTest do
       history = account!(ledger, %TigerBeetlex.AccountFlags{history: true})
       missing = ID.generate()
 
-      assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Query.NotFound{} = not_found]}} =
+      assert {:error, %Ash.Error.Invalid{errors: [%AccountNotFound{} = not_found]}} =
                assert_tigerbeetle_calls([get_account_balances: 1, lookup_accounts: 1], fn ->
                  run(:balance_history, %{account_id: missing})
                end)
 
-      assert not_found.primary_key == %{id: missing}
+      assert not_found.account_id == missing
+      assert not_found.field == :account_id
 
       assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.InvalidArgument{} = error]}} =
                run(:balance_history, %{account_id: plain})

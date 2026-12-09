@@ -40,8 +40,9 @@ hd(wallets).account.credits_posted
   [Size](creating-events.md#size)).
 * A record whose attribute is `nil` gets `nil`.
 * An id that TigerBeetle does not know fails the whole read with one
-  `Ash.Error.Query.NotFound` for each missing id. Ash has no way to give an error to one
-  record of a read.
+  `AshTigerBeetle.Error.AccountNotFound` for each missing id. The error has the id
+  (`account_id`) and the attribute that gave it (`field`). Ash has no way to give an error
+  to one record of a read.
 * A zero `user_data_128`, `ledger` or `code` is `nil` in the result.
 
 ## Balances are your formulas
@@ -403,9 +404,9 @@ filter. To check that an Account exists, look it up.
 Account with the flag `history`. TigerBeetle gives an empty list in three cases: no
 Transfer matched, the Account has no `history` flag, or the Account does not exist. On an
 empty list the action sends one lookup to tell them apart: a missing Account gives
-`Ash.Error.Query.NotFound`, an Account without `history` gives an `InvalidArgument` on
-`account_id`. The option `check_empty: false` turns that lookup off, for a call that
-often matches nothing, such as a poll for new Transfers:
+`AshTigerBeetle.Error.AccountNotFound`, an Account without `history` gives an
+`InvalidArgument` on `account_id`. The option `check_empty: false` turns that lookup off,
+for a call that often matches nothing, such as a poll for new Transfers:
 
 ```elixir
 tigerbeetle_get_account_balances :balance_poll, check_empty: false

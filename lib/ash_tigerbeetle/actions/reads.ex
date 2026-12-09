@@ -164,7 +164,11 @@ defmodule AshTigerBeetle.Actions.Reads do
   defp check_empty(account_id) do
     case Client.lookup_accounts([ID.to_wire(account_id)]) do
       {:ok, []} ->
-        {:error, Ash.Error.Query.NotFound.exception(primary_key: %{id: account_id})}
+        {:error,
+         AshTigerBeetle.Error.AccountNotFound.exception(
+           account_id: account_id,
+           field: :account_id
+         )}
 
       {:ok, [%{flags: %{history: false}}]} ->
         {:error,

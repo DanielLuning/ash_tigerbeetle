@@ -21,7 +21,7 @@ defmodule AshTigerBeetle.Actions.LookupAccounts do
   An id that is in the list twice gets its Account twice. Make "only the found Accounts"
   with `Enum.reject(accounts, &is_nil/1)`. For a read that must fail when an Account is
   missing, check for `nil`, or use `AshTigerBeetle.Calculations.LookupAccount`, which gives
-  `Ash.Error.Query.NotFound`.
+  `AshTigerBeetle.Error.AccountNotFound`.
 
   The action sends `lookup_accounts` requests of at most
   `config :ash_tigerbeetle, :request_events_max` ids, one after another
