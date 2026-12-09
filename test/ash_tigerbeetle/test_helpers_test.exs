@@ -134,5 +134,20 @@ defmodule AshTigerBeetle.TestHelpersTest do
 
     assert error.left == %{lookup_accounts: 1}
     assert error.right == %{create_accounts: 1}
+
+    # The message says which side is which.
+    assert error.message =~ "The calls that ran (left): %{lookup_accounts: 1}"
+    assert error.message =~ "The expected calls (right): %{create_accounts: 1}"
+  end
+
+  test "assert_tigerbeetle_calls/2 refuses a name that is no operation, before the block runs" do
+    assert_raise ArgumentError, ~r/\[:lookup_account\] is no TigerBeetle operation/, fn ->
+      assert_tigerbeetle_calls([lookup_account: 1], fn -> flunk("the block ran") end)
+    end
+
+    # A count of 0 with a wrong name is refused too.
+    assert_raise ArgumentError, ~r/\[:create_transfer\] is no TigerBeetle operation/, fn ->
+      assert_tigerbeetle_calls([create_transfer: 0], fn -> :ok end)
+    end
   end
 end

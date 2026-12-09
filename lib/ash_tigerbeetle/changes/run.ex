@@ -2,7 +2,8 @@ defmodule AshTigerBeetle.Changes.Run do
   @moduledoc false
   # The shared run step of the Account change and the Transfer change, for one create or
   # one update: build the events from the written record, send one request, map the
-  # statuses. It also holds the run step of the two generic actions.
+  # statuses. It also holds the run step of the two generic create actions, which split
+  # their list into requests of the configured size.
 
   alias AshTigerBeetle.{Client, Error, Plan}
   alias AshTigerBeetle.Resource.Required
@@ -106,7 +107,8 @@ defmodule AshTigerBeetle.Changes.Run do
 
   @doc """
   The run step of the generic actions `AshTigerBeetle.Actions.CreateAccounts` and
-  `AshTigerBeetle.Actions.CreateTransfers`: one request for the list argument, no row.
+  `AshTigerBeetle.Actions.CreateTransfers`: the list argument in requests of at most
+  `request_events_max` events, with no linked chain cut, and no row.
   """
   def generic(kind, input, opts, tracer \\ nil) do
     Required.check!(input.resource, "the generic action #{inspect(action_module(kind))}")

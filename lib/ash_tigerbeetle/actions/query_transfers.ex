@@ -47,7 +47,8 @@ defmodule AshTigerBeetle.Actions.QueryTransfers do
   Before the send, the action refuses a filter for which TigerBeetle returns nothing, with
   an `Ash.Error.Changes.InvalidArgument` on the argument: a `limit` outside 1..8189, a
   `timestamp_min` after a `timestamp_max` that is not 0, or a timestamp above 2^63 - 1. A
-  value out of the range of its TigerBeetle field is refused in the same way.
+  value out of the range of its TigerBeetle field is refused in the same way. The error
+  has the value that the caller gave (`value`).
 
   Declare `returns` on the action. The type is not checked.
 

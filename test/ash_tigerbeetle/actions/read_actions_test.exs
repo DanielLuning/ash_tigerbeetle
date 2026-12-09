@@ -6,7 +6,7 @@ defmodule AshTigerBeetle.Actions.ReadActionsTest do
 
   import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
 
-  alias AshTigerBeetle.{Account, AccountBalance, ID, Transfer}
+  alias AshTigerBeetle.{Account, AccountBalance, ID, Transfer, Type}
   alias AshTigerBeetle.Error.AccountNotFound
   alias AshTigerBeetle.Test.Ledger.Wallet
 
@@ -185,6 +185,7 @@ defmodule AshTigerBeetle.Actions.ReadActionsTest do
                run(:balance_history, %{account_id: plain})
 
       assert error.field == :account_id
+      assert error.value == plain
       assert error.message =~ "no history flag"
 
       # An Account with history and no matching Transfer: a normal empty list.
@@ -244,11 +245,42 @@ defmodule AshTigerBeetle.Actions.ReadActionsTest do
             {%{flags: [:reversed]}, :flags, ":debits, :credits or both"},
             {%{timestamp_min: 5, timestamp_max: 4}, :timestamp_min, "after timestamp_max"},
             {%{account_id: nil}, :account_id, "is required"},
+            {%{account_id: Type.ID.from_integer(0)}, :account_id, "is the id 0"},
+            {%{account_id: 0}, :account_id, "is the id 0"},
+            {%{account_id: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"}, :account_id, "largest id"},
             {%{timestamp_min: 9_223_372_036_854_775_808}, :timestamp_min, "below 2^63"},
             {%{timestamp_max: 9_223_372_036_854_775_808}, :timestamp_max, "below 2^63"}
           ] do
         error = refused(:account_transfers, Map.merge(%{account_id: account}, args))
         assert {error.field, error.message =~ text} == {field, true}
+      end
+    end
+
+    test "the two ids that no Account has are refused for account_id only" do
+      for id <- [Type.ID.from_integer(0), Type.ID.from_integer(2 ** 128 - 1)] do
+        error = refused(:balance_history, %{account_id: id})
+        assert {error.field, error.value} == {:account_id, id}
+
+        # A lookup answers nil for such an id, as for each id that TigerBeetle does not
+        # know, and user_data_128 takes each value.
+        assert {:ok, [nil]} = run(:lookup_accounts, %{ids: [id]})
+        assert {:ok, _} = run(:find_accounts, %{user_data_128: id, limit: 1})
+      end
+    end
+
+    test "the error has the value that the caller gave" do
+      account = ID.generate()
+
+      for {action, args, field, value} <- [
+            {:account_transfers, %{account_id: account, limit: 8190}, :limit, 8190},
+            {:account_transfers, %{account_id: account, flags: [:reversed]}, :flags, [:reversed]},
+            {:account_transfers, %{account_id: account, timestamp_min: 5, timestamp_max: 4},
+             :timestamp_min, 5},
+            {:find_accounts, %{code: -1}, :code, -1}
+          ] do
+        error = refused(action, args)
+        assert {error.field, error.value} == {field, value}
+        assert Exception.message(error) =~ inspect(value)
       end
     end
 

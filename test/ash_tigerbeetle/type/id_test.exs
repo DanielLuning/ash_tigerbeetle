@@ -79,9 +79,20 @@ defmodule AshTigerBeetle.Type.IDTest do
     end
   end
 
+  test "a string or an integer that is not an id is refused with a message that says what an id is" do
+    # A text of 16 characters has 16 bytes, as a raw binary has: it gets the same text
+    # first, then the sentence on the byte order.
+    for input <- ["order-42", "order-2026-00042", "abc", String.duplicate("g", 36), -1, @max + 1] do
+      assert {:error, message: message} = ID.cast_input(input, [])
+      assert message =~ "must be a TigerBeetle id: a UUID string"
+      assert message =~ "or an integer from 0 to 2^128 - 1"
+    end
+  end
+
   test "a raw 16-byte binary is refused with a message; other types are refused" do
     assert {:error, message} = cast(:crypto.strong_rand_bytes(16))
     assert inspect(message) =~ "byte order"
+    assert inspect(message) =~ "must be a TigerBeetle id"
 
     for other <- [1.0, :atom, ~c"charlist", %{}, [], Decimal.new(1)] do
       assert {:error, _} = cast(other)

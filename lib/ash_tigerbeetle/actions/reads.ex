@@ -8,10 +8,11 @@ defmodule AshTigerBeetle.Actions.Reads do
   #     field with no argument, or with nil, is 0: no filter on that field (TigerBeetle's
   #     rule). The flags are one argument `flags`, a list of atoms.
   #   * Before the send, a filter that TigerBeetle's rules make always empty is refused
-  #     with an InvalidArgument on the argument: no or a zero limit, no account_id, no
-  #     debits or credits flag, timestamp_min after timestamp_max, a timestamp bound above
-  #     2^63 - 1 (TigerBeetle timestamps are below 2^63). So is a limit above
-  #     the most results that one reply of the client holds.
+  #     with an InvalidArgument on the argument: no or a zero limit, no account_id, an
+  #     account_id of 0 or 2^128 - 1 (no Account can have either id), no debits or credits
+  #     flag, timestamp_min after timestamp_max, a timestamp bound above 2^63 - 1
+  #     (TigerBeetle timestamps are below 2^63). So is a limit above the most results that
+  #     one reply of the client holds. The error has the value that the caller gave.
 
   alias AshTigerBeetle.{Client, Read}
   alias AshTigerBeetle.Resource.Required
@@ -30,6 +31,11 @@ defmodule AshTigerBeetle.Actions.Reads do
   # The largest timestamp bound for which TigerBeetle 0.17.9 can return a record: its
   # timestamps are below 2^63, and a bound above that makes the filter always empty.
   @timestamp_max Bitwise.bsl(1, 63) - 1
+
+  # The two ids that no Account can have: TigerBeetle 0.17.9 answers a create with
+  # id_must_not_be_zero and id_must_not_be_int_max, and a read with either id is empty.
+  @id_zero <<0::128>>
+  @id_max <<Bitwise.bsl(1, 128) - 1::128>>
 
   @fields %{
     account: [
@@ -72,9 +78,6 @@ defmodule AshTigerBeetle.Actions.Reads do
 
   @doc "The read action modules, each with its TigerBeetle operation."
   def operations, do: @operations
-
-  @doc "The most results that one reply of the client holds."
-  def reply_max, do: @reply_max
 
   @doc "The filter of an operation: :account, :query, or nil for a lookup."
   def filter(op) when op in [:get_account_transfers, :get_account_balances], do: :account
@@ -179,6 +182,7 @@ defmodule AshTigerBeetle.Actions.Reads do
         {:error,
          InvalidArgument.exception(
            field: :account_id,
+           value: account_id,
            message:
              "the Account has no history flag, so TigerBeetle keeps no balances for it and " <>
                "get_account_balances is always empty. The flag is set when the Account is " <>
@@ -208,7 +212,7 @@ defmodule AshTigerBeetle.Actions.Reads do
     Enum.reduce_while(fields, {:ok, %{}}, fn {name, kind}, {:ok, acc} ->
       case value(kind, Map.get(arguments, name)) do
         {:ok, value} -> {:cont, {:ok, Map.put(acc, name, value)}}
-        {:error, message} -> {:halt, {:error, invalid(name, message)}}
+        {:error, message} -> {:halt, {:error, invalid(name, message, Map.get(arguments, name))}}
       end
     end)
   end
@@ -259,20 +263,38 @@ defmodule AshTigerBeetle.Actions.Reads do
     cond do
       filter == :account and values.account_id == nil ->
         {:error,
-         invalid(:account_id, "is required: TigerBeetle returns nothing for Account id 0")}
+         invalid(:account_id, "is required: TigerBeetle returns nothing for Account id 0", nil)}
+
+      filter == :account and ID.to_wire(values.account_id) == @id_zero ->
+        {:error,
+         invalid(
+           :account_id,
+           "is the id 0: no Account can have it, so TigerBeetle returns nothing",
+           values.account_id
+         )}
+
+      filter == :account and ID.to_wire(values.account_id) == @id_max ->
+        {:error,
+         invalid(
+           :account_id,
+           "is the largest id, 2^128 - 1: no Account can have it, so TigerBeetle returns nothing",
+           values.account_id
+         )}
 
       filter == :account and not Enum.any?([:debits, :credits], &(&1 in values.flags)) ->
         {:error,
          invalid(
            :flags,
-           "must hold :debits, :credits or both: TigerBeetle returns nothing without them"
+           "must hold :debits, :credits or both: TigerBeetle returns nothing without them",
+           values.flags
          )}
 
       values.timestamp_max != 0 and values.timestamp_min > values.timestamp_max ->
         {:error,
          invalid(
            :timestamp_min,
-           "is after timestamp_max (#{values.timestamp_max}): TigerBeetle returns nothing"
+           "is after timestamp_max (#{values.timestamp_max}): TigerBeetle returns nothing",
+           values.timestamp_min
          )}
 
       true ->
@@ -280,7 +302,8 @@ defmodule AshTigerBeetle.Actions.Reads do
     end
   end
 
-  defp invalid(field, message), do: InvalidArgument.exception(field: field, message: message)
+  defp invalid(field, message, value),
+    do: InvalidArgument.exception(field: field, message: message, value: value)
 
   defp to_struct(:account, values) do
     %TigerBeetlex.AccountFilter{
