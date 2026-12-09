@@ -19,6 +19,10 @@ defmodule AshTigerBeetle.Type.ID do
       little-endian, `Ecto.UUID` bytes are big-endian). Use `from_wire/1` for tigerbeetlex
       bytes.
 
+  A value that is not an id is refused with a message that says what an id is. A text of
+  exactly 16 characters has 16 bytes, so the type cannot tell it from a raw binary: its
+  message says what an id is and also names the byte order.
+
   The full range is allowed, including 0 and 2^128 - 1. TigerBeetle refuses them where they
   are wrong, with its own statuses.
   """
@@ -47,11 +51,14 @@ defmodule AshTigerBeetle.Type.ID do
   def cast_input(nil, _), do: {:ok, nil}
   def cast_input(value, _) when is_binary(value) and byte_size(value) == 36, do: parse(value)
 
+  # The type cannot tell a text of 16 characters (an order number) from 16 raw bytes, so
+  # the message is for both: what an id is, and why raw bytes are refused.
   def cast_input(<<_::binary-size(16)>>, _) do
     {:error,
      message:
-       "a 16-byte binary has no known byte order; use AshTigerBeetle.Type.ID.from_wire/1 " <>
-         "for tigerbeetlex bytes or a UUID string"}
+       @not_an_id <>
+         ". A value of 16 bytes can also be a raw binary, which has no known byte order: " <>
+         "use AshTigerBeetle.Type.ID.from_wire/1 for tigerbeetlex bytes"}
   end
 
   def cast_input(value, _) when is_integer(value) and value >= 0 and value <= @max,
