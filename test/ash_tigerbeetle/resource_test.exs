@@ -1164,11 +1164,13 @@ defmodule AshTigerBeetle.ResourceTest do
       end
     end
 
+    # The count helper is outside assert_raise: inside, the raise would skip its check,
+    # and "before any request" would have no proof.
     defp refused(block, fun) do
       error =
-        assert_raise Ash.Error.Unknown, fn ->
-          AshTigerBeetle.Test.assert_tigerbeetle_calls([], fun)
-        end
+        AshTigerBeetle.Test.assert_tigerbeetle_calls([], fn ->
+          assert_raise Ash.Error.Unknown, fun
+        end)
 
       message = Exception.message(error)
       assert message =~ "NoExtension uses #{block}, but the resource does not list"
@@ -1207,6 +1209,61 @@ defmodule AshTigerBeetle.ResourceTest do
       refused("the calculation AshTigerBeetle.Calculations.LookupAccount", fn ->
         Ash.load(row, :account)
       end)
+    end
+
+    # A resource can get the extension from a Spark fragment. The check reads the
+    # extensions of the resource, which hold those of its fragments.
+    defmodule ReadsFragment do
+      use Spark.Dsl.Fragment, of: Ash.Resource, extensions: [AshTigerBeetle.Resource]
+
+      actions do
+        tigerbeetle_lookup_accounts :lookup
+      end
+    end
+
+    defmodule ByFragment do
+      use Ash.Resource,
+        domain: AshTigerBeetle.ResourceTest.Domain,
+        data_layer: Ash.DataLayer.Ets,
+        fragments: [AshTigerBeetle.ResourceTest.ReadsFragment],
+        validate_domain_inclusion?: false
+
+      attributes do
+        attribute :id, AshTigerBeetle.Type.ID, primary_key?: true, allow_nil?: false
+      end
+
+      calculations do
+        calculate :account,
+                  AshTigerBeetle.Account,
+                  {AshTigerBeetle.Calculations.LookupAccount, account_id: :id}
+      end
+
+      actions do
+        defaults [:read]
+
+        create :plain do
+          accept [:id]
+        end
+      end
+    end
+
+    test "a resource that lists the extension in a fragment passes the check" do
+      id = AshTigerBeetle.ID.generate()
+
+      assert {:ok, [nil]} =
+               AshTigerBeetle.Test.assert_tigerbeetle_calls([lookup_accounts: 1], fn ->
+                 ByFragment
+                 |> Ash.ActionInput.for_action(:lookup, %{ids: [id]})
+                 |> Ash.run_action()
+               end)
+
+      # The calculation runs too: it sends its lookup, and TigerBeetle does not know the id.
+      row = Ash.create!(ByFragment, %{id: id}, action: :plain)
+
+      assert {:error, %Ash.Error.Invalid{errors: [%AshTigerBeetle.Error.AccountNotFound{}]}} =
+               AshTigerBeetle.Test.assert_tigerbeetle_calls([lookup_accounts: 1], fn ->
+                 Ash.load(row, :account)
+               end)
     end
   end
 
