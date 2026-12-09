@@ -243,6 +243,14 @@ an entity of the extension in the `actions` section, for example
 and the operation's arguments. The long form is an Ash `action` that declares them by
 hand, with `run AshTigerBeetle.Actions.CreateTransfers`. Both give the same action.
 
+**name type**:
+An Ash type that gives names to the integers of the `ledger` field or of a `code` field:
+`use AshTigerBeetle.Type.Ledger`, `AshTigerBeetle.Type.AccountCode` or
+`AshTigerBeetle.Type.TransferCode`, with `values: [name: integer]`. The value is a name or an
+integer. Ash holds the name, the database holds the integer, and an integer that has no name
+stays an integer. An Account `code` and a Transfer `code` have two types, because one integer
+means two things in the two fields.
+
 **formula**:
 An expression calculation over the Account calculation, for example
 `expr(account[:credits_posted] - account[:debits_posted])`. The application writes it.
