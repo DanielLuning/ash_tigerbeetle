@@ -104,6 +104,31 @@ defmodule AshTigerBeetle.ResourceTest do
       end
     end
 
+    test "a row change on another data layer gets the data layer error, also with transaction? false" do
+      error =
+        assert_raise Spark.Error.DslError, ~r/need the AshPostgres data layer/, fn ->
+          compile(
+            on_layer(
+              Ash.DataLayer.Ets,
+              quote do
+                create :pay do
+                  transaction? false
+                  accept [:id, :ledger]
+
+                  change create_accounts(
+                           accounts: [
+                             [id: {:attribute, :id}, ledger: {:attribute, :ledger}, code: 1]
+                           ]
+                         )
+                end
+              end
+            )
+          )
+        end
+
+      assert error.path == [:actions, :pay]
+    end
+
     test "the error says what a resource with no row change may do" do
       error =
         assert_raise Spark.Error.DslError, fn ->
@@ -111,7 +136,7 @@ defmodule AshTigerBeetle.ResourceTest do
         end
 
       assert Exception.message(error) =~ "got: no data layer"
-      assert Exception.message(error) =~ "works on any data layer"
+      assert Exception.message(error) =~ "takes any data layer"
     end
 
     for layer <- [Ash.DataLayer.Ets, nil] do

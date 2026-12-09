@@ -24,7 +24,7 @@ by default, row locks and an exact u128 `numeric` column.
 
 ## Consequences
 
-- A user on SQLite, MySQL, ETS or Mnesia cannot use the changes in phase 1. They can use
-  the generic actions, the calculations and the aggregates.
+- A user on SQLite, MySQL, ETS or Mnesia cannot use the changes in phase 1. The generic
+  actions, the calculations and the aggregates take any data layer.
 - Lifting the restriction later needs the non-transactional path and its gap (an orphan
   Transfer when the row write fails).

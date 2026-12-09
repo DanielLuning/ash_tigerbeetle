@@ -263,7 +263,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     the Transfer change and the Account change need the AshPostgres data layer, got: #{got}. \
     Only a database transaction can roll back the row when TigerBeetle refuses an event, and \
     other data layers are not supported yet. A resource with no such change (generic actions, \
-    calculations, aggregates) works on any data layer, also with none.\
+    calculations, aggregates) takes any data layer, also with none.\
     """
   end
 
@@ -311,6 +311,10 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
       not Enum.any?(changes, &ours?/1) ->
         {:ok, action}
 
+      # First: the data layer decides whether the action can write a row at all.
+      Transformer.get_persisted(dsl, :data_layer) != AshPostgres.DataLayer ->
+        {:error, error(resource, action, data_layer_message(dsl))}
+
       action.type == :destroy ->
         {:error, error(resource, action, @destroy_message)}
 
@@ -324,9 +328,6 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
 
       Map.get(action, :transaction?) == false ->
         {:error, error(resource, action, @no_transaction_message)}
-
-      Transformer.get_persisted(dsl, :data_layer) != AshPostgres.DataLayer ->
-        {:error, error(resource, action, data_layer_message(dsl))}
 
       true ->
         changes

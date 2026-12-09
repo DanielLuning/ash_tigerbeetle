@@ -284,7 +284,7 @@ end
 ```
 
 A resource that only has generic actions writes no row, so it needs no data layer:
-`use Ash.Resource, extensions: [AshTigerBeetle.Resource]` is enough. A create or update
+a `use Ash.Resource` with your domain and `extensions: [AshTigerBeetle.Resource]` is enough. A create or update
 action with a Transfer change or an Account change needs AshPostgres.
 
 The action sends every Transfer in its list, between any Accounts. Unless the app means

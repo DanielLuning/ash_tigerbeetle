@@ -3,7 +3,8 @@
 TigerBeetle's documentation shows how to build common ledger patterns from its primitives:
 the eight coding recipes (<https://docs.tigerbeetle.com/coding/recipes/>) and the pages
 "Two-Phase Transfers" and "Linked Events". This project builds each of them as a user of
-ash_tigerbeetle builds them: Ash resources on AshPostgres, with the public API only.
+ash_tigerbeetle builds them: Ash resources on AshPostgres (two have no data layer, because
+they write no row), with the public API only.
 
 Read them. Each recipe is one resource in [`lib/recipes/`](lib/recipes/), short enough
 to read in one sitting, and one test file in [`test/recipes/`](test/recipes/) whose test
