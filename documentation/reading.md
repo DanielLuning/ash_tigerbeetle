@@ -47,6 +47,39 @@ hd(wallets).account.credits_posted
   to one record of a read.
 * A zero `user_data_128`, `ledger` or `code` is `nil` in the result.
 
+### A row with no Account
+
+One row whose id TigerBeetle does not know fails the read for each record of that read: a
+page, a load through a relationship, and a `tigerbeetle_*` aggregate of another parent in
+the same load. A missing Account is an error and not "no value", because in a ledger it is
+a data defect. A row has an id of no Account in these cases:
+
+* An action created the row without the Account change. The default of `tigerbeetle_id`
+  gives the row an id in each create action, also in one that creates no Account.
+* An update changed the id attribute (see
+  [The helper: `tigerbeetle_id`](ids.md#the-helper-tigerbeetle_id)).
+* The rows and the Accounts are not from the same data: another cluster, a database
+  restored from a backup, or a replica that was reset (`mix ash_tigerbeetle.reset`).
+* The application wrote the row itself and created the Account with a generic action,
+  and TigerBeetle refused the Account or the request was never sent.
+
+To find the rows, read them without the calculation and look up their ids. A lookup
+action gives `nil` for an id that TigerBeetle does not know, and no error.
+`:lookup_accounts` is a lookup action, for example
+`tigerbeetle_lookup_accounts :lookup_accounts`:
+
+```elixir
+wallets = Ash.read!(MyApp.Wallet)
+ids = Enum.map(wallets, & &1.account_id)
+
+{:ok, accounts} =
+  MyApp.Wallet
+  |> Ash.ActionInput.for_action(:lookup_accounts, %{ids: ids})
+  |> Ash.run_action()
+
+no_account = for {wallet, nil} <- Enum.zip(wallets, accounts), do: wallet
+```
+
 ## Balances are your formulas
 
 TigerBeetle stores four balance fields for each Account: `debits_pending`,
@@ -119,7 +152,9 @@ The value comes from TigerBeetle, so the database cannot filter or sort by it.
   fails. Use a `tigerbeetle_*` aggregate instead (see
   [Aggregates over Accounts](#aggregates-over-accounts)).
 
-To show the rows in balance order, read them and sort the list in Elixir.
+To show the rows in balance order, read them and sort the list in Elixir. With pages this
+orders one page only: the database gives the rows of a page in its own order, so a correct
+order by balance needs every row.
 
 ## Several Accounts for one row
 
@@ -196,6 +231,9 @@ The example assumes that `MyApp.CustomerAccount` has a formula `balance` of type
   of all records in one database query and their Accounts with one lookup, then computes
   the value as Ash computes the aggregate. The read policies of the related resource apply,
   as for an Ash aggregate, unless the aggregate has `authorize? false`.
+* An aggregate over no rows is `nil`, as in Ash, also a `tigerbeetle_sum`. `nil` sorts
+  before each number in Elixir. Give a total `default: 0`:
+  `tigerbeetle_sum :total_balance, :accounts, :balance, type: :integer, default: 0`.
 * No data layer has the value, so Ash refuses a filter or a sort by the aggregate with a
   clear error.
 * Each load reads every related row into memory. The cost grows with the number of
@@ -216,9 +254,14 @@ The example assumes that `MyApp.CustomerAccount` has a formula `balance` of type
   Accounts twice when it runs with authorization. Ash shares a relationship that a
   calculation needs with the query's own load of it only when the read has
   `authorize?: false`. To read the rows once, load the relationship and compute the total
-  from the loaded rows, or read with `authorize?: false` where that is allowed.
-* An aggregate that a query adds at run time, with `Ash.Query.aggregate/5`, runs as SQL,
-  so over a TigerBeetle value it fails.
+  from the loaded rows, or read with `authorize?: false` where that is allowed. A third
+  way: read with `load(accounts: [:balance])`, then call
+  `Ash.load!(customers, :total_balance, reuse_values?: true)`. The aggregate then uses the
+  loaded rows, with no database query and no lookup.
+* An aggregate that a query adds at run time, with `Ash.Query.aggregate/5` or a function
+  such as `Ash.sum/3`, runs as SQL, so over a TigerBeetle value it fails. The error is an
+  `Ash.Error.Unknown` with this text:
+  `function AshTigerBeetle.Calculations.LookupAccount.expression/2 is undefined or private`.
 
 The resource warns when it compiles:
 
@@ -249,6 +292,10 @@ change create_accounts(
 Then a query action finds the records of a row in TigerBeetle, with no database (see
 [the query actions](#find-records-by-their-fields)). The extension does not keep the two in
 step: a back-reference is a value that you write when you create the record.
+
+A `nil` back-reference is no filter. A query with `user_data_128: nil` does not find "the
+records with no row": it returns the records of every row, up to `limit`. Check the value
+before the call, or declare the argument again with `allow_nil?: false`.
 
 ## The read actions
 
@@ -368,6 +415,25 @@ end
 
 `:wallet_id` and `MyApp.Preparations.WalletAccount` are examples. The read still refuses a
 call without `account_id` before the send.
+
+A preparation module for a generic action must say that it takes an `Ash.ActionInput`.
+Without `supports/1`, Ash refuses the module when the action runs ("Attempted to supply an
+Ash.ActionInput to ..., but it does not support that subject"):
+
+```elixir
+defmodule MyApp.Preparations.WalletAccount do
+  use Ash.Resource.Preparation
+
+  @impl true
+  def supports(_opts), do: [Ash.ActionInput]
+
+  @impl true
+  def prepare(input, _opts, _context) do
+    wallet = Ash.get!(MyApp.Wallet, Ash.ActionInput.get_argument(input, :wallet_id))
+    Ash.ActionInput.set_argument(input, :account_id, wallet.account_id)
+  end
+end
+```
 
 The long form declares only the arguments that it uses:
 
@@ -489,6 +555,36 @@ no_row = Enum.reject(transfers, &(&1.id in rows))
 Read the Transfers page by page for a time range that you choose. This only reports:
 TigerBeetle cannot delete a Transfer, and what to do with one that has no row, for example
 a Transfer back, is a decision of your application.
+
+## A read has no timeout
+
+A read sends its request and waits for the answer of TigerBeetle with no timeout, as a
+create does. The TigerBeetle client does not give up and reports no network error. While
+no replica answers (the cluster is down, or the address or the cluster id is wrong), the
+call does not return and gives no error. This applies to the Account calculation, the
+formulas and aggregates over it, and the read actions. The extension has no timeout
+option for a read.
+
+To limit how long a caller waits, for example a web request, run the read in a task and
+stop the task after a time:
+
+```elixir
+task = Task.async(fn -> MyApp.Wallet |> Ash.Query.load(:account) |> Ash.read() end)
+
+case Task.yield(task, 2_000) || Task.shutdown(task, :brutal_kill) do
+  {:ok, result} -> result
+  nil -> {:error, :tigerbeetle_did_not_answer}
+end
+```
+
+`:tigerbeetle_did_not_answer` is an example.
+
+* This frees the caller only. The client cannot cancel a request: it keeps the request
+  until TigerBeetle answers.
+* A read stores nothing, so a read that the caller left has no effect.
+* Do not limit a create in this way without a plan for the retry. A create that the caller
+  left has an unknown outcome; send it again with the same ids (see
+  [Store the id before the send](ids.md#store-the-id-before-the-send)).
 
 ## Tests
 

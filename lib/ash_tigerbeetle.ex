@@ -20,14 +20,31 @@ defmodule AshTigerBeetle do
     * `AshTigerBeetle.Resource` - the extension a resource lists;
     * `tigerbeetle_id` - an id attribute in the `attributes` section, added by the extension;
     * `AshTigerBeetle.Resource.Builtins` - `create_accounts/1` and `create_transfers/1`, which
-      the extension imports for `change` in an action;
+      the extension imports for `change` in an action, and `lookup_account/1` for a
+      calculation;
     * `AshTigerBeetle.Changes.CreateAccounts` and `AshTigerBeetle.Changes.CreateTransfers` -
       create Accounts and Transfers in a create or update action, inside its
       database transaction;
     * `AshTigerBeetle.Actions.CreateAccounts` and `AshTigerBeetle.Actions.CreateTransfers` -
       generic actions that create Accounts and Transfers from a list, with no row;
+    * `AshTigerBeetle.Calculations.LookupAccount` - a calculation that gives the TigerBeetle
+      Account of each record; a balance is a formula over it;
+    * `tigerbeetle_count`, `tigerbeetle_sum` and the other `tigerbeetle_*` entities in the
+      `aggregates` section - aggregates over a value from TigerBeetle;
+    * `AshTigerBeetle.Actions.LookupAccounts`, `AshTigerBeetle.Actions.LookupTransfers`,
+      `AshTigerBeetle.Actions.GetAccountTransfers`, `AshTigerBeetle.Actions.GetAccountBalances`,
+      `AshTigerBeetle.Actions.QueryAccounts` and `AshTigerBeetle.Actions.QueryTransfers` -
+      generic actions that read from TigerBeetle;
+    * `tigerbeetle_create_transfers`, `tigerbeetle_lookup_accounts` and the other entities in
+      the `actions` section - the short form of each generic action;
     * `AshTigerBeetle.Account` and `AshTigerBeetle.Transfer` - typed structs for list
-      arguments;
+      arguments and for the records that a read returns; `AshTigerBeetle.AccountBalance` -
+      one entry of the balance history of an Account;
+    * `AshTigerBeetle.CreateAccountResult` and `AshTigerBeetle.CreateTransferResult` - the
+      result of each created event;
+    * `AshTigerBeetle.Error.CreateAccount`, `AshTigerBeetle.Error.CreateTransfer`,
+      `AshTigerBeetle.Error.AccountNotFound`, `AshTigerBeetle.Error.Client` and
+      `AshTigerBeetle.Error.BulkNotSupported` - the errors;
     * `AshTigerBeetle.Type.ID` and `AshTigerBeetle.Type.Amount` - the u128 types;
     * `AshTigerBeetle.Client` - the one shared TigerBeetle client;
     * `AshTigerBeetle.Test` - test helpers;

@@ -99,6 +99,16 @@ defmodule AshTigerBeetle.Resource do
     * refuses the Ash templates `arg/1` and `tenant/0` as the source of a field: an
       argument has one form, `{:argument, name}`, and a function reads the tenant;
     * warns about a static flag list that TigerBeetle must refuse;
+    * checks each generic action of a TigerBeetle operation, in the short form and in the
+      long form: for a create, the list argument, its type and the options; for a read, the
+      argument names, their types and the required arguments. It warns about an argument
+      whose name looks like a filter field with a typo;
+    * checks that the `account_id` option of the Account calculation
+      (`AshTigerBeetle.Calculations.LookupAccount`) names an attribute of the type
+      `AshTigerBeetle.Type.ID`, and makes the calculation `filterable? false` and
+      `sortable? false`;
+    * warns about a formula over the Account calculation that Ash can filter or sort by;
+    * changes each `tigerbeetle_*` aggregate into a calculation with the same name;
     * warns about an Ash aggregate, or an inline aggregate in a formula, that reads a value
       from TigerBeetle, and names the `tigerbeetle_*` entity to use;
     * warns about a `tigerbeetle_*` aggregate that reads no value from TigerBeetle, or whose
