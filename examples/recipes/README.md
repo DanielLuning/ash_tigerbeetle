@@ -3,7 +3,8 @@
 TigerBeetle's documentation shows how to build common ledger patterns from its primitives:
 the eight coding recipes (<https://docs.tigerbeetle.com/coding/recipes/>) and the pages
 "Two-Phase Transfers" and "Linked Events". This project builds each of them as a user of
-ash_tigerbeetle builds them: Ash resources on AshPostgres, with the public API only.
+ash_tigerbeetle builds them: Ash resources on AshPostgres (two have no data layer, because
+they write no row), with the public API only.
 
 Read them. Each recipe is one resource in [`lib/recipes/`](lib/recipes/), short enough
 to read in one sitting, and one test file in [`test/recipes/`](test/recipes/) whose test
@@ -60,15 +61,16 @@ In every recipe, the shape is the same:
 | A `timeout` | [`Hold`](lib/recipes/hold.ex), [`RateLimit`](lib/recipes/rate_limit.ex) |
 | Balancing Transfers and `AMOUNT_MAX` | [`AccountClosing`](lib/recipes/account_closing.ex), [`CheckedTransfer`](lib/recipes/checked_transfer.ex), [`BoundedPayment`](lib/recipes/bounded_payment.ex), [`JournalEntry`](lib/recipes/journal_entry.ex) |
 | A generic action (no row) and its results | [`RateLimit`](lib/recipes/rate_limit.ex), [`LinkedBatch`](lib/recipes/linked_batch.ex) |
-| The short form of a generic action | [`Hold`](lib/recipes/hold.ex) (`tigerbeetle_lookup_transfers`) |
+| The short form of a generic action | [`Hold`](lib/recipes/hold.ex) (`tigerbeetle_lookup_transfers`), [`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex) (`tigerbeetle_create_transfers`, on a resource with no data layer) |
 | State read back from TigerBeetle | [`Hold`](lib/recipes/hold.ex) (the `status` calculation) |
 | Account references as `belongs_to` with a foreign key | every recipe with a row |
 | `default_accept` | [`CurrencyExchange`](lib/recipes/currency_exchange.ex), [`AccountClosing`](lib/recipes/account_closing.ex), [`ConditionalPayment`](lib/recipes/conditional_payment.ex), [`CheckedTransfer`](lib/recipes/checked_transfer.ex), [`BoundedPayment`](lib/recipes/bounded_payment.ex) |
 | Retries with the same ids | [`CurrencyExchange`](lib/recipes/currency_exchange.ex) (after the row was saved), [`Hold`](lib/recipes/hold.ex) (after the row rolled back) |
 
-[`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex) have no data layer, because a request writes no row. The
-extension needs AshPostgres, so these two write the long form of the generic action
-(`action ... run AshTigerBeetle.Actions.CreateTransfers`).
+[`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex)
+have no data layer, because a request writes no row. A resource whose actions save no row
+takes any data layer, also none, so these two use the short form of
+the generic action (`tigerbeetle_create_transfers :create_transfers`).
 
 The library does not depend on this project, and `mix test` in the root does not run it.
 CI runs it in its own job.

@@ -78,8 +78,11 @@ defmodule AshTigerBeetle.Resource do
 
   When the resource compiles, it:
 
-    * refuses a resource whose data layer is not AshPostgres: only a database
-      transaction can roll back the row when TigerBeetle refuses an event;
+    * refuses an action that saves a row and creates Accounts or Transfers (a create or
+      update action that calls `create_accounts` or `create_transfers`) when the data layer is
+      not AshPostgres: only a database transaction can roll back the row when TigerBeetle
+      refuses an event. A resource with no such action takes any data layer, also none: the
+      generic actions write no row, and the calculations and aggregates read;
     * checks the options of every `AshTigerBeetle.Changes.CreateAccounts` and
       `AshTigerBeetle.Changes.CreateTransfers` change and compiles their field plans, so an
       unknown field, a missing `id`, a missing attribute or argument, or an id attribute

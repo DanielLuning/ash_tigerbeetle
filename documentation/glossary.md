@@ -132,7 +132,10 @@ client is one session with the cluster.
 An Ash module that declares attributes, actions, calculations and a data layer.
 
 **data layer**:
-The module that stores the records of a resource. The extension needs AshPostgres.
+The module that stores the records of a resource. An action that saves a row and creates
+Accounts or Transfers in the same action (a create or update action with the Transfer
+change or the Account change) needs AshPostgres. A resource with no such action takes any
+data layer, also none.
 
 **action**:
 A named operation on a resource: create, read, update, destroy, or generic.
@@ -217,7 +220,9 @@ The value that an Ash caller gives with `tenant:`. AshPostgres turns it into a c
 
 **row action**:
 A create action or an update action. It writes a row of the resource, in contrast to a
-generic action, which writes none.
+generic action, which writes none. With the Transfer change or the Account change it also
+sends to TigerBeetle, inside the same database transaction. See "A row action or a generic
+action" in the creating guide.
 
 **the Transfer change / the Account change**:
 The changes `AshTigerBeetle.Changes.CreateTransfers` and

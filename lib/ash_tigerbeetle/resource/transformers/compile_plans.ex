@@ -1,7 +1,8 @@
 defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   @moduledoc false
-  # Refuses every data layer but AshPostgres, compiles the field plan of each Account and
-  # Transfer change into its options, so that an error in a spec stops the build and the run
+  # Refuses a create or update action with an Account change or a Transfer change on every
+  # data layer but AshPostgres (a resource with no such change takes any data layer, also
+  # none), compiles the field plan of each Account and Transfer change into its options, so that an error in a spec stops the build and the run
   # step reads a finished plan, and declares the record metadata the changes put on each
   # action with a change. It also checks the generic read actions and the Account
   # calculations.
@@ -69,8 +70,7 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
   def transform(dsl) do
     resource = Transformer.get_persisted(dsl, :module)
 
-    with :ok <- check_data_layer(dsl, resource),
-         :ok <- refuse_global_changes(dsl, resource),
+    with :ok <- refuse_global_changes(dsl, resource),
          {:ok, dsl} <- compile_calculations(dsl, resource),
          {:ok, dsl} <- compile_aggregates(dsl, resource) do
       dsl
@@ -249,23 +249,23 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     end
   end
 
-  defp check_data_layer(dsl, resource) do
-    case Transformer.get_persisted(dsl, :data_layer) do
-      AshPostgres.DataLayer ->
-        :ok
+  # Only a database transaction can roll back the row when TigerBeetle refuses an event, so
+  # the actions that write a row need AshPostgres. The generic actions write no row, and
+  # the calculations and aggregates read: they take any data layer.
+  defp data_layer_message(dsl) do
+    got =
+      case Transformer.get_persisted(dsl, :data_layer) do
+        Ash.DataLayer.Simple -> "no data layer"
+        other -> inspect(other)
+      end
 
-      other ->
-        {:error,
-         DslError.exception(
-           module: resource,
-           path: [:data_layer],
-           message: """
-           AshTigerBeetle.Resource needs the AshPostgres data layer, got: #{inspect(other)}.
-           Only a database transaction can roll back the row when TigerBeetle refuses an event.
-           Other data layers are not supported yet.
-           """
-         )}
-    end
+    """
+    this action saves a row and creates Accounts or Transfers in TigerBeetle (it calls \
+    `create_accounts` or `create_transfers`). Such an action needs the AshPostgres data \
+    layer, got: #{got}. Only a database transaction can roll back the row when TigerBeetle \
+    refuses an event, and other data layers are not supported yet. An action that saves no \
+    row (a generic action, for example) takes any data layer, also none.\
+    """
   end
 
   defp compile_action(dsl, resource, %{type: :action, run: {module, opts}} = action)
@@ -311,6 +311,10 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
     cond do
       not Enum.any?(changes, &ours?/1) ->
         {:ok, action}
+
+      # First: the data layer decides whether the action can write a row at all.
+      Transformer.get_persisted(dsl, :data_layer) != AshPostgres.DataLayer ->
+        {:error, error(resource, action, data_layer_message(dsl))}
 
       action.type == :destroy ->
         {:error, error(resource, action, @destroy_message)}

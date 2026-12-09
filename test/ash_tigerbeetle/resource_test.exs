@@ -13,20 +13,148 @@ defmodule AshTigerBeetle.ResourceTest do
     )
   end
 
-  test "a resource on another data layer does not compile" do
-    assert_raise Spark.Error.DslError, ~r/needs the AshPostgres data layer/, fn ->
-      compile(
-        quote do
-          use Ash.Resource,
-            domain: nil,
-            data_layer: Ash.DataLayer.Ets,
-            extensions: [AshTigerBeetle.Resource]
+  # The data layer matters for a row change only: only a database transaction can roll back
+  # the row when TigerBeetle refuses an event. A resource with no row change takes any data
+  # layer, also none.
+  describe "the data layer" do
+    defp on_layer(layer, actions) do
+      options =
+        [domain: nil, extensions: [AshTigerBeetle.Resource]] ++
+          if(layer, do: [data_layer: layer], else: [])
 
-          attributes do
-            uuid_primary_key :id
-          end
+      quote do
+        use Ash.Resource, unquote(options)
+
+        attributes do
+          tigerbeetle_id :id, primary_key?: true
+          attribute :ledger, :integer, allow_nil?: false, public?: true
         end
-      )
+
+        actions do
+          unquote(actions)
+        end
+      end
+    end
+
+    @row_changes [
+      {"the Transfer change in a create action",
+       quote(
+         do:
+           create :pay do
+             accept [:id, :ledger]
+
+             change create_transfers(
+                      transfers: [
+                        [
+                          id: {:attribute, :id},
+                          debit_account_id: 1,
+                          credit_account_id: 2,
+                          amount: 1,
+                          ledger: {:attribute, :ledger},
+                          code: 1
+                        ]
+                      ]
+                    )
+           end
+       ), :pay},
+      {"the Account change in a create action",
+       quote(
+         do:
+           create :open do
+             accept [:id, :ledger]
+
+             change create_accounts(
+                      accounts: [
+                        [id: {:attribute, :id}, ledger: {:attribute, :ledger}, code: 1]
+                      ]
+                    )
+           end
+       ), :open},
+      {"the Transfer change in an update action",
+       quote(
+         do:
+           update :move do
+             require_atomic? false
+
+             change create_transfers(
+                      transfers: [
+                        [
+                          id: 7,
+                          debit_account_id: 1,
+                          credit_account_id: 2,
+                          amount: 1,
+                          ledger: {:attribute, :ledger},
+                          code: 1
+                        ]
+                      ]
+                    )
+           end
+       ), :move}
+    ]
+
+    for {label, action, name} <- @row_changes, layer <- [Ash.DataLayer.Ets, nil] do
+      test "#{label} on #{inspect(layer || :no_data_layer)} does not compile, and the error names the action" do
+        error =
+          assert_raise Spark.Error.DslError, ~r/needs the AshPostgres data layer/, fn ->
+            compile(on_layer(unquote(layer), unquote(Macro.escape(action))))
+          end
+
+        assert error.path == [:actions, unquote(name)]
+        assert Exception.message(error) =~ "roll back the row"
+      end
+    end
+
+    test "a row change on another data layer gets the data layer error, also with transaction? false" do
+      error =
+        assert_raise Spark.Error.DslError, ~r/needs the AshPostgres data layer/, fn ->
+          compile(
+            on_layer(
+              Ash.DataLayer.Ets,
+              quote do
+                create :pay do
+                  transaction? false
+                  accept [:id, :ledger]
+
+                  change create_accounts(
+                           accounts: [
+                             [id: {:attribute, :id}, ledger: {:attribute, :ledger}, code: 1]
+                           ]
+                         )
+                end
+              end
+            )
+          )
+        end
+
+      assert error.path == [:actions, :pay]
+    end
+
+    test "the error says what a resource with no row change may do" do
+      error =
+        assert_raise Spark.Error.DslError, fn ->
+          compile(on_layer(nil, unquote(Macro.escape(elem(hd(@row_changes), 1)))))
+        end
+
+      assert Exception.message(error) =~ "got: no data layer"
+      assert Exception.message(error) =~ "takes any data layer"
+    end
+
+    for layer <- [Ash.DataLayer.Ets, nil] do
+      test "the generic actions and a plain create compile on #{inspect(layer || :no_data_layer)}" do
+        compile(
+          on_layer(
+            unquote(layer),
+            quote do
+              tigerbeetle_create_transfers :send
+              tigerbeetle_get_account_transfers :account_transfers
+
+              create :plain do
+                accept [:id, :ledger]
+              end
+            end
+          )
+        )
+      end
     end
   end
 

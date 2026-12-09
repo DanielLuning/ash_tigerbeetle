@@ -13,6 +13,67 @@ uses.
 The examples write the changes with `create_transfers/1` and `create_accounts/1`. The
 extension imports them from `AshTigerBeetle.Resource.Builtins`.
 
+## A row action or a generic action
+
+The extension has two entry points. They are two different ways to use it, and each gives
+you different things.
+
+**A row action** works together with a transactional data layer (AshPostgres). It limits
+what you can do, and in return it does work for you:
+
+* The row and the TigerBeetle events succeed or fail together. When TigerBeetle refuses an
+  event, the transaction rolls back the row.
+* The row can hold the ids of what the action created. The action reads an id from the row
+  that the same transaction saves, so the id is recorded with the events. The extension
+  never chooses an id: you supply it.
+* The extension checks your field specs when the resource compiles, and it returns the
+  results of the events on the record.
+
+The limits: an action takes one Transfer change and one Account change, and the Transfer
+change comes last. Several Transfers go as one linked chain in one request. Only create and
+update actions can have them, and bulk actions are not supported.
+
+**A generic action** works with any data layer, or none. It is open: you send any list of
+Accounts or Transfers, with independent and linked events mixed, and you can read from
+TigerBeetle. The extension records nothing for you:
+
+* You decide where to save the ids of the Accounts and Transfers that you created. No row
+  exists unless you make one.
+* You read each result to see which events TigerBeetle stored, and you retry with the same
+  ids.
+* You keep any row of your own in step with the events. Nothing rolls back.
+
+```elixir
+# A row action: saves a row and sends the Transfer in the same database transaction.
+create :pay_out do
+  accept [:id, :amount]
+  change create_transfers(transfers: [[id: {:attribute, :id}, ...]])
+end
+
+# A generic action: sends Transfers from a list, and saves no row.
+tigerbeetle_create_transfers :send_transfers
+```
+
+`:pay_out` and `:send_transfers` are example names. `create_transfers` and
+`tigerbeetle_create_transfers` are names of the extension.
+
+| | Row action | Generic action |
+|---|---|---|
+| **What it does** | Saves a row and, in the same transaction, sends the events | Sends the events, or reads from TigerBeetle. It saves no row and opens no transaction |
+| **Data layer** | AshPostgres | Any, or none |
+| **Who records the ids** | The row, when you keep them in attributes | You |
+| **Input** | The row's attributes and arguments. Each TigerBeetle field has a source, for example `{:attribute, :id}` | A list argument of Transfers or Accounts, a list of ids, or filter fields |
+| **Success returns** | The saved row. The results of the events are in its metadata | A list with one result for each event |
+| **TigerBeetle refuses an event** | The action returns `{:error, _}`, and the row is rolled back | The refusal is one element of the list, and the action still returns `{:ok, results}`. Match each element: a stored event is an `AshTigerBeetle.CreateTransferResult`, a refused event is an `AshTigerBeetle.Error.CreateTransfer` |
+| **Several events** | One linked chain, in one request | Any list, in requests of at most `request_events_max` events. Independent events are allowed |
+| **Retry** | With the same ids. A failed action rolls back its row, so keep the ids in the caller | With the same ids |
+
+To choose, ask: must a row exist exactly when the events exist? If it must, for example a
+deposit with its wallet row, use a row action. If no row is involved, the events are
+independent, the list is longer than one request, or you read from TigerBeetle, use a
+generic action. A generic action leaves the records to you. See "Many events without a
+row".
+
 ## Results on the record
 
 When every event is stored, the record's metadata holds one result for each event, in
@@ -137,8 +198,10 @@ fields.
 ## The rollback needs the transaction of the action
 
 The changes call TigerBeetle inside the database transaction of the action. When
-TigerBeetle refuses an event, the action fails, and the transaction rolls back the row. Two
-Ash settings remove that rollback:
+TigerBeetle refuses an event, the action fails, and the transaction rolls back the row.
+This is why an action that saves a row and creates Accounts or Transfers needs the
+AshPostgres data layer. On a data layer with no transaction, such as ETS, the row stays
+(measured with ETS). Two Ash settings remove that rollback:
 
 * **`transaction? false` on the action** does not compile on an action with an
   AshTigerBeetle change. With no transaction, the row stays when TigerBeetle refuses an
@@ -283,6 +346,12 @@ action :send_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
 end
 ```
 
+A resource that only has generic actions saves no row, so it needs no data layer: a
+`use Ash.Resource` with your domain and `extensions: [AshTigerBeetle.Resource]` is enough.
+An action that saves a row and creates Accounts or Transfers in the same action needs
+AshPostgres, because only a database transaction can roll back the row when TigerBeetle
+refuses an event.
+
 The action sends every Transfer in its list, between any Accounts. Unless the app means
 to offer that, make the action private (`public? false` in its `do` block), so an API
 extension such as AshJsonApi or AshGraphql does not expose it, or guard it with a policy.
@@ -310,6 +379,11 @@ refused = for %AshTigerBeetle.Error.CreateTransfer{} = error <- results, do: err
 The action returns `{:error, _}` only when nothing was sent or the outcome is unknown; retry
 then with the same ids: a stored event answers `exists`, which is a success. A retry with
 new ids creates the stored events a second time.
+
+The action opens no transaction and records nothing: your app saves the ids of the
+Accounts and Transfers that it created, and keeps any row of its own in step with the
+events. The recipes in `examples/recipes` show a hold with a status that the app reads back
+from TigerBeetle.
 
 ## Size
 
