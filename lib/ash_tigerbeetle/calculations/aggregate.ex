@@ -188,54 +188,16 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
     )
   end
 
-  # Sorts by fields that are loaded. :asc puts nil last and :desc puts nil first, as
-  # Postgres does.
+  # Sorts by fields that are loaded, with the sort that Ash uses for records in memory, so
+  # each value is compared by its type (a DateTime by its instant, not by the order of its
+  # struct fields). :asc puts nil last and :desc puts nil first, as Postgres does. The call
+  # has no :domain option, so the sort loads nothing: it reads the values on the rows.
   defp sort(rows, []), do: rows
+  defp sort(rows, sort), do: Ash.Sort.runtime_sort(rows, Enum.map(sort, &normalize_sort/1))
 
-  defp sort(rows, sort) do
-    sort = Enum.map(sort, &normalize_sort/1)
-    Enum.sort(rows, fn a, b -> sorted?(a, b, sort) end)
-  end
-
+  # A declaration can give a field with no order (`sort :opened_at`), which means :asc.
   defp normalize_sort({name, order}), do: {name, order}
   defp normalize_sort(name), do: {name, :asc}
-
-  defp sorted?(_a, _b, []), do: true
-
-  defp sorted?(a, b, [{name, order} | rest]) do
-    case compare(Map.get(a, name), Map.get(b, name), order) do
-      :eq -> sorted?(a, b, rest)
-      :lt -> true
-      :gt -> false
-    end
-  end
-
-  defp compare(nil, nil, _order), do: :eq
-  defp compare(nil, _, order), do: if(nils_first?(order), do: :lt, else: :gt)
-  defp compare(_, nil, order), do: if(nils_first?(order), do: :gt, else: :lt)
-
-  defp compare(a, b, order) do
-    result = compare_values(a, b)
-    if descending?(order), do: flip(result), else: result
-  end
-
-  defp nils_first?(order), do: order in [:desc, :desc_nils_first, :asc_nils_first]
-  defp descending?(order), do: order in [:desc, :desc_nils_first, :desc_nils_last]
-
-  defp compare_values(%Decimal{} = a, b), do: Decimal.compare(a, b)
-  defp compare_values(a, %Decimal{} = b), do: Decimal.compare(a, b)
-
-  defp compare_values(a, b) do
-    cond do
-      a == b -> :eq
-      a < b -> :lt
-      true -> :gt
-    end
-  end
-
-  defp flip(:lt), do: :gt
-  defp flip(:gt), do: :lt
-  defp flip(:eq), do: :eq
 
   # The value of one aggregate over `rows`, as Ash computes it.
   defp value(rows, opts) do
@@ -287,8 +249,10 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
 
   defp fold(:sum, [%Decimal{} | _] = list), do: Enum.reduce(list, &Decimal.add(&2, &1))
   defp fold(:sum, list), do: Enum.sum(list)
-  defp fold(:min, list), do: Enum.min(list, &(compare_values(&1, &2) != :gt))
-  defp fold(:max, list), do: Enum.max(list, &(compare_values(&1, &2) != :lt))
+  # `Comp` is the comparison that Ash's sort uses. Erlang term order compares the fields of
+  # a struct in the order of their names, which is wrong for a Date or a DateTime.
+  defp fold(:min, list), do: Enum.min(list, Comp)
+  defp fold(:max, list), do: Enum.max(list, Comp)
 
   defp average([%Decimal{} | _] = list),
     do: Decimal.div(fold(:sum, list), length(list)) |> Decimal.to_float()
