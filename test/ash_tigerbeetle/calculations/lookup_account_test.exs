@@ -11,7 +11,7 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
 
   alias AshTigerBeetle.{Account, ID}
   alias AshTigerBeetle.Calculations.LookupAccount
-  alias AshTigerBeetle.Test.Ledger.Wallet
+  alias AshTigerBeetle.Test.Ledger.{Holder, Wallet}
 
   defp open!(ledger, from, deposit) do
     Wallet
@@ -111,6 +111,75 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
                missing |> Enum.map(&%{id: &1.account_id}) |> Enum.sort()
 
       assert Enum.all?(errors, &match?(%Ash.Error.Query.NotFound{}, &1))
+    end
+
+    test "a load through a has_many relationship sends one lookup for the rows of all parents" do
+      ledger = fresh_ledger()
+      from = account!(ledger)
+
+      holders =
+        for name <- ["first", "second"] do
+          holder = Ash.create!(Holder, %{name: name})
+
+          for deposit <- [1, 2] do
+            Wallet
+            |> Ash.Changeset.for_create(:open, %{
+              ledger: ledger,
+              deposit: deposit,
+              from_account_id: from
+            })
+            |> Ash.Changeset.force_change_attribute(:holder_id, holder.id)
+            |> Ash.create!()
+          end
+
+          holder
+        end
+
+      loaded =
+        assert_tigerbeetle_calls([lookup_accounts: 1], fn ->
+          Holder
+          |> Ash.Query.filter(id in ^Enum.map(holders, & &1.id))
+          |> Ash.Query.load(wallets: [:account])
+          |> Ash.read!()
+        end)
+
+      for holder <- loaded do
+        assert holder.wallets |> Enum.map(& &1.account.credits_posted) |> Enum.sort() == [1, 2]
+      end
+    end
+
+    test "a stream looks up once for each batch" do
+      ledger = fresh_ledger()
+      from = account!(ledger)
+      wallets = for deposit <- 1..5, do: open!(ledger, from, deposit)
+
+      credits =
+        assert_tigerbeetle_calls([lookup_accounts: 3], fn ->
+          Wallet
+          |> Ash.Query.filter(id in ^Enum.map(wallets, & &1.id))
+          |> Ash.Query.load(:account)
+          |> Ash.stream!(batch_size: 2, stream_with: :keyset)
+          |> Enum.map(& &1.account.credits_posted)
+        end)
+
+      assert Enum.sort(credits) == [1, 2, 3, 4, 5]
+    end
+
+    test "a load of a formula looks up again, unless it reuses the Accounts of the records" do
+      ledger = fresh_ledger()
+      from = account!(ledger)
+      wallet = Ash.load!(open!(ledger, from, 9), :account)
+
+      # The default: a load gives the current value, so it reads TigerBeetle again.
+      assert %Wallet{spendable: 9} =
+               assert_tigerbeetle_calls([lookup_accounts: 1], fn ->
+                 Ash.load!(wallet, :spendable)
+               end)
+
+      assert %Wallet{spendable: 9} =
+               assert_tigerbeetle_calls([], fn ->
+                 Ash.load!(wallet, :spendable, reuse_values?: true)
+               end)
     end
 
     test "a filter or a sort by the calculation or a formula is refused with a clear error" do
