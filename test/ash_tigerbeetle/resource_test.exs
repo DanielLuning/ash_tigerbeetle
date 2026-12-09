@@ -95,7 +95,7 @@ defmodule AshTigerBeetle.ResourceTest do
     for {label, action, name} <- @row_changes, layer <- [Ash.DataLayer.Ets, nil] do
       test "#{label} on #{inspect(layer || :no_data_layer)} does not compile, and the error names the action" do
         error =
-          assert_raise Spark.Error.DslError, ~r/need the AshPostgres data layer/, fn ->
+          assert_raise Spark.Error.DslError, ~r/needs the AshPostgres data layer/, fn ->
             compile(on_layer(unquote(layer), unquote(Macro.escape(action))))
           end
 
@@ -106,7 +106,7 @@ defmodule AshTigerBeetle.ResourceTest do
 
     test "a row change on another data layer gets the data layer error, also with transaction? false" do
       error =
-        assert_raise Spark.Error.DslError, ~r/need the AshPostgres data layer/, fn ->
+        assert_raise Spark.Error.DslError, ~r/needs the AshPostgres data layer/, fn ->
           compile(
             on_layer(
               Ash.DataLayer.Ets,

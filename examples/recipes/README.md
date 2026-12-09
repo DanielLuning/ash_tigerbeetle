@@ -68,8 +68,8 @@ In every recipe, the shape is the same:
 | Retries with the same ids | [`CurrencyExchange`](lib/recipes/currency_exchange.ex) (after the row was saved), [`Hold`](lib/recipes/hold.ex) (after the row rolled back) |
 
 [`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex)
-have no data layer, because a request writes no row. A resource with no Transfer change
-and no Account change takes any data layer, also none, so these two use the short form of
+have no data layer, because a request writes no row. A resource whose actions save no row
+takes any data layer, also none, so these two use the short form of
 the generic action (`tigerbeetle_create_transfers :create_transfers`).
 
 The library does not depend on this project, and `mix test` in the root does not run it.

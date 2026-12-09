@@ -1,10 +1,15 @@
 # AshTigerBeetle
 
 An [Ash](https://ash-hq.org) extension that writes
-[TigerBeetle](https://tigerbeetle.com) Accounts and Transfers from actions on
-AshPostgres resources. A resource with no Transfer change and no Account change, for
-example one that only sends and reads through generic actions, takes any data layer, also
-none.
+[TigerBeetle](https://tigerbeetle.com) Accounts and Transfers from actions on Ash
+resources. An action is one of two kinds:
+
+* An action that saves a row and, in the same action, creates TigerBeetle Accounts or
+  Transfers (it calls `create_accounts` or `create_transfers`). Its resource needs the
+  AshPostgres data layer: only a database transaction can undo the row when TigerBeetle
+  refuses an event.
+* An action that saves no row: it sends Accounts or Transfers from a list, or reads from
+  TigerBeetle. Its resource can have any data layer, or none.
 
 Work in progress. Not released.
 

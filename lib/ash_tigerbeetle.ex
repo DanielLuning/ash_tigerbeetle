@@ -1,9 +1,13 @@
 defmodule AshTigerBeetle do
   @moduledoc """
-  An Ash extension that writes TigerBeetle Accounts and Transfers from actions on
-  AshPostgres resources. A resource with no Transfer change and no Account change, for
-  example one that only sends and reads through generic actions, takes any data layer, also
-  none.
+  An Ash extension that writes TigerBeetle Accounts and Transfers from actions on Ash
+  resources.
+
+  An action that saves a row and, in the same action, creates Accounts or Transfers (it
+  calls `create_accounts` or `create_transfers`) needs the AshPostgres data layer: only a
+  database transaction can undo the row when TigerBeetle refuses an event. An action that
+  saves no row, for example one that sends Transfers from a list or reads from TigerBeetle,
+  takes any data layer, also none.
 
   Ash bulk actions are not supported yet (`AshTigerBeetle.Error.BulkNotSupported`).
 

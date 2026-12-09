@@ -283,9 +283,11 @@ action :send_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
 end
 ```
 
-A resource that only has generic actions writes no row, so it needs no data layer:
-a `use Ash.Resource` with your domain and `extensions: [AshTigerBeetle.Resource]` is enough. A create or update
-action with a Transfer change or an Account change needs AshPostgres.
+A resource that only has generic actions saves no row, so it needs no data layer: a
+`use Ash.Resource` with your domain and `extensions: [AshTigerBeetle.Resource]` is enough.
+An action that saves a row and creates Accounts or Transfers in the same action needs
+AshPostgres, because only a database transaction can roll back the row when TigerBeetle
+refuses an event.
 
 The action sends every Transfer in its list, between any Accounts. Unless the app means
 to offer that, make the action private (`public? false` in its `do` block), so an API

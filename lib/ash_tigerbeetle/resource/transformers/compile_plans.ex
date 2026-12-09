@@ -260,10 +260,11 @@ defmodule AshTigerBeetle.Resource.Transformers.CompilePlans do
       end
 
     """
-    the Transfer change and the Account change need the AshPostgres data layer, got: #{got}. \
-    Only a database transaction can roll back the row when TigerBeetle refuses an event, and \
-    other data layers are not supported yet. A resource with no such change (generic actions, \
-    calculations, aggregates) takes any data layer, also with none.\
+    this action saves a row and creates Accounts or Transfers in TigerBeetle (it calls \
+    `create_accounts` or `create_transfers`). Such an action needs the AshPostgres data \
+    layer, got: #{got}. Only a database transaction can roll back the row when TigerBeetle \
+    refuses an event, and other data layers are not supported yet. An action that saves no \
+    row (a generic action, for example) takes any data layer, also none.\
     """
   end
 
