@@ -28,7 +28,9 @@ end
 ```
 
 `lookup_account/1` names the attribute that holds the Account id. The attribute must have
-the type `AshTigerBeetle.Type.ID`; the resource checks this when it compiles.
+the type `AshTigerBeetle.Type.ID`; the resource checks this when it compiles. The resource
+must list the `AshTigerBeetle.Resource` extension, as for each building block of the
+extension: without it, the calculation raises when it runs.
 
 ```elixir
 wallets = MyApp.Wallet |> Ash.Query.load(:account) |> Ash.read!()
@@ -111,7 +113,8 @@ The value comes from TigerBeetle, so the database cannot filter or sort by it.
   formulas and relationships: `expr(wallet.account[:credits_posted])` on another
   resource gets it too.
 * The warning runs only on a resource that uses the `AshTigerBeetle.Resource` extension.
-  On a resource without the extension, set both options yourself.
+  A formula is an Ash expression, so a resource without the extension can have one over
+  the Account of a related resource. Set both options there yourself.
 * An Ash aggregate over the Account calculation or a formula over it runs as SQL and
   fails. Use a `tigerbeetle_*` aggregate instead (see
   [Aggregates over Accounts](#aggregates-over-accounts)).
@@ -264,8 +267,10 @@ the arguments that it uses:
 The results are `AshTigerBeetle.Account`, `AshTigerBeetle.Transfer` and
 `AshTigerBeetle.AccountBalance` structs.
 
-A resource with only these actions reads, so it needs no data layer. Each operation has
-a short form, an entity in the `actions` section named after the operation:
+A resource with only these actions reads, so it needs no data layer. It must list the
+`AshTigerBeetle.Resource` extension: an action on a resource without it raises when it
+runs. Each operation has a short form, an entity in the `actions` section named after the
+operation:
 
 ```elixir
 actions do

@@ -29,3 +29,25 @@ by default, row locks and an exact u128 `numeric` column.
   actions, the calculations and the aggregates take any data layer.
 - Lifting the restriction later needs the non-transactional path and its gap (an orphan
   Transfer when the row write fails).
+
+## Update 2026-12-09: each building block needs the extension
+
+A change, a generic action (the short form and the long form) and the Account calculation
+raise at run time when their resource does not list the extension, before any request.
+The `tigerbeetle_*` aggregates and the short forms are entities of the extension, so they
+cannot be written without it. Until this date only the changes raised; the module form of
+a generic action or of the Account calculation ran on a resource without the extension,
+with none of the checks that the extension does when the resource compiles. Then a wrong
+argument type or a missing argument failed at run time with an unclear error, and the
+Account calculation stayed filterable and sortable.
+
+We chose one rule because it is simpler to explain, and because no resource needs the
+unchecked path: since the same date a resource with no row change takes the extension
+with any data layer, also none. The check reads the list of extensions of the resource
+for each call (about 0.3 microseconds, measured).
+
+A formula over the Account calculation is an Ash expression and no building block. A
+resource without the extension can have one over the Account of a related resource; it
+gets no compile warning there.
+
+Not chosen: keep the unchecked path and document it.

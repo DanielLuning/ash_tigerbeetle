@@ -348,7 +348,8 @@ end
 
 A resource that only has generic actions saves no row, so it needs no data layer: a
 `use Ash.Resource` with your domain and `extensions: [AshTigerBeetle.Resource]` is enough.
-An action that saves a row and creates Accounts or Transfers in the same action needs
+The long form needs the extension too: on a resource without it, the action raises when it
+runs. An action that saves a row and creates Accounts or Transfers in the same action needs
 AshPostgres, because only a database transaction can roll back the row when TigerBeetle
 refuses an event.
 

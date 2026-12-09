@@ -55,9 +55,11 @@ defmodule AshTigerBeetle.Actions.GetAccountTransfers do
   `timestamp_max` that is not 0, or a timestamp above 2^63 - 1. A value out of the range
   of its TigerBeetle field is refused in the same way.
 
-  Declare `returns` on the action. The type is not checked. With the
-  `AshTigerBeetle.Resource` extension, the resource checks the argument names, their types
-  and the required arguments at compile time.
+  Declare `returns` on the action. The type is not checked.
+
+  The resource must list the `AshTigerBeetle.Resource` extension, which checks the argument
+  names, their types and the required arguments when the resource compiles. Without the
+  extension, the action raises when it runs.
   """
 
   use Ash.Resource.Actions.Implementation

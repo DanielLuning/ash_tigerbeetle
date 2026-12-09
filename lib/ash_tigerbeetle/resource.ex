@@ -9,6 +9,12 @@ defmodule AshTigerBeetle.Resource do
           extensions: [AshTigerBeetle.Resource]
       end
 
+  Each building block of AshTigerBeetle needs the extension on its resource: a change, a
+  generic action in its short form or its long form, the Account calculation and a
+  `tigerbeetle_*` aggregate. The extension checks each one when the resource compiles. A
+  change, a generic action or the Account calculation on a resource without the extension
+  raises when it runs, before any request.
+
   It adds no DSL section of its own. It adds one entity, `tigerbeetle_id`, to Ash's
   `attributes` section, for an id attribute:
 
