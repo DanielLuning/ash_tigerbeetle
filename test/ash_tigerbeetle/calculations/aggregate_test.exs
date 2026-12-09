@@ -164,6 +164,34 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
       assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Query.UnsortableField{}]}} =
                Holder |> Ash.Query.sort(:tb_sum) |> Ash.read()
     end
+
+    # The reading guide states this cost. Ash shares a relationship that a calculation
+    # needs with the query's own load of it only when the read has no authorization. If
+    # this test fails after an Ash upgrade, the guide text is out of date.
+    test "a declaration and a load of the same relationship look up twice with authorization" do
+      holders = holders!()
+
+      for {authorize?, lookups} <- [{true, 2}, {false, 1}] do
+        assert [nil, 10, 70] =
+                 assert_tigerbeetle_calls([lookup_accounts: lookups], fn ->
+                   read!(holders, [:tb_sum, wallets: [:credits_posted]], authorize?: authorize?)
+                 end)
+                 |> Enum.map(& &1.tb_sum)
+      end
+    end
+
+    # A limit that the guide states: such an aggregate runs as SQL, and the database does
+    # not have the value. The declarations are the only form that runs in memory.
+    test "an aggregate that a query adds at run time over a value from TigerBeetle fails" do
+      assert {:error, %Ash.Error.Unknown{}} = Ash.sum(Wallet, :credits_posted)
+      assert {:error, %Ash.Error.Unknown{}} = Ash.sum(Holder, :tb_sum)
+
+      assert_raise Ash.Error.Unknown, fn ->
+        Holder
+        |> Ash.Query.aggregate(:total, :sum, :wallets, field: :credits_posted)
+        |> Ash.read()
+      end
+    end
   end
 
   describe "at compile time" do
