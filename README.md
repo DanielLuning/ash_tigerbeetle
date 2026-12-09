@@ -49,7 +49,15 @@ Then do these steps:
    config :ash_tigerbeetle, cluster_id: 0, addresses: ["127.0.0.1:3000"]
    ```
 
-4. For development, run a local replica with `mix ash_tigerbeetle.start`.
+4. For development, run a local replica with `mix ash_tigerbeetle.start`. This replica
+   takes 253 events in one request, not the default of 8189, so set the request size in
+   the config of each environment that uses it (`config/dev.exs`, `config/test.exs`):
+
+   ```elixir
+   config :ash_tigerbeetle, request_events_max: 253
+   ```
+
+   The creating guide gives the two limits ("Size").
 
 The dependency `tigerbeetlex` builds the TigerBeetle client as a native library at the
 first compile. It downloads its own Zig compiler for that, so you do not install Zig.

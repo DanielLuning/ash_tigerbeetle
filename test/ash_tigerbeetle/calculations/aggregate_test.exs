@@ -61,6 +61,14 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
 
   defp field(record, name), do: Map.fetch!(record, name)
 
+  defp flush_queries do
+    receive do
+      {:query, _} -> flush_queries()
+    after
+      0 -> :ok
+    end
+  end
+
   describe "a read" do
     test "each declaration gives the value of the same aggregate as SQL" do
       holders = holders!()
@@ -178,6 +186,35 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
                  end)
                  |> Enum.map(& &1.tb_sum)
       end
+    end
+
+    # The third way that the guide names to read the rows once: the read loads the
+    # relationship with the value, and a later load of the declaration with reuse_values?
+    # uses those rows, with no database query and no lookup.
+    test "with reuse_values? a declaration uses the loaded rows: no query and no lookup" do
+      holders = read!(holders!(), wallets: [:credits_posted])
+      me = self()
+      handler = {__MODULE__, make_ref()}
+
+      :telemetry.attach(
+        handler,
+        [:ash_tiger_beetle, :test, :repo, :query],
+        fn _event, _measurements, metadata, _config -> send(me, {:query, metadata.query}) end,
+        nil
+      )
+
+      # The handler sees the queries of this process: a load without the option sends one.
+      Ash.load!(holders, :tb_sum)
+      assert_received {:query, _}
+      flush_queries()
+
+      loaded =
+        assert_tigerbeetle_calls([], fn -> Ash.load!(holders, :tb_sum, reuse_values?: true) end)
+
+      :telemetry.detach(handler)
+
+      assert Enum.map(loaded, & &1.tb_sum) == [nil, 10, 70]
+      refute_received {:query, _}
     end
 
     # A limit that the guide states: such an aggregate runs as SQL, and the database does
