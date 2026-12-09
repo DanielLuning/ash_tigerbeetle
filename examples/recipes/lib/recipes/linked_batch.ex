@@ -14,15 +14,12 @@ defmodule Recipes.LinkedBatch do
   A row action sends its Transfers as one linked chain, so a request with independent
   events goes through a generic action. The action returns one result for each event: an
   `AshTigerBeetle.CreateTransferResult` for a stored Transfer, the
-  `AshTigerBeetle.Error.CreateTransfer` for a refused one. The resource has no data layer,
-  so it writes the long form of the action: the extension needs AshPostgres.
+  `AshTigerBeetle.Error.CreateTransfer` for a refused one. The resource has no row, so it
+  has no data layer.
   """
-  use Ash.Resource, domain: Recipes
+  use Ash.Resource, domain: Recipes, extensions: [AshTigerBeetle.Resource]
 
   actions do
-    action :create_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
-      argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
-      run AshTigerBeetle.Actions.CreateTransfers
-    end
+    tigerbeetle_create_transfers :create_transfers
   end
 end

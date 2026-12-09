@@ -7,6 +7,8 @@ defmodule AshTigerBeetle.Test.Ledger do
       define :open_wallet, action: :open
     end
 
+    resource AshTigerBeetle.Test.Ledger.Bare
+    resource AshTigerBeetle.Test.Ledger.Cached
     resource AshTigerBeetle.Test.Ledger.Generated
     resource AshTigerBeetle.Test.Ledger.Group
     resource AshTigerBeetle.Test.Ledger.GuardedWallet

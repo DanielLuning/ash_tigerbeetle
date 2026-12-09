@@ -3,7 +3,10 @@
 The library is a Spark extension that adds TigerBeetle building blocks (types, changes,
 generic actions, calculations, errors) to a resource whose data layer is AshPostgres. A
 transformer error refuses every other data layer in phase 1. The limit to AshPostgres
-dates from 2026-11-25.
+dates from 2026-11-25. Since 2026-12-09 it applies to a create or update action with a
+Transfer change or an Account change, the actions that write a row. A resource with no
+such change takes any data layer, also none: its generic actions write no row, and its
+calculations and aggregates read.
 
 We chose this for two reasons. A first attempt made TigerBeetle a data layer, and it
 fought Ash's per-record create path; that attempt was stopped, and its last decision was
@@ -21,6 +24,7 @@ by default, row locks and an exact u128 `numeric` column.
 
 ## Consequences
 
-- A user on SQLite, MySQL, ETS or Mnesia cannot use phase 1.
+- A user on SQLite, MySQL, ETS or Mnesia cannot use the changes in phase 1. They can use
+  the generic actions, the calculations and the aggregates.
 - Lifting the restriction later needs the non-transactional path and its gap (an orphan
   Transfer when the row write fails).

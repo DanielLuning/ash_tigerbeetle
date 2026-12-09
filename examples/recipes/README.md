@@ -60,15 +60,16 @@ In every recipe, the shape is the same:
 | A `timeout` | [`Hold`](lib/recipes/hold.ex), [`RateLimit`](lib/recipes/rate_limit.ex) |
 | Balancing Transfers and `AMOUNT_MAX` | [`AccountClosing`](lib/recipes/account_closing.ex), [`CheckedTransfer`](lib/recipes/checked_transfer.ex), [`BoundedPayment`](lib/recipes/bounded_payment.ex), [`JournalEntry`](lib/recipes/journal_entry.ex) |
 | A generic action (no row) and its results | [`RateLimit`](lib/recipes/rate_limit.ex), [`LinkedBatch`](lib/recipes/linked_batch.ex) |
-| The short form of a generic action | [`Hold`](lib/recipes/hold.ex) (`tigerbeetle_lookup_transfers`) |
+| The short form of a generic action | [`Hold`](lib/recipes/hold.ex) (`tigerbeetle_lookup_transfers`), [`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex) (`tigerbeetle_create_transfers`, on a resource with no data layer) |
 | State read back from TigerBeetle | [`Hold`](lib/recipes/hold.ex) (the `status` calculation) |
 | Account references as `belongs_to` with a foreign key | every recipe with a row |
 | `default_accept` | [`CurrencyExchange`](lib/recipes/currency_exchange.ex), [`AccountClosing`](lib/recipes/account_closing.ex), [`ConditionalPayment`](lib/recipes/conditional_payment.ex), [`CheckedTransfer`](lib/recipes/checked_transfer.ex), [`BoundedPayment`](lib/recipes/bounded_payment.ex) |
 | Retries with the same ids | [`CurrencyExchange`](lib/recipes/currency_exchange.ex) (after the row was saved), [`Hold`](lib/recipes/hold.ex) (after the row rolled back) |
 
-[`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex) have no data layer, because a request writes no row. The
-extension needs AshPostgres, so these two write the long form of the generic action
-(`action ... run AshTigerBeetle.Actions.CreateTransfers`).
+[`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex)
+have no data layer, because a request writes no row. A resource with no Transfer change
+and no Account change takes any data layer, also none, so these two use the short form of
+the generic action (`tigerbeetle_create_transfers :create_transfers`).
 
 The library does not depend on this project, and `mix test` in the root does not run it.
 CI runs it in its own job.

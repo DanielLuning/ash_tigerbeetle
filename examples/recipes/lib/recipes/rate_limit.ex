@@ -11,16 +11,14 @@ defmodule Recipes.RateLimit do
   generic action returns one result for each event: an `AshTigerBeetle.CreateTransferResult`
   for a stored Transfer, the error for a refused one).
 
-  A request writes no row: `:create_transfers` is the extension's generic action, which
-  opens no database transaction. The functions below build its list.
+  A request writes no row: `:create_transfers` is the extension's generic action in its
+  short form, which opens no database transaction. The resource has no data layer, because
+  it has no row. The functions below build its list.
   """
-  use Ash.Resource, domain: Recipes
+  use Ash.Resource, domain: Recipes, extensions: [AshTigerBeetle.Resource]
 
   actions do
-    action :create_transfers, {:array, AshTigerBeetle.CreateTransferResult} do
-      argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
-      run AshTigerBeetle.Actions.CreateTransfers
-    end
+    tigerbeetle_create_transfers :create_transfers
   end
 
   @doc "The once-only grant of `limit` units from the operator to the user."

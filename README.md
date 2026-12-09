@@ -2,7 +2,9 @@
 
 An [Ash](https://ash-hq.org) extension that writes
 [TigerBeetle](https://tigerbeetle.com) Accounts and Transfers from actions on
-AshPostgres resources.
+AshPostgres resources. A resource with no Transfer change and no Account change, for
+example one that only sends and reads through generic actions, takes any data layer, also
+none.
 
 Work in progress. Not released.
 

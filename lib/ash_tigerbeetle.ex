@@ -1,7 +1,9 @@
 defmodule AshTigerBeetle do
   @moduledoc """
   An Ash extension that writes TigerBeetle Accounts and Transfers from actions on
-  AshPostgres resources.
+  AshPostgres resources. A resource with no Transfer change and no Account change, for
+  example one that only sends and reads through generic actions, takes any data layer, also
+  none.
 
   Ash bulk actions are not supported yet (`AshTigerBeetle.Error.BulkNotSupported`).
 

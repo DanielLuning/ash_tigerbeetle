@@ -263,8 +263,8 @@ the arguments that it uses:
 The results are `AshTigerBeetle.Account`, `AshTigerBeetle.Transfer` and
 `AshTigerBeetle.AccountBalance` structs.
 
-Each operation has a short form, an entity in the `actions` section named after the
-operation:
+A resource with only these actions reads, so it needs no data layer. Each operation has
+a short form, an entity in the `actions` section named after the operation:
 
 ```elixir
 actions do

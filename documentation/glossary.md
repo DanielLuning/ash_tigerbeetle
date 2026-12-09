@@ -132,7 +132,9 @@ client is one session with the cluster.
 An Ash module that declares attributes, actions, calculations and a data layer.
 
 **data layer**:
-The module that stores the records of a resource. The extension needs AshPostgres.
+The module that stores the records of a resource. A create or update action with a
+Transfer change or an Account change needs AshPostgres; a resource with no such change
+takes any data layer, also none.
 
 **action**:
 A named operation on a resource: create, read, update, destroy, or generic.
