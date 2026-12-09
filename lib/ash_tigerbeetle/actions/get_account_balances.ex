@@ -66,10 +66,11 @@ defmodule AshTigerBeetle.Actions.GetAccountBalances do
   `user_data128`).
 
   Before the send, the action refuses a filter for which TigerBeetle returns nothing, with
-  an `Ash.Error.Changes.InvalidArgument` on the argument: no `account_id`, a `limit`
-  outside 1..8189, no `:debits` or `:credits` flag, a `timestamp_min` after a
-  `timestamp_max` that is not 0, or a timestamp above 2^63 - 1. A value out of the range
-  of its TigerBeetle field is refused in the same way.
+  an `Ash.Error.Changes.InvalidArgument` on the argument: no `account_id`, an `account_id`
+  of 0 or of 2^128 - 1 (no Account can have either id), a `limit` outside 1..8189, no
+  `:debits` or `:credits` flag, a `timestamp_min` after a `timestamp_max` that is not 0, or
+  a timestamp above 2^63 - 1. A value out of the range of its TigerBeetle field is refused
+  in the same way. The error has the value that the caller gave (`value`).
 
   Declare `returns` on the action. The type is not checked.
 

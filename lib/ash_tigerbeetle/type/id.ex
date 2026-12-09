@@ -27,6 +27,10 @@ defmodule AshTigerBeetle.Type.ID do
 
   @max Bitwise.bsl(1, 128) - 1
 
+  # What an id is, for a value that is not one. Ash puts the name of the field before it.
+  @not_an_id "must be a TigerBeetle id: a UUID string (32 hex digits in groups of " <>
+               "8-4-4-4-12, with dashes) or an integer from 0 to 2^128 - 1"
+
   @impl true
   def storage_type(_constraints), do: :uuid
 
@@ -52,6 +56,9 @@ defmodule AshTigerBeetle.Type.ID do
 
   def cast_input(value, _) when is_integer(value) and value >= 0 and value <= @max,
     do: {:ok, from_integer(value)}
+
+  def cast_input(value, _) when is_binary(value) or is_integer(value),
+    do: {:error, message: @not_an_id}
 
   def cast_input(_, _), do: :error
 
@@ -127,7 +134,7 @@ defmodule AshTigerBeetle.Type.ID do
       :error ->
         case decode(string) do
           {:ok, bytes} -> {:ok, format(bytes)}
-          :error -> {:error, message: "not a UUID string"}
+          :error -> {:error, message: @not_an_id}
         end
     end
   end

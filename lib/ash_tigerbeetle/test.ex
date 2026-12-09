@@ -33,6 +33,18 @@ defmodule AshTigerBeetle.Test do
 
   @check_timeout 10_000
 
+  # The operations of the client, which assert_tigerbeetle_calls/2 counts.
+  @operations [
+    :create_accounts,
+    :create_transfers,
+    :lookup_accounts,
+    :lookup_transfers,
+    :get_account_transfers,
+    :get_account_balances,
+    :query_accounts,
+    :query_transfers
+  ]
+
   @doc """
   Checks that the configured client reaches a TigerBeetle replica: one `lookup_accounts`
   with a deadline of about 10 seconds. Raises with the address, the cluster id and the
@@ -249,8 +261,27 @@ defmodule AshTigerBeetle.Test do
   create action over `request_events_max` counts once for each request of its split. These
   are not wire requests: TigerBeetle's client can merge the requests of several tests into
   one.
+
+  The names are TigerBeetle's operations: `create_accounts`, `create_transfers`,
+  `lookup_accounts`, `lookup_transfers`, `get_account_transfers`, `get_account_balances`,
+  `query_accounts` and `query_transfers`. Another name raises an `ArgumentError` before
+  `fun` runs: a name that is no operation, such as the calculation `lookup_account`, can
+  never have a call.
+
+  On a mismatch the failure gives both: `left` is the calls that ran, and `right` is the
+  calls that the test expected.
   """
   def assert_tigerbeetle_calls(expected, fun) when is_list(expected) and is_function(fun, 0) do
+    case for {operation, _count} <- expected, operation not in @operations, do: operation do
+      [] ->
+        :ok
+
+      unknown ->
+        raise ArgumentError,
+              "assert_tigerbeetle_calls/2: #{inspect(unknown)} is no TigerBeetle operation, so " <>
+                "it can never have a call. The operations are #{inspect(@operations)}"
+    end
+
     me = self()
     ref = make_ref()
     handler = {__MODULE__, ref}
@@ -277,7 +308,10 @@ defmodule AshTigerBeetle.Test do
       raise ExUnit.AssertionError,
         left: counts,
         right: expected,
-        message: "TigerBeetle calls by operation do not match"
+        message:
+          "TigerBeetle calls by operation do not match. " <>
+            "The calls that ran (left): #{inspect(counts)}. " <>
+            "The expected calls (right): #{inspect(expected)}"
     end
 
     result

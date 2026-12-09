@@ -11,6 +11,9 @@ defmodule AshTigerBeetle.Facts.ReadsTest do
   #     bound. A bound above 2^63 - 1 matches nothing, because every timestamp is below
   #     2^63. So the next page of a read starts at the last timestamp + 1 (with `reversed`,
   #     it ends at the last timestamp - 1), and the read actions refuse a larger bound.
+  #   * No Account has the id 0 or the id 2^128 - 1: a create answers `id_must_not_be_zero`
+  #     and `id_must_not_be_int_max`. A lookup and an Account read with either id answer an
+  #     empty list, with no error. The read actions refuse both ids for `account_id`.
   #   * A query filter with only a `limit` returns records: no other field is needed.
   #   * A lookup skips an id that does not exist, and answers a duplicate id twice. The
   #     extension cannot match results to ids by position.
@@ -72,6 +75,24 @@ defmodule AshTigerBeetle.Facts.ReadsTest do
 
     assert Enum.all?(results, &(&1.status == :created))
     %{conn: conn, ledger: ledger, a: a, b: b, h: h}
+  end
+
+  test "no Account has the id 0 or the largest id; a read with either id is empty", ctx do
+    zero = <<0::128>>
+    max = <<2 ** 128 - 1::128>>
+
+    assert {:ok, [%{status: :id_must_not_be_zero}, %{status: :id_must_not_be_int_max}]} =
+             Connection.create_accounts(ctx.conn, [
+               %Account{id: zero, ledger: ctx.ledger, code: 1},
+               %Account{id: max, ledger: ctx.ledger, code: 1}
+             ])
+
+    for id <- [zero, max] do
+      filter = %AccountFilter{account_id: id, limit: 10, flags: @both}
+      assert {:ok, []} = Connection.lookup_accounts(ctx.conn, [id])
+      assert {:ok, []} = Connection.get_account_transfers(ctx.conn, filter)
+      assert {:ok, []} = Connection.get_account_balances(ctx.conn, filter)
+    end
   end
 
   test "get_account_balances answers the same empty list for no history and no Account",

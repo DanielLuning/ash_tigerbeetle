@@ -113,7 +113,9 @@ end)
 ```
 
 It counts the calls of the test process and of the processes it started (tasks), so it
-works in async tests.
+works in async tests. The names are TigerBeetle's operations (`lookup_accounts`, not the
+calculation `lookup_account`); another name raises before the block runs. On a mismatch,
+`left` is the calls that ran and `right` is the calls that the test expected.
 
 ## One replica, many worktrees
 
