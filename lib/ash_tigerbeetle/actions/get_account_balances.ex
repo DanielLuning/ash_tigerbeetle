@@ -24,7 +24,7 @@ defmodule AshTigerBeetle.Actions.GetAccountBalances do
   Account has no `history` flag, or the Account does not exist. On an empty list, the
   action sends one `lookup_accounts` request to tell them apart:
 
-    * the Account does not exist: `Ash.Error.Query.NotFound`;
+    * the Account does not exist: `AshTigerBeetle.Error.AccountNotFound`;
     * the Account has no `history` flag: an `Ash.Error.Changes.InvalidArgument` on
       `account_id` that names the flag;
     * else: the empty list.

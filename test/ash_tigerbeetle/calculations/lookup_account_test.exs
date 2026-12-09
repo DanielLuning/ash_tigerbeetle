@@ -1,7 +1,7 @@
 defmodule AshTigerBeetle.Calculations.LookupAccountTest do
-  # The Account calculation: one lookup for all records of a read, NotFound for the whole
-  # read when an Account is missing, nil for a nil id, and formulas over it that share the
-  # lookup. At compile time: the checks of the account_id option, the calculation made not
+  # The Account calculation: one lookup for all records of a read, AccountNotFound for the
+  # whole read when an Account is missing, nil for a nil id, and formulas over it that share
+  # the lookup. At compile time: the checks of the account_id option, the calculation made not
   # filterable and not sortable, and a warning for a formula over it that still is.
   use AshTigerBeetle.Test.DataCase, async: true
 
@@ -11,6 +11,7 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
 
   alias AshTigerBeetle.{Account, ID}
   alias AshTigerBeetle.Calculations.LookupAccount
+  alias AshTigerBeetle.Error.AccountNotFound
   alias AshTigerBeetle.Test.Ledger.{Holder, Wallet}
 
   defp open!(ledger, from, deposit) do
@@ -99,7 +100,7 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
                assert_tigerbeetle_calls([], fn -> Ash.load!([record], :account) end)
     end
 
-    test "an Account that TigerBeetle does not know fails the whole read with NotFound" do
+    test "an Account that TigerBeetle does not know fails the whole read with AccountNotFound" do
       ledger = fresh_ledger()
       from = account!(ledger)
       known = open!(ledger, from, 1)
@@ -107,10 +108,16 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
 
       assert {:error, %Ash.Error.Invalid{errors: errors}} = Ash.load([known | missing], :account)
 
-      assert errors |> Enum.map(& &1.primary_key) |> Enum.sort() ==
-               missing |> Enum.map(&%{id: &1.account_id}) |> Enum.sort()
+      assert Enum.all?(errors, &match?(%AccountNotFound{field: :account_id}, &1))
 
-      assert Enum.all?(errors, &match?(%Ash.Error.Query.NotFound{}, &1))
+      assert errors |> Enum.map(& &1.account_id) |> Enum.sort() ==
+               missing |> Enum.map(& &1.account_id) |> Enum.sort()
+
+      # The message names TigerBeetle, the Account, its id and the attribute.
+      [%{account_id: id} = error | _] = errors
+
+      assert Exception.message(error) =~
+               "TigerBeetle has no Account with the id #{id} (the id is from account_id)"
     end
 
     test "a load through a has_many relationship sends one lookup for the rows of all parents" do

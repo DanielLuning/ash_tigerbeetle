@@ -29,8 +29,8 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
 
     * A record whose attribute is `nil` gets `nil`: it refers to no Account.
     * An id that TigerBeetle does not know fails the whole read with one
-      `Ash.Error.Query.NotFound` for each missing id. Ash has no way to give an error to one
-      record of a read.
+      `AshTigerBeetle.Error.AccountNotFound` for each missing id. Ash has no way to give an
+      error to one record of a read.
     * In the result, a zero `user_data_128`, `ledger` or `code` is `nil`
       (see `AshTigerBeetle.Account`).
 
@@ -72,6 +72,7 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
   use Ash.Resource.Calculation
 
   alias AshTigerBeetle.{Client, Read}
+  alias AshTigerBeetle.Error.AccountNotFound
   alias AshTigerBeetle.Type.ID
 
   @impl true
@@ -116,7 +117,7 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
           {:error,
            Enum.map(
              missing,
-             &Ash.Error.Query.NotFound.exception(primary_key: %{id: ID.from_wire(&1)})
+             &AccountNotFound.exception(account_id: ID.from_wire(&1), field: opts[:account_id])
            )}
       end
     end
