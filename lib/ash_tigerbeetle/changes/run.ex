@@ -5,6 +5,7 @@ defmodule AshTigerBeetle.Changes.Run do
   # statuses. It also holds the run step of the two generic actions.
 
   alias AshTigerBeetle.{Client, Error, Plan}
+  alias AshTigerBeetle.Resource.Required
 
   @doc "Reads the compiled plan; raises when the resource lacks the extension."
   def plan!(opts, changeset, kind) do
@@ -13,14 +14,7 @@ defmodule AshTigerBeetle.Changes.Run do
         plan
 
       _ ->
-        raise ArgumentError, """
-        #{inspect(changeset.resource)} uses an AshTigerBeetle change, but the resource does not \
-        list the AshTigerBeetle.Resource extension, so its field plan was never compiled. Add it:
-
-            use Ash.Resource,
-              data_layer: AshPostgres.DataLayer,
-              extensions: [AshTigerBeetle.Resource]
-        """
+        raise ArgumentError, Required.message(changeset.resource, "an AshTigerBeetle change")
     end
   end
 
@@ -107,11 +101,16 @@ defmodule AshTigerBeetle.Changes.Run do
 
   @generic_options [:argument]
 
+  defp action_module(:transfer), do: AshTigerBeetle.Actions.CreateTransfers
+  defp action_module(:account), do: AshTigerBeetle.Actions.CreateAccounts
+
   @doc """
   The run step of the generic actions `AshTigerBeetle.Actions.CreateAccounts` and
   `AshTigerBeetle.Actions.CreateTransfers`: one request for the list argument, no row.
   """
   def generic(kind, input, opts, tracer \\ nil) do
+    Required.check!(input.resource, "the generic action #{inspect(action_module(kind))}")
+
     case Keyword.keys(opts) -- @generic_options do
       [] ->
         :ok

@@ -26,8 +26,11 @@ defmodule AshTigerBeetle.Actions.LookupTransfers do
   (see `AshTigerBeetle.Client`). A `nil` or empty list sends no request.
 
   Declare `returns` on the action, for example `{:array, AshTigerBeetle.Transfer}`. The type
-  is not checked. With the `AshTigerBeetle.Resource` extension, the resource checks the
-  argument and its type at compile time.
+  is not checked.
+
+  The resource must list the `AshTigerBeetle.Resource` extension, which checks the argument
+  and its type when the resource compiles. Without the extension, the action raises when it
+  runs.
   """
 
   use Ash.Resource.Actions.Implementation

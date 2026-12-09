@@ -14,6 +14,7 @@ defmodule AshTigerBeetle.Actions.Reads do
   #     the most results that one reply of the client holds.
 
   alias AshTigerBeetle.{Client, Read}
+  alias AshTigerBeetle.Resource.Required
   alias AshTigerBeetle.Type.ID
   alias Ash.Error.Changes.InvalidArgument
 
@@ -67,6 +68,8 @@ defmodule AshTigerBeetle.Actions.Reads do
     AshTigerBeetle.Actions.QueryTransfers => :query_transfers
   }
 
+  @modules Map.new(@operations, fn {module, op} -> {op, module} end)
+
   @doc "The read action modules, each with its TigerBeetle operation."
   def operations, do: @operations
 
@@ -104,6 +107,8 @@ defmodule AshTigerBeetle.Actions.Reads do
 
   @doc "Runs the read of `op` for an action input, in an action span."
   def run(op, input, opts, tracer) do
+    Required.check!(input.resource, "the generic action #{inspect(@modules[op])}")
+
     meta = %{resource: input.resource, action: input.action.name, kind: :read, change: nil}
     AshTigerBeetle.Telemetry.action_span(meta, tracer, fn -> read(op, input, opts) end)
   end

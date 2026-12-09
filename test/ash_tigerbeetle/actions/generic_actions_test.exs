@@ -166,8 +166,8 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
       assert_tigerbeetle_calls([], fn ->
         AshTigerBeetle.Changes.Run.generic(
           :transfer,
-          # A raw map, as a resource without the extension and with an {:array, :map}
-          # argument would pass it.
+          # A raw map. The compile check of the argument type prevents it; the run step
+          # still checks each element.
           %{input | arguments: %{transfers: [t]}},
           []
         )

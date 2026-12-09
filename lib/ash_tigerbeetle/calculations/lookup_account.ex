@@ -14,11 +14,14 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
   `lookup_account/1` comes from `AshTigerBeetle.Resource.Builtins`; the module form
   `{AshTigerBeetle.Calculations.LookupAccount, account_id: :account_id}` is the same.
 
+  The resource must list the `AshTigerBeetle.Resource` extension, in both forms. Without
+  it, the calculation raises when it runs.
+
   ## Options
 
     * `:account_id` - the attribute of the same resource that holds the Account id.
-      Required. With the `AshTigerBeetle.Resource` extension, the resource checks when it
-      compiles that the attribute exists and has the type `AshTigerBeetle.Type.ID`.
+      Required. The resource checks when it compiles that the attribute exists and has
+      the type `AshTigerBeetle.Type.ID`.
 
   ## Behaviour
 
@@ -53,9 +56,8 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
   ## Filters and sorts
 
   The value comes from TigerBeetle, not from the database, so the database cannot filter or
-  sort by it. With the `AshTigerBeetle.Resource` extension, this calculation is always
-  `filterable? false` and `sortable? false`, so Ash refuses a filter or a sort by it with a
-  clear error.
+  sort by it. The extension always makes this calculation `filterable? false` and
+  `sortable? false`, so Ash refuses a filter or a sort by it with a clear error.
 
   Declare each expression calculation over it with `filterable? false` and
   `sortable? false` too, as in the examples. Without them, a filter or a sort by the
@@ -65,14 +67,16 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
 
   The extension does not change a formula. It gives a compile warning for each formula that
   does not set both, on each resource that uses the `AshTigerBeetle.Resource` extension. The
-  warning follows relationships and formulas to other resources. A resource without the
-  extension gets no check, so set both options there yourself.
+  warning follows relationships and formulas to other resources. A formula is an Ash
+  expression, so a resource without the extension can have one over the Account of a
+  related resource. Such a resource gets no check, so set both options there yourself.
   """
 
   use Ash.Resource.Calculation
 
   alias AshTigerBeetle.{Client, Read}
   alias AshTigerBeetle.Error.AccountNotFound
+  alias AshTigerBeetle.Resource.Required
   alias AshTigerBeetle.Type.ID
 
   @impl true
@@ -96,6 +100,8 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
   def calculate(records, opts, context) do
     # The calculation context has no resource (nil, probe Ash 3.38.1): the records name it.
     resource = with [%{__struct__: struct} | _] <- records, do: struct, else: (_ -> nil)
+    if resource, do: Required.check!(resource, "the calculation #{inspect(__MODULE__)}")
+
     meta = %{resource: resource, action: nil, kind: :calculation, change: nil}
 
     AshTigerBeetle.Telemetry.action_span(meta, context.tracer, fn ->

@@ -51,9 +51,11 @@ defmodule AshTigerBeetle.Actions.CreateAccounts do
   another name.
 
   Declare `returns` on the action, for example `{:array, AshTigerBeetle.CreateAccountResult}`.
-  The type is not checked, so a refusal in the list does not fail the action. With the
-  `AshTigerBeetle.Resource` extension, the resource checks the argument, its type and the
-  options at compile time; without it, the checks run when the action runs.
+  The type is not checked, so a refusal in the list does not fail the action.
+
+  The resource must list the `AshTigerBeetle.Resource` extension, which checks the argument,
+  its type and the options when the resource compiles. Without the extension, the action
+  raises when it runs.
   """
 
   use Ash.Resource.Actions.Implementation

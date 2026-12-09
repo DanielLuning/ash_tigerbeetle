@@ -1119,7 +1119,11 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
-  test "a change on a resource without the extension raises at run time" do
+  # One rule: each building block needs the extension, which checks the building block when
+  # the resource compiles. Without it, a change, a generic action (a create and a read) and
+  # the Account calculation raise the same error before any request. Ash wraps the
+  # ArgumentError in Ash.Error.Unknown.
+  describe "a building block on a resource without the extension" do
     defmodule NoExtension do
       use Ash.Resource,
         domain: AshTigerBeetle.ResourceTest.Domain,
@@ -1130,18 +1134,79 @@ defmodule AshTigerBeetle.ResourceTest do
         attribute :id, AshTigerBeetle.Type.ID, primary_key?: true, allow_nil?: false
       end
 
+      calculations do
+        calculate :account,
+                  AshTigerBeetle.Account,
+                  {AshTigerBeetle.Calculations.LookupAccount, account_id: :id}
+      end
+
       actions do
+        defaults [:read]
+
         create :c do
           accept [:id]
           change {AshTigerBeetle.Changes.CreateTransfers, transfers: [[id: {:attribute, :id}]]}
         end
+
+        create :plain do
+          accept [:id]
+        end
+
+        action :send, {:array, AshTigerBeetle.CreateTransferResult} do
+          argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
+          run AshTigerBeetle.Actions.CreateTransfers
+        end
+
+        action :lookup, {:array, AshTigerBeetle.Account} do
+          argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+          run AshTigerBeetle.Actions.LookupAccounts
+        end
       end
     end
 
-    # Ash wraps the ArgumentError of a change in Ash.Error.Unknown.
-    assert_raise Ash.Error.Unknown, ~r/does not list the AshTigerBeetle.Resource extension/, fn ->
-      NoExtension
-      |> Ash.Changeset.for_create(:c, %{id: AshTigerBeetle.ID.generate()})
+    defp refused(block, fun) do
+      error =
+        assert_raise Ash.Error.Unknown, fn ->
+          AshTigerBeetle.Test.assert_tigerbeetle_calls([], fun)
+        end
+
+      message = Exception.message(error)
+      assert message =~ "NoExtension uses #{block}, but the resource does not list"
+      assert message =~ "does not list the AshTigerBeetle.Resource extension"
+      assert message =~ "extensions: [AshTigerBeetle.Resource]"
+    end
+
+    test "a change raises" do
+      refused("an AshTigerBeetle change", fn ->
+        Ash.Changeset.for_create(NoExtension, :c, %{id: AshTigerBeetle.ID.generate()})
+      end)
+    end
+
+    test "a generic create action raises" do
+      id = AshTigerBeetle.ID.generate()
+      transfer = %{id: id, debit_account_id: id, credit_account_id: id, amount: 1}
+
+      refused("the generic action AshTigerBeetle.Actions.CreateTransfers", fn ->
+        NoExtension
+        |> Ash.ActionInput.for_action(:send, %{transfers: [transfer]})
+        |> Ash.run_action()
+      end)
+    end
+
+    test "a read action raises" do
+      refused("the generic action AshTigerBeetle.Actions.LookupAccounts", fn ->
+        NoExtension
+        |> Ash.ActionInput.for_action(:lookup, %{ids: [AshTigerBeetle.ID.generate()]})
+        |> Ash.run_action()
+      end)
+    end
+
+    test "the Account calculation raises" do
+      row = Ash.create!(NoExtension, %{id: AshTigerBeetle.ID.generate()}, action: :plain)
+
+      refused("the calculation AshTigerBeetle.Calculations.LookupAccount", fn ->
+        Ash.load(row, :account)
+      end)
     end
   end
 
