@@ -2,8 +2,8 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
   @moduledoc false
   # The calculation that a `tigerbeetle_sum` (or other kind) declaration becomes: an
   # aggregate that reads a value from TigerBeetle. The data layer runs an aggregate as SQL,
-  # and the database does not have the value, so the CompilePlans transformer changes each
-  # declaration into this calculation, with the same name, kind and options.
+  # and the database does not have the value, so the compile step (`Compile.Calculations`)
+  # changes each declaration into this calculation, with the same name, kind and options.
   #
   # It loads the related rows with the value (one lookup for all rows of a read), then
   # applies the join filters, the filter and the sort in memory, and computes the value as

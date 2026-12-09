@@ -162,7 +162,7 @@ defmodule AshTigerBeetle.Resource do
   # the Ash entity of its kind, so it takes the same arguments and options, and builds the
   # same Ash.Resource.Aggregate struct (Spark adds an entity to a section that is not
   # patchable only when it builds the struct of an entity there). The `implementation`
-  # field marks it: the CompilePlans transformer changes each marked aggregate into a
+  # field marks it: the compile step (`Compile.Calculations`) changes each marked aggregate into a
   # calculation after Ash's transformers. `filterable?` and `sortable?` are fixed to false,
   # because no data layer has the value. `type` is the type of the field that the
   # aggregate reads; count, exists and avg have a type that does not depend on the field.
@@ -240,6 +240,10 @@ defmodule AshTigerBeetle.Resource do
           )
     ],
     imports: [AshTigerBeetle.Resource.Builtins],
-    transformers: [AshTigerBeetle.Resource.Transformers.CompilePlans],
-    verifiers: [AshTigerBeetle.Resource.Verifiers.Fields]
+    transformers: [AshTigerBeetle.Resource.Transformers.Compile],
+    verifiers: [
+      AshTigerBeetle.Resource.Verifiers.RowChanges,
+      AshTigerBeetle.Resource.Verifiers.GenericActions,
+      AshTigerBeetle.Resource.Verifiers.Calculations
+    ]
 end
