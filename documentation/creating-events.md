@@ -13,6 +13,49 @@ uses.
 The examples write the changes with `create_transfers/1` and `create_accounts/1`. The
 extension imports them from `AshTigerBeetle.Resource.Builtins`.
 
+## A row action or a generic action
+
+An action that creates Accounts or Transfers is one of two kinds. The kind decides what the
+action returns, what happens when TigerBeetle refuses an event, and which data layer the
+resource needs.
+
+```elixir
+# A row action: saves a row and sends the Transfer in the same database transaction.
+create :pay_out do
+  accept [:id, :amount]
+  change create_transfers(transfers: [[id: {:attribute, :id}, ...]])
+end
+
+# A generic action: sends Transfers from a list, and saves no row.
+tigerbeetle_create_transfers :send_transfers
+```
+
+`:pay_out` and `:send_transfers` are example names. `create_transfers` and
+`tigerbeetle_create_transfers` are names of the extension.
+
+| | Row action | Generic action |
+|---|---|---|
+| **What it does** | Saves a row and, in the same transaction, sends the events | Sends the events, or reads from TigerBeetle. It saves no row and opens no transaction |
+| **Data layer** | AshPostgres | Any, or none |
+| **Input** | The row's attributes and arguments. Each TigerBeetle field has a source, for example `{:attribute, :id}` | A list argument of Transfers or Accounts, a list of ids, or filter fields |
+| **Success returns** | The saved row. The results of the events are in its metadata | A list with one result for each event |
+| **TigerBeetle refuses an event** | The action returns `{:error, _}`, and the row is rolled back | The refusal is one element of the list, and the action still returns `{:ok, results}` |
+| **Several events** | One linked chain, in one request | Any list, in requests of at most `request_events_max` events. Independent events are allowed |
+| **Retry** | With the same ids | With the same ids |
+
+To choose, ask: must a row exist exactly when the events exist? If it must, for example a
+deposit with its wallet row, use a row action. If no row is involved, the events are
+independent, the list is longer than one request, or you read from TigerBeetle, use a
+generic action.
+
+Two things to remember about a generic action:
+
+* `{:ok, results}` does not say that every event was stored. Match each element: a stored
+  event is an `AshTigerBeetle.CreateTransferResult`, a refused event is an
+  `AshTigerBeetle.Error.CreateTransfer`. See "Many events without a row".
+* The action opens no transaction, so nothing rolls back. When your app keeps a row beside
+  these events, your app keeps the two in step.
+
 ## Results on the record
 
 When every event is stored, the record's metadata holds one result for each event, in
@@ -137,8 +180,10 @@ fields.
 ## The rollback needs the transaction of the action
 
 The changes call TigerBeetle inside the database transaction of the action. When
-TigerBeetle refuses an event, the action fails, and the transaction rolls back the row. Two
-Ash settings remove that rollback:
+TigerBeetle refuses an event, the action fails, and the transaction rolls back the row.
+This is why an action that saves a row and creates Accounts or Transfers needs the
+AshPostgres data layer. On a data layer with no transaction, such as ETS, the row stays
+(measured with ETS). Two Ash settings remove that rollback:
 
 * **`transaction? false` on the action** does not compile on an action with an
   AshTigerBeetle change. With no transaction, the row stays when TigerBeetle refuses an
@@ -316,6 +361,10 @@ refused = for %AshTigerBeetle.Error.CreateTransfer{} = error <- results, do: err
 The action returns `{:error, _}` only when nothing was sent or the outcome is unknown; retry
 then with the same ids: a stored event answers `exists`, which is a success. A retry with
 new ids creates the stored events a second time.
+
+The action opens no transaction, so a refusal does not undo anything else. When your app
+keeps a row beside these events, your app keeps the two in step. The recipes in
+`examples/recipes` show a hold with a status that the app reads back from TigerBeetle.
 
 ## Size
 

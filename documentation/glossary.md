@@ -220,7 +220,9 @@ The value that an Ash caller gives with `tenant:`. AshPostgres turns it into a c
 
 **row action**:
 A create action or an update action. It writes a row of the resource, in contrast to a
-generic action, which writes none.
+generic action, which writes none. With the Transfer change or the Account change it also
+sends to TigerBeetle, inside the same database transaction. See "A row action or a generic
+action" in the creating guide.
 
 **the Transfer change / the Account change**:
 The changes `AshTigerBeetle.Changes.CreateTransfers` and
