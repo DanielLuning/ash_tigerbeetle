@@ -1,0 +1,81 @@
+# The tenant check is one module for each resource
+
+TigerBeetle has ledgers and no tenants. Ash has tenants. Which ledgers and codes belong to a
+tenant is a fact about the domain: a tenant can have one ledger or ten, and the list can sit
+in the code or in a table. The extension is general, so it does not decide this. It gives
+the implementer one hook, and the hook decides. Decided on 2026-12-10.
+
+- **One module, one callback.** The implementer writes a module with
+  `@behaviour AshTigerBeetle.TenantCheck` and the function `check(tenant, pairs)`. It returns
+  `:ok` or `{:error, reason}`. The body is the implementer's: a map in the code, or a query.
+- **Declared once for each resource**, in a `tigerbeetle` section: `tenant_check MyApp.Ledgers`.
+  This is the first section of the extension. Every building block of the resource reads
+  the one declaration. A resource with no declaration is not checked, and nothing changes.
+- **Called after the events are built and before the first request.** A row action calls it
+  in the `after_action` hook, inside the transaction, and a refusal rolls the row back. A
+  generic action calls it after it builds the list and before it splits the list into
+  requests, so one call checks the whole list. It is called once for each change or each
+  call, never with no events.
+- **The pairs are `{kind, ledger, code}`, distinct, in the order of the first event.** The
+  kind (`:account` or `:transfer`) is in the pair, because the codes of Accounts and the
+  codes of Transfers are two separate spaces.
+- **The tenant is the value that the caller gave.** It is `changeset.tenant` and
+  `input.tenant`, a string or a struct that implements `Ash.ToTenant`, whatever the
+  strategy. Ash adds the converted value only on a changeset, and the function does not get it.
+- **A missing tenant goes to the function, as `nil`.** Ash refuses a missing tenant on a row
+  action of a multitenant resource unless the action allows it (`:allow_global`, `:bypass`).
+  It does not refuse it on a generic action, and a generic action has no `multitenancy`
+  option, so an action cannot say that a global call is intended. The extension does not
+  decide for the domain: the function refuses `nil` or allows it.
+- **A post or a void with ledger 0 or code 0 is refused before the function runs.**
+  TigerBeetle takes both from the pending Transfer, and the caller names it by id, so an event
+  with 0 can post or void a pending Transfer of another tenant, and the function would see
+  ledger 0. TigerBeetle 0.17.9 accepts such an event, and rejects a post or void with a
+  different non-zero ledger or code, so the refusal closes the hole when tenants share no
+  ledger. The error is an input error, and its message says to write the ledger and the code of
+  the pending Transfer.
+- **A refusal is a forbidden error.** `AshTigerBeetle.Error.TenantCheck` has the resource and
+  the reason, and the call sends no request. A function that raises, or returns another value,
+  fails the call before the first request. Ash raises an exception from a change or a
+  generic action again as `Ash.Error.Unknown`.
+- **This step checks writes.** The read actions and the Account calculation do not call the
+  function yet.
+
+## Considered options
+
+- **A function, written as a remote capture** (`tenant_check &MyApp.Ledgers.check/2`).
+  Rejected. A test in a scratch project showed that Elixir counts a remote capture in a module
+  body as a compile-time dependency (`mix xref graph --label compile` lists it). The resource
+  would wait for the module of the function when it compiles, and compile again each time that
+  module changes. If that module needs the resource at compile time, the compiler can stop with a deadlock. A
+  module name is a runtime reference. The section refuses a capture and an anonymous function,
+  and the message says why.
+- **An option on each change and each generic action.** Rejected. The purpose of the hook is
+  to prevent a mistake, and a building block with no option would fail open, with no warning.
+- **A function in the application config.** Rejected. It is global state, the resource does not
+  show it, and every resource gets the same function.
+- **A `{:tenant, name}` source of a field and a table of the modes of Ash multitenancy.**
+  Rejected. The extension would own a mapping from tenants to ledgers, and a tenant that has
+  several ledgers does not fit one name. The function reads the tenant that Ash gives, so the
+  extension needs no code for each mode.
+- **Pass ledger 0 to the function.** Rejected. If the function allows 0, the hole is open. If
+  it refuses 0, a post fails with a message that does not say why.
+- **Look up the pending Transfers and pass their real ledger.** Not chosen now. It costs one
+  more request for each call that has such events, and it needs a case for a pending Transfer
+  in the same call. It can replace the refusal later and break no code: it only accepts what the
+  refusal refused.
+- **The extension refuses a missing tenant itself.** Rejected. It contradicts
+  `multitenancy :allow_global` on a row action, and it blocks every global call on a resource
+  that has the hook.
+
+## Consequences
+
+- The extension does not guard a forgotten tenant on a generic action. The function does. The
+  guide shows a function that refuses `nil`.
+- The check separates two tenants only if they share no ledger.
+- An action with an Account change and a Transfer change calls the function twice. The first
+  change sends its Accounts before the second builds its Transfers. If the check of the
+  Transfers refuses, the row rolls back and the Accounts stay in TigerBeetle.
+- A test of a resource gives the function its ledgers from a place that the test sets, for
+  example the process dictionary of the test process: the function runs in the process of the
+  caller.

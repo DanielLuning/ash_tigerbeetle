@@ -227,8 +227,37 @@ defmodule AshTigerBeetle.Resource do
                          }
                        end)
 
+  # The one section of the extension: settings of the TigerBeetle building blocks of the
+  # resource. Every building block of the resource reads it, so none can be forgotten (an
+  # option on each change and each action would fail open for the one that has no option).
+  @tigerbeetle_section %Spark.Dsl.Section{
+    name: :tigerbeetle,
+    describe: "Settings of the TigerBeetle building blocks of the resource.",
+    examples: [
+      """
+      tigerbeetle do
+        tenant_check MyApp.TenantLedgers
+      end
+      """
+    ],
+    schema: [
+      tenant_check: [
+        type: {:custom, AshTigerBeetle.TenantCheck, :validate_option, []},
+        required: false,
+        doc: """
+        The module that tells which ledgers and codes belong to a tenant. It implements
+        `AshTigerBeetle.TenantCheck`: `check(tenant, pairs)` returns `:ok` or
+        `{:error, reason}`. The changes and the generic actions that send events call it
+        before their first request. The option takes a module name, not a function: a
+        function capture in a resource is a compile-time dependency on its module. See
+        `AshTigerBeetle.TenantCheck`.
+        """
+      ]
+    ]
+  }
+
   use Spark.Dsl.Extension,
-    sections: [],
+    sections: [@tigerbeetle_section],
     dsl_patches: [
       %Spark.Dsl.Patch.AddEntity{section_path: [:attributes], entity: @tigerbeetle_id}
       | for(

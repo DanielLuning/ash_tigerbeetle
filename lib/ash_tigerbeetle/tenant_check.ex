@@ -1,0 +1,113 @@
+defmodule AshTigerBeetle.TenantCheck do
+  @moduledoc """
+  The callback of a tenant check: one function that tells the extension which ledgers and
+  codes belong to a tenant.
+
+  A resource declares the module once, in its `tigerbeetle` section:
+
+      defmodule MyApp.Wallet do
+        use Ash.Resource,
+          data_layer: AshPostgres.DataLayer,
+          extensions: [AshTigerBeetle.Resource]
+
+        tigerbeetle do
+          tenant_check MyApp.TenantLedgers
+        end
+      end
+
+      defmodule MyApp.TenantLedgers do
+        @behaviour AshTigerBeetle.TenantCheck
+
+        # The body is yours: a map in the code, a config, or a database query.
+        @ledgers %{"acme" => [1, 2], "globex" => [3]}
+
+        @impl true
+        def check(tenant, pairs) do
+          allowed = Map.get(@ledgers, tenant, [])
+
+          case Enum.reject(pairs, fn {_kind, ledger, _code} -> ledger in allowed end) do
+            [] -> :ok
+            outside -> {:error, "not a ledger of the tenant: \#{inspect(outside)}"}
+          end
+        end
+      end
+
+  Every building block of the resource that sends events calls the function before it sends
+  its first request: the changes `create_accounts` and `create_transfers`, and the generic
+  actions that create Accounts and Transfers. Nothing runs for a resource that declares no
+  module.
+
+  ## The call
+
+  `check(tenant, pairs)` gets:
+
+    * `tenant`: the value that the caller gave, as Ash holds it in `changeset.tenant` and
+      `input.tenant`. It is a string or a struct that implements `Ash.ToTenant`, whatever the
+      strategy of the multitenancy. It is `nil` when the caller gave none: **the extension
+      calls the function in that case too**, so the function decides. Ash refuses a missing
+      tenant on a row action of a multitenant resource, but not on a generic action. A
+      function that must refuse a call with no tenant refuses `nil`.
+    * `pairs`: the distinct `{kind, ledger, code}` of the events of one call, in the order of
+      their first event. `kind` is `:account` or `:transfer`, because the codes of Accounts
+      and the codes of Transfers are two separate spaces. The function is called once for each
+      change and once for each call of a generic action, never with an empty list. A body
+      that reads a database costs one query for each call.
+
+  The function returns `:ok`, or `{:error, reason}`, which fails the whole call with an
+  `AshTigerBeetle.Error.TenantCheck` (class `forbidden`) and the reason in its message. The
+  extension drops no single event, because what to do with an event outside the tenant is a
+  decision of the domain. A function that raises, or returns another value, fails the call.
+  Both happen before the first request of the call.
+
+  ## Post and void
+
+  A post or void Transfer can leave `ledger` and `code` at 0, and TigerBeetle then takes them
+  from the pending Transfer. The caller names the pending Transfer by its id, so an event
+  with 0 can post or void a pending Transfer of another tenant, and the function cannot see
+  that. A resource with a tenant check therefore refuses such an event before it asks the
+  function: write the ledger and the code of the pending Transfer. TigerBeetle rejects a
+  different value. A `defaults` option of the change gives them to every spec.
+
+  ## What the check does not do
+
+    * It separates two tenants only if they share no ledger. A ledger that two tenants use
+      cannot tell their events apart.
+    * One action with an Account change and a Transfer change calls the function twice, one
+      call for each change. The first change sends its Accounts before the second change
+      builds its Transfers, so the Accounts are stored when the check of the Transfers
+      refuses. Put the Accounts and the Transfers in one generic action to check them
+      together.
+    * The resource must list a `multitenancy` of Ash for Ash to scope its rows; this check
+      only decides about the events.
+  """
+
+  @typedoc "One distinct event type of a call: the kind, the ledger and the code."
+  @type pair :: {:account | :transfer, non_neg_integer(), non_neg_integer()}
+
+  @doc """
+  Tells whether the events of one call belong to the tenant.
+
+  Return `:ok` to let the call send its events, or `{:error, reason}` to fail the whole call.
+  """
+  @callback check(tenant :: term(), pairs :: [pair()]) :: :ok | {:error, term()}
+
+  @doc false
+  # The option type of `tenant_check`: the name of a module. A function or a capture is
+  # refused with the reason, because a remote capture in a resource is a compile-time
+  # dependency on its module: the resource then waits for that module when it compiles, and
+  # compiles again each time that module changes. A module name is a runtime reference.
+  def validate_option(module) when is_atom(module) and module not in [nil, true, false] do
+    if String.starts_with?(Atom.to_string(module), "Elixir.") do
+      {:ok, module}
+    else
+      {:error, "expected the name of a module, got the atom #{inspect(module)}"}
+    end
+  end
+
+  def validate_option(other) do
+    {:error,
+     "expected the name of a module that implements AshTigerBeetle.TenantCheck, got: " <>
+       "#{inspect(other)}. A function or a capture is not accepted: a capture makes the " <>
+       "resource depend on the module of the function when it compiles"}
+  end
+end
