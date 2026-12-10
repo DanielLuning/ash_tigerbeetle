@@ -36,20 +36,17 @@ defmodule AshTigerBeetle.PolicyRewritesTest do
 
   describe "a policy on the record's own attribute" do
     test "as a filter, it needs the saved row: refused for every actor, with no request", ctx do
+      # The filter does not name the actor, so a missing actor is refused in the same way as
+      # an actor: Ash defers the check to after the insert, and the Transfer change makes it
+      # refuse before any write. (A filter that names the actor, as `:pay` does, gives
+      # `Forbidden.Policy` for a missing actor: the tracer test pins that case.)
       for actor <- [%{id: Ash.UUID.generate()}, nil] do
         error =
           assert_tigerbeetle_calls([], fn ->
             assert_raise(Ash.Error.Forbidden, fn -> pay(:pay_capped, ctx, 3, actor) end)
           end)
 
-        # With no actor Ash decides the policy false at its strict check, and with an actor it
-        # needs the row: both come before any write.
-        assert [%{__struct__: struct}] = error.errors
-
-        assert struct in [
-                 Ash.Error.Forbidden.CannotFilterCreates,
-                 Ash.Error.Forbidden.Policy
-               ]
+        assert [%Ash.Error.Forbidden.CannotFilterCreates{}] = error.errors
       end
 
       assert Ash.read!(Payment) == []

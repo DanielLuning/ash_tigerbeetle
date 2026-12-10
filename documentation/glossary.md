@@ -203,7 +203,7 @@ Account change can use it.
 **field policy**:
 A policy on a field or a calculation of a resource. It restricts what a calculation shows,
 as `%Ash.ForbiddenField{}`. Ash does not authorise what a calculation reads, so a formula needs
-a field policy of its own. A `tigerbeetle_*` aggregate is hidden when a value that it reads is.
+a field policy of its own. A `tigerbeetle_*` aggregate is hidden when a value that it reads is hidden.
 [Ash docs: policies](https://hexdocs.pm/ash/policies.html#field-policies)
 
 **template**:

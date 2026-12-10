@@ -15,8 +15,8 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
   #
   # A value that the actor cannot see. The related rows are read with the field policies of
   # their resource, and a field that the actor cannot see is an `Ash.ForbiddenField` in the
-  # row. A sum over such values raises, a filter or a sort over them gives a wrong answer
-  # (a struct is above every number in term order), and a list holds them. So when a value
+  # row. A sum over such values raises, a filter with `>` over them gives a wrong answer (a
+  # struct is above every number in term order), and a list holds them. So when a value
   # that the aggregate reads is forbidden (the field, a field of the filter or of the sort,
   # or a field of a join filter) in any row of a parent, the aggregate of that parent is an
   # `Ash.ForbiddenField` too. The rows are the ones that the read policies of the related

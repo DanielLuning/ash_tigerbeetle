@@ -146,7 +146,8 @@ defmodule AshTigerBeetle.FieldPoliciesTest do
       end
     end
 
-    test "a count of rows reads no field, so it shows its number", %{holder: holder} do
+    test "an Ash count of rows runs as SQL and shows its number, whatever the field policy",
+         %{holder: holder} do
       assert read_holder!(holder, @clerk).wallet_count == 2
     end
 

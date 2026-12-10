@@ -63,20 +63,22 @@ write the type. The verifier tells the application each time it forgets.
 ## Update 2026-12-10: an aggregate over a value that the actor cannot see
 
 The related rows are read with the field policies of their resource, so a field that the
-actor cannot see is an `Ash.ForbiddenField` in the row. The first form computed over it:
-`tigerbeetle_sum` raised `ArithmeticError`, `min`, `max` and `first` returned the struct by
-accident, `list` held it, and a filter or a sort over the field gave a wrong answer with no
-error (a struct is above every number in term order).
+actor cannot see is an `Ash.ForbiddenField` in the row. The first version of the aggregate
+computed over it: `tigerbeetle_sum` raised `ArithmeticError`, `min`, `max` and `first`
+returned the struct by accident, `list` held it, and a filter with `>` over the field gave a
+wrong answer with no error (a struct is above every number in term order).
 
 - **Hidden.** When a value that the aggregate reads is forbidden in any row of a parent (the
   field, a field of the filter or of the sort, or a field of a join filter), the aggregate of
-  that parent is `%Ash.ForbiddenField{type: :calculation}`. There is no crash, no wrong
-  value and no leak, and the rest of the read works. One rule holds for every kind. An
-  aggregate that reads no field (a count of rows) shows its number: the read policies decide
-  which rows count.
-- **Ash does it another way.** Ash authorises the related rows of an aggregate but not the
-  field that it aggregates, so an Ash SQL `sum` shows the value to an actor that may not see
-  the field. The in-memory path cannot copy that: the row holds `ForbiddenField` with a
+  that parent is `%Ash.ForbiddenField{type: :calculation}`. For these values there is no
+  crash, no wrong value and no leak, and the rest of the read works. One rule holds for every
+  kind. A row that the `filter` drops still hides the aggregate, because the check runs before
+  the filter. The limits are in the list of consequences below. An
+  Ash `count` of rows runs as SQL and shows its number: the read policies decide which rows
+  count.
+- **Ash computes its own aggregates over the real values.** Ash authorises the related rows of
+  an aggregate but not the field that it aggregates, so an aggregate over a Postgres column
+  shows the value to an actor that may not see the field. The in-memory path cannot copy that: the row holds `ForbiddenField` with a
   `nil` `original_value`, and the real value would need a second read of the related rows
   with `authorize? false`. Considered and not built: that second read (about twice the
   queries), and an error for the read. An application that needs the number for every actor
@@ -85,3 +87,13 @@ error (a struct is above every number in term order).
 - **A formula is not protected.** Ash does not authorise what a calculation reads, so a formula
   over a field with a field policy shows the value unless the formula has a field policy of its
   own. This is Ash's rule for any calculation, and the policies guide says it.
+- A hidden value is a marker in the result, and Ash applies its own hiding after a calculation
+  has run. So a formula or an aggregate over a hidden aggregate gets the marker as an input,
+  and Ash evaluates it to `nil` (`expr(total + 1)` is `nil`, and an aggregate over that formula
+  is `nil`; with `default: 0` it is 0). Give each formula over an aggregate a field policy of
+  its own.
+- The check sees the fields of the related rows. A field that a `filter` reaches through a
+  relationship path (`expr(holder.name == "x")`), `exists/2` or `parent/1` is read by Ash over
+  the real value, so the result of such a filter is computed over a field that the actor
+  cannot see. Ash does the same for its own aggregates.
+

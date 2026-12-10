@@ -1,8 +1,9 @@
 defmodule AshTigerBeetle.Test.Ledger.AuditedWallet do
   @moduledoc false
   # The wallets table with field policies: only an auditor sees the Account and the credits.
-  # A `:partial` actor sees the credits of the Wallets that are not closed. Read policies
-  # let every actor read every row.
+  # A `:partial` actor sees the Account and the credits of the Wallets that are not closed.
+  # Read policies let every actor read every row. Every field of a field policy is public:
+  # Ash refuses a field policy that names a private field.
   #
   #   * `account` and `credits_posted` have a field policy;
   #   * `spendable` is a formula over the Account with no field policy of its own: Ash does
@@ -43,10 +44,12 @@ defmodule AshTigerBeetle.Test.Ledger.AuditedWallet do
       filterable?: false,
       sortable?: false
 
-    calculate :spendable, :integer, expr(account[:credits_posted] - account[:debits_posted]),
-      public?: true,
-      filterable?: false,
-      sortable?: false
+    calculate :spendable,
+              :integer,
+              expr(account[:credits_posted] - account[:debits_posted] - account[:debits_pending]),
+              public?: true,
+              filterable?: false,
+              sortable?: false
   end
 
   actions do

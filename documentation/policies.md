@@ -11,12 +11,15 @@ terms.
 `Ash.Policy.Authorizer` needs a SAT solver. Add `simple_sat` (or `picosat_elixir`) to your
 dependencies.
 
+The code blocks that show `policy` lines belong in a `policies do ... end` block of your
+resource. A resource that uses `Ash.Policy.Authorizer` needs a read policy too.
+
 ## A policy that needs the saved row
 
 On a create, Ash decides a filter check that needs the inserted row **after** the insert and
 after the `after_action` hooks. The Transfer change is a side effect that Ash cannot roll back
 (it counts as a `before_transaction` hook), so Ash refuses the action before it writes
-anything:
+anything. Take this policy:
 
 ```elixir
 policy action(:pay) do
@@ -25,9 +28,11 @@ end
 ```
 
 `Ash.create/2` raises `Ash.Error.Forbidden` with `Ash.Error.Forbidden.CannotFilterCreates` for
-every actor, also for the owner: Ash refuses the action, not the actor. With no actor, Ash
-decides the policy false at its strict check (`Ash.Error.Forbidden.Policy`). No request is
-sent, and no row is written. The refusal comes at run time, so a test finds it.
+every actor, also for the owner: Ash refuses the action, not the actor. A filter that names the
+actor (`^actor(:id)`, as here) gives a missing actor `Ash.Error.Forbidden.Policy` instead: Ash
+decides that filter false at its strict check. A filter that does not name the actor gives a
+missing actor `CannotFilterCreates` too. No request is sent, and no row is written. The refusal
+comes at run time, so a test finds it.
 
 `allow_post_action_authorization? true` is not a way out. It would send the Transfer before the
 check, and the Transfer would stay when the row rolls back. So it does not compile on an action
@@ -95,6 +100,7 @@ defmodule MyApp.OwnsOrganization do
 
   @impl true
   def match?(%{id: actor_id}, %{subject: subject}, _opts) do
+    # The lookup is not authorised itself: this check is the authorisation.
     with id when not is_nil(id) <- organization_id(subject),
          {:ok, org} <- Ash.get(MyApp.Organization, id, authorize?: false) do
       org.owner_id == actor_id
@@ -120,8 +126,7 @@ write no row.
 
 ### An update action
 
-An update has the row before it writes. Ash evaluates a filter check against the row that it
-loaded, before the write, so a policy on related data works as usual:
+A policy on related data works on an update:
 
 ```elixir
 policy action_type(:update) do
@@ -129,15 +134,15 @@ policy action_type(:update) do
 end
 ```
 
-An actor that the policy refuses makes no request to TigerBeetle. The owner updates the row and
-sends the Transfer.
+Ash decides the check before the Transfer is sent. An actor that the policy refuses makes no
+request to TigerBeetle and changes no row. The owner updates the row and sends the Transfer.
 
 ## Generic actions and read actions
 
 A generic action has no record, and Ash checks it once for each call, before it runs. Use
-checks on the actor and on the arguments: a simple check, or an `expr` with only the actor and
-the arguments. This holds for the generic actions that send (`tigerbeetle_create_transfers`)
-and for the six read actions:
+simple checks on the actor and on the arguments. This holds for the generic actions that send
+(`tigerbeetle_create_transfers` and `tigerbeetle_create_accounts`) and for the six read
+actions:
 
 ```elixir
 actions do
@@ -202,7 +207,8 @@ defmodule MyApp.DebitsOwnAccounts do
 end
 ```
 
-One Transfer from an Account of another actor refuses the whole call.
+One Transfer from an Account of another actor refuses the whole call. The check limits the
+debit side. Write the same test for `credit_account_id` when your rule needs it.
 
 ## What an actor sees of a value from TigerBeetle
 
@@ -210,6 +216,11 @@ A value that comes from TigerBeetle is not a field of a row. Ash does not author
 calculation reads, so the application protects the three entry points itself. A field policy
 shows a hidden value as `%Ash.ForbiddenField{}`. The examples use a role on the actor: an
 `:auditor` sees the values, and a `:clerk` does not.
+
+A field policy works on a **public** field. Declare the Account calculation, each formula and
+each aggregate with `public?: true`: Ash refuses a field policy that names a private field, and
+a private field is shown whatever the policies say. When a resource has any field policy, Ash
+needs one for every field, so end the list with a catch-all, as below.
 
 ```elixir
 field_policies do
@@ -223,7 +234,14 @@ field_policies do
 end
 ```
 
-**The Account calculation.** A field policy on `account` hides the value. When a simple check
+**The Account calculation.** A field policy on `account` hides the value:
+
+```elixir
+calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id),
+  public?: true
+```
+
+The value is hidden when the policy forbids it. When a simple check
 forbids the field for the actor, Ash does not run the calculation, so a refused actor causes no
 lookup. A field policy with a filter check (the value depends on the row) shows the value for
 the rows that pass the check and hides it for the others.
@@ -238,8 +256,12 @@ no authorisation). In the example, `credits_posted` has a policy and is hidden. 
 calculate :credits_posted, AshTigerBeetle.Type.Amount, expr(account[:credits_posted]),
   public?: true, filterable?: false, sortable?: false
 
-calculate :spendable, :integer, expr(account[:credits_posted] - account[:debits_posted]),
-  public?: true, filterable?: false, sortable?: false
+calculate :spendable,
+          :integer,
+          expr(account[:credits_posted] - account[:debits_posted] - account[:debits_pending]),
+          public?: true,
+          filterable?: false,
+          sortable?: false
 ```
 
 Add `:spendable` to the list of the first field policy to hide it.
@@ -248,12 +270,21 @@ Add `:spendable` to the list of the first field policy to hide it.
 The read policies decide which rows count. A field policy can hide a value that the aggregate
 reads: its field, a field of its `filter`, its `sort` or a `join_filter`. The aggregate is then
 an `Ash.ForbiddenField` for that record, for every kind of aggregate. One hidden row hides the
-aggregate of its parent. There is no error and no wrong number. An aggregate that reads no
-field (a count of rows) shows its number.
+aggregate of its parent. There is no error and no wrong number for these cases. A row that
+the aggregate `filter` drops still hides the aggregate. The `default` option does not apply to
+a hidden aggregate. An Ash `count` of rows runs as SQL, and it shows its number.
 
-Ash does it another way for an SQL aggregate: it authorises the related rows but not the field,
-so a SQL `sum` over a field with a field policy shows the sum. If you declare the same total
-with `sum` as an SQL aggregate, protect it with a field policy on the aggregate.
+Two limits. First, a filter that reaches a field through a relationship path
+(`expr(holder.name == "x")`), `exists/2` or `parent/1` is evaluated by Ash over the real value,
+as Ash does for its own aggregates: the aggregate is not hidden, and its result depends on a
+field that the actor may not see. Second, Ash applies its own hiding after a calculation has run,
+so a formula or an aggregate over a hidden aggregate gets the marker as an input, and Ash
+evaluates it to `nil`. Give each formula over an aggregate a field policy of its own.
+
+Ash computes an aggregate over a Postgres column (`sum :total, :wallets, :deposit`) over the real
+values: it authorises the related rows, but not the field that the aggregate reads (Ash's
+security guide says so). If the field has a field policy, protect that aggregate with a field
+policy of its own.
 
 To show the value of an aggregate to every actor, declare it with `authorize? false`. This turns
 the read policies of the related resource off too, so protect the aggregate itself with a field
