@@ -195,6 +195,9 @@ about a field from `defaults` names each spec that receives it (`transfers[0]`,
 `create_accounts/1` takes `defaults` too, for `ledger`, `code` and the three user data
 fields.
 
+To write a ledger or a code as a name and not as an integer, see the
+[names guide](names.md).
+
 ## The rollback needs the transaction of the action
 
 The changes call TigerBeetle inside the database transaction of the action. When

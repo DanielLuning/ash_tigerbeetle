@@ -15,6 +15,7 @@ defmodule AshTigerBeetle.Plan.Compile do
     ]
 
   alias AshTigerBeetle.{Plan, Type}
+  alias AshTigerBeetle.Type.Named
 
   @doc """
   Validates the event specs of one change and returns `{:ok, plan}` or `{:error, message}`.
@@ -128,6 +129,30 @@ defmodule AshTigerBeetle.Plan.Compile do
       else: spec
   end
 
+  # An attribute or an argument that has a name type (AshTigerBeetle.Type.Ledger, AccountCode
+  # or TransferCode) holds a name, and the type gives the integer. The type must be the one of
+  # the field: a Transfer code type for `ledger`, or for the `code` of an Account, is a mistake
+  # that no integer check can see.
+  defp name_type_error(kind, field, ash_type) when field in [:ledger, :code] do
+    if Named.name_type?(ash_type) do
+      expected = if field == :ledger, do: :ledger, else: code_kind(kind)
+
+      if ash_type.kind() != expected,
+        do:
+          "has the type #{inspect(ash_type)}, a type of #{Named.label(ash_type.kind())} " <>
+            "names; the field #{field} of #{kind_label(kind)} needs a type of " <>
+            "#{Named.label(expected)} names, or an integer"
+    end
+  end
+
+  defp name_type_error(_kind, _field, _ash_type), do: nil
+
+  defp code_kind(:account), do: :account_code
+  defp code_kind(:transfer), do: :transfer_code
+
+  defp kind_label(:account), do: "an Account"
+  defp kind_label(:transfer), do: "a Transfer"
+
   defp compile_event(kind, spec, lookup) do
     known = fields(kind)
 
@@ -168,27 +193,39 @@ defmodule AshTigerBeetle.Plan.Compile do
     end
   end
 
-  defp compile_source(_kind, field, type, {:attribute, name} = source, lookup)
+  defp compile_source(kind, field, type, {:attribute, name} = source, lookup)
        when is_atom(name) do
     case lookup.(source) do
       :error ->
         {:error, "the resource has no attribute #{inspect(name)}"}
 
       {:ok, ash_type} ->
-        if type == :id and ash_type != Type.ID,
-          do:
+        cond do
+          type == :id and ash_type != Type.ID ->
             {:error,
              "attribute #{inspect(name)} must have the type AshTigerBeetle.Type.ID " <>
-               "to supply #{field}, got: #{inspect(ash_type)}"},
-          else: {:ok, source}
+               "to supply #{field}, got: #{inspect(ash_type)}"}
+
+          (message = name_type_error(kind, field, ash_type)) != nil ->
+            {:error, "attribute #{inspect(name)} #{message}"}
+
+          true ->
+            {:ok, source}
+        end
     end
   end
 
-  defp compile_source(_kind, _field, _type, {:argument, name} = source, lookup)
+  defp compile_source(kind, field, _type, {:argument, name} = source, lookup)
        when is_atom(name) do
     case lookup.(source) do
-      :error -> {:error, "the action has no argument #{inspect(name)}"}
-      {:ok, _type} -> {:ok, source}
+      :error ->
+        {:error, "the action has no argument #{inspect(name)}"}
+
+      {:ok, ash_type} ->
+        case name_type_error(kind, field, ash_type) do
+          nil -> {:ok, source}
+          message -> {:error, "argument #{inspect(name)} #{message}"}
+        end
     end
   end
 
@@ -220,14 +257,23 @@ defmodule AshTigerBeetle.Plan.Compile do
 
   # The other Ash templates (`actor/1`, `context/1`) have no second form. Ash fills them
   # before the change runs, so the value is checked at run time.
-  defp compile_source(kind, _field, type, value, _lookup) do
-    if template?(value) do
-      {:ok, {:constant, value}}
-    else
-      case convert(kind, type, value) do
-        {:ok, _} -> {:ok, {:constant, value}}
-        {:error, message} -> {:error, message}
-      end
+  defp compile_source(kind, field, type, value, _lookup) do
+    cond do
+      template?(value) ->
+        {:ok, {:constant, value}}
+
+      # A name written as an atom: the constant has no type to give its integer.
+      field in [:ledger, :code] and is_atom(value) and value != nil ->
+        {:error,
+         "expected an integer, got: #{inspect(value)}. To use a name, write the call of its " <>
+           "type: MyApp.Type.integer!(#{inspect(value)}), with a module made by " <>
+           "AshTigerBeetle.Type.Ledger, AccountCode or TransferCode"}
+
+      true ->
+        case convert(kind, type, value) do
+          {:ok, _} -> {:ok, {:constant, value}}
+          {:error, message} -> {:error, message}
+        end
     end
   end
 end

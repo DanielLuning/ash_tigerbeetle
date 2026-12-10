@@ -36,10 +36,26 @@ defmodule AshTigerBeetle.Type.Ledger do
   A ledger is a u32 field. The type tells AshPostgres to make a `bigint` column
   (`migration_type/1`), because the default `integer` column holds only 2^31 - 1.
 
+  ## In a change
+
+  Write the name in the spec of the change with `integer!/1`:
+
+      change create_accounts(accounts: [[id: {:attribute, :id}, ledger: MyApp.Ledger.integer!(:eur)]])
+
+  The call runs when the resource compiles, so the integer is in the plan, an unknown name
+  stops the build with the list of the names, and the resource compiles again when the
+  integers of the type change. An attribute or an argument that has this type works as a
+  source too (`{:attribute, :ledger}`): the extension asks the type for the integer.
+  The type must be the one of the field: the compile step refuses a ledger type for another
+  field.
+
   ## Functions of the module
 
     * `mappings/0` - the names and the integers, as a keyword list;
     * `names/0` - the names;
+    * `kind/0` - `:ledger`;
+    * `integer!/1` - the integer of a name, or of an integer in range, and a raise for
+      a name that does not exist. Write it in a spec of a change (see below);
     * `fetch_integer/1` - `{:ok, integer}` for a name, or for an integer in range; else
       `:error`;
     * `from_integer/1` - the name of an integer, or the integer when it has no name.

@@ -7,6 +7,7 @@ defmodule AshTigerBeetle.Plan.Build do
     only: [convert: 3, fields: 1, struct_module: 1, struct_type: 1]
 
   alias AshTigerBeetle.Plan
+  alias AshTigerBeetle.Type.Named
 
   @doc """
   Builds the tigerbeetlex structs of one action call. Returns `{:ok, events}`, where each
@@ -106,11 +107,11 @@ defmodule AshTigerBeetle.Plan.Build do
                 {values, sources, [input_error(source, field, message) | errs]}
 
               {:ok, raw} ->
-                case convert(kind, known[field], raw) do
-                  {:ok, converted} ->
-                    {Map.put(values, field, converted), Map.put(sources, field, input(source)),
-                     errs}
-
+                with {:ok, raw} <- name_to_integer(raw, field, source, changeset),
+                     {:ok, converted} <- convert(kind, known[field], raw) do
+                  {Map.put(values, field, converted), Map.put(sources, field, input(source)),
+                   errs}
+                else
                   {:error, message} ->
                     {values, sources, [input_error(source, field, message) | errs]}
                 end
@@ -129,6 +130,53 @@ defmodule AshTigerBeetle.Plan.Build do
       errors -> {:error, Enum.reverse(errors)}
     end
   end
+
+  # An attribute or an argument that has a name type holds a name (`:eur`), and the type gives
+  # the integer. This runs only for an atom, so an integer costs nothing. A name from a
+  # constant or a function has no type here: the constant is written with `integer!/1`
+  # (it is an integer by now), and a function returns an integer.
+  defp name_to_integer(name, field, source, changeset)
+       when is_atom(name) and name != nil and field in [:ledger, :code] do
+    case source_type(source, changeset) do
+      type when type != nil ->
+        if Named.name_type?(type) do
+          case type.fetch_integer(name) do
+            {:ok, integer} ->
+              {:ok, integer}
+
+            :error ->
+              {:error, "unknown name #{inspect(name)}; the names are #{inspect(type.names())}"}
+          end
+        else
+          {:ok, name}
+        end
+
+      nil ->
+        {:error,
+         "expected an integer, got: #{inspect(name)}. A name works as the value of an " <>
+           "attribute or an argument that has a name type (AshTigerBeetle.Type.Ledger, " <>
+           "AccountCode or TransferCode). In a constant or a function, write " <>
+           "MyApp.Type.integer!(#{inspect(name)})"}
+    end
+  end
+
+  defp name_to_integer(raw, _field, _source, _changeset), do: {:ok, raw}
+
+  defp source_type({:attribute, name}, changeset) do
+    case Ash.Resource.Info.attribute(changeset.resource, name) do
+      nil -> nil
+      attribute -> attribute.type
+    end
+  end
+
+  defp source_type({:argument, name}, changeset) do
+    case Enum.find(changeset.action.arguments, &(&1.name == name)) do
+      nil -> nil
+      argument -> argument.type
+    end
+  end
+
+  defp source_type(_source, _changeset), do: nil
 
   defp input({:argument, name}), do: name
   defp input({:attribute, name}), do: name

@@ -25,6 +25,7 @@ defmodule AshTigerBeetle.MixProject do
         "documentation/testing.md",
         "documentation/ids.md",
         "documentation/creating-events.md",
+        "documentation/names.md",
         "documentation/reading.md",
         "documentation/ledger-patterns.md",
         "documentation/translating-errors.md",

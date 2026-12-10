@@ -96,6 +96,9 @@ defmodule AshTigerBeetle.Type.NamedTest do
     test "mappings, names, fetch_integer and from_integer" do
       assert [eur: 901, usd: 902, sek: 903] = Ledger.mappings()
       assert [:customer, :liquidity] = AccountCode.names()
+      assert :ledger = Ledger.kind()
+      assert :account_code = AccountCode.kind()
+      assert :transfer_code = TransferCode.kind()
 
       assert {:ok, 901} = Ledger.fetch_integer(:eur)
       assert {:ok, 77} = Ledger.fetch_integer(77)
