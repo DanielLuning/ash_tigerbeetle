@@ -403,7 +403,8 @@ refuses an event.
 
 The action sends every Transfer in its list, between any Accounts. Unless the app means
 to offer that, make the action private (`public? false` in its `do` block), so an API
-extension such as AshJsonApi or AshGraphql does not expose it, or guard it with a policy.
+extension such as AshJsonApi or AshGraphql does not expose it, or guard it with a policy (see
+the [policies guide](policies.md)).
 The same holds for the long form, and for an Account create.
 
 The example does not name the action `:create_transfers`. A code interface

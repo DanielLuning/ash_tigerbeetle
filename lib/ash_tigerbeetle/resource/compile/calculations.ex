@@ -85,6 +85,7 @@ defmodule AshTigerBeetle.Resource.Compile.Calculations do
             sortable?: false,
             calculation:
               {AshTigerBeetle.Calculations.Aggregate,
+               name: aggregate.name,
                resource: resource,
                kind: aggregate.kind,
                relationship_path: aggregate.relationship_path,

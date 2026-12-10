@@ -273,7 +273,7 @@ Transfer id, a retry of the first update changes the row again.
 A simple policy check works on the retry, and a refused actor sends no request. A filter
 check that needs the row is refused before any write, as on a plain create: Ash runs that
 check after TigerBeetle stored the Transfer, so a failed check would leave the Transfer
-without a row.
+without a row. The [policies guide](policies.md) shows the rewrites.
 
 ## Several Accounts
 

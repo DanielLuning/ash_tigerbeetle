@@ -50,9 +50,10 @@ defmodule AshTigerBeetle.Resource do
   the value as Ash computes the aggregate. Each entity takes the arguments and options of
   the Ash kind. `sum`, `min`, `max`, `first` and `list` also take `type`, the type of the
   field that they read. No data layer has the value, so a filter or a sort by it is
-  refused. Each load reads all related rows into memory, so the cost grows with their
-  number. An aggregate that a query adds at run time, with `Ash.Query.aggregate/5`, runs
-  as SQL: over a value from TigerBeetle it fails.
+  refused. A value that the actor may not see (a field policy of the related resource) hides
+  the aggregate: it is an `Ash.ForbiddenField` for that record. Each load reads all related
+  rows into memory, so the cost grows with their number. An aggregate that a query adds at
+  run time, with `Ash.Query.aggregate/5`, runs as SQL: over a value from TigerBeetle it fails.
 
   It adds one entity for each TigerBeetle operation to Ash's `actions` section:
   `tigerbeetle_create_accounts`, `tigerbeetle_create_transfers`,
