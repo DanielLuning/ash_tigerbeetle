@@ -38,6 +38,7 @@ defmodule AshTigerBeetle.Test.Ledger do
     resource AshTigerBeetle.Test.Ledger.GuardedWallet
     resource AshTigerBeetle.Test.Ledger.Holder
     resource AshTigerBeetle.Test.Ledger.NamedRow
+    resource AshTigerBeetle.Test.Ledger.NamedWallet
     resource AshTigerBeetle.Test.Ledger.Organization
     resource AshTigerBeetle.Test.Ledger.Payment
     resource AshTigerBeetle.Test.Ledger.RetryRow

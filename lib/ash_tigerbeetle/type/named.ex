@@ -24,6 +24,9 @@ defmodule AshTigerBeetle.Type.Named do
   @doc "The kinds of the types, and the largest integer of each."
   def maxima, do: Map.new(@kinds, fn {kind, {_label, max}} -> {kind, max} end)
 
+  @doc "The words that name a kind in a message, for example \"Account code\"."
+  def label(kind), do: @kinds |> Map.fetch!(kind) |> elem(0)
+
   defmacro __using__(opts) do
     quote bind_quoted: [opts: opts] do
       use Ash.Type
@@ -36,12 +39,26 @@ defmodule AshTigerBeetle.Type.Named do
       @doc "The names of this type."
       def names, do: @tb_table.names
 
+      @doc "The field that the type is for: `:ledger`, `:account_code` or `:transfer_code`."
+      def kind, do: @tb_table.kind
+
       @doc """
       The integer of a name, or of an integer in the range of the field: `{:ok, integer}`.
       An unknown name or an integer out of range gives `:error`.
       """
       def fetch_integer(name_or_integer),
         do: AshTigerBeetle.Type.Named.fetch_integer(name_or_integer, @tb_table)
+
+      @doc """
+      The integer of a name, or of an integer in range. Raises `ArgumentError` for an unknown
+      name, with the names in the message. Write it in a spec: it runs when the resource
+      compiles, so a name that does not exist stops the build, and the resource compiles
+      again when the integers of this type change.
+
+          create_accounts(accounts: [[id: {:attribute, :id}, ledger: #{inspect(__MODULE__)}.integer!(:name)]])
+      """
+      def integer!(name_or_integer),
+        do: AshTigerBeetle.Type.Named.integer!(name_or_integer, __MODULE__, @tb_table)
 
       @doc "The name of an integer, or the integer itself when it has no name."
       def from_integer(integer), do: AshTigerBeetle.Type.Named.from_integer(integer, @tb_table)
@@ -177,6 +194,31 @@ defmodule AshTigerBeetle.Type.Named do
   end
 
   def fetch_integer(_other, _table), do: :error
+
+  @doc false
+  def integer!(value, module, table) do
+    case fetch_integer(value, table) do
+      {:ok, integer} ->
+        integer
+
+      :error when is_atom(value) and value != nil ->
+        raise ArgumentError, "#{inspect(module)}: #{unknown_message(value, table)}"
+
+      :error ->
+        raise ArgumentError,
+              "#{inspect(module)}: expected a name (#{inspect(table.names)}) or an integer " <>
+                "from 1 to #{table.max}, got: #{inspect(value)}"
+    end
+  end
+
+  @doc """
+  True for a module made with `use AshTigerBeetle.Type.Ledger`, `AccountCode` or
+  `TransferCode`: it has `kind/0` and `fetch_integer/1`.
+  """
+  def name_type?(type) do
+    is_atom(type) and Code.ensure_loaded?(type) and function_exported?(type, :kind, 0) and
+      function_exported?(type, :fetch_integer, 1)
+  end
 
   @doc false
   def from_integer(integer, table) when is_integer(integer),
