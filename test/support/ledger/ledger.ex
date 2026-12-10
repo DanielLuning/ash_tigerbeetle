@@ -1,6 +1,30 @@
 defmodule AshTigerBeetle.Test.Ledger do
   @moduledoc false
-  use Ash.Domain, validate_config_inclusion?: false
+  use Ash.Domain,
+    validate_config_inclusion?: false,
+    extensions: [AshJsonApi.Domain, AshGraphql.Domain]
+
+  # The routes and the queries of NamedRow, for the wire tests of the name types.
+  json_api do
+    routes do
+      base_route "/named_rows", AshTigerBeetle.Test.Ledger.NamedRow do
+        index :read
+        get(:read)
+        post(:create)
+        patch(:update)
+      end
+    end
+  end
+
+  graphql do
+    queries do
+      list AshTigerBeetle.Test.Ledger.NamedRow, :list_named_rows, :read
+    end
+
+    mutations do
+      create AshTigerBeetle.Test.Ledger.NamedRow, :create_named_row, :create
+    end
+  end
 
   resources do
     resource AshTigerBeetle.Test.Ledger.Wallet do

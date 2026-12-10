@@ -73,8 +73,8 @@ defmodule AshTigerBeetle.Type.Named do
       def cast_atomic(value, _constraints),
         do: AshTigerBeetle.Type.Named.cast_atomic(value, @tb_table)
 
-      # AshJsonApi calls this for the OpenAPI schema: the names as a string enum, or an
-      # integer in range.
+      # AshJsonApi calls this for the OpenAPI schema and for the check of a request body: the
+      # names as a string enum, an integer in range, or the string of an integer.
       def json_schema(_constraints), do: AshTigerBeetle.Type.Named.json_schema(@tb_table)
 
       # The wire form in GraphQL is a string, for a name and for an integer.
@@ -246,7 +246,11 @@ defmodule AshTigerBeetle.Type.Named do
     %{
       "anyOf" => [
         %{"type" => "string", "enum" => Enum.map(table.names, &Atom.to_string/1)},
-        %{"type" => "integer", "minimum" => 1, "maximum" => table.max}
+        %{"type" => "integer", "minimum" => 1, "maximum" => table.max},
+        # The string of an integer, which cast_input takes too. AshJsonApi checks a request
+        # body against this schema before the type sees the value, so a schema without it
+        # would refuse the string.
+        %{"type" => "string", "pattern" => "^[0-9]+$", "maxLength" => table.max_digits}
       ]
     }
   end

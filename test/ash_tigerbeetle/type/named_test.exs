@@ -111,15 +111,17 @@ defmodule AshTigerBeetle.Type.NamedTest do
   end
 
   describe "the wire forms of other packages" do
-    test "the OpenAPI schema lists the names, or an integer in range" do
+    test "the schema lists the names, an integer in range, and the string of an integer" do
       assert %{
                "anyOf" => [
                  %{"type" => "string", "enum" => ["eur", "usd", "sek"]},
-                 %{"type" => "integer", "minimum" => 1, "maximum" => @u32}
+                 %{"type" => "integer", "minimum" => 1, "maximum" => @u32},
+                 %{"type" => "string", "pattern" => "^[0-9]+$", "maxLength" => 10}
                ]
              } = Ledger.json_schema([])
 
-      assert %{"anyOf" => [_, %{"maximum" => @u16}]} = AccountCode.json_schema([])
+      assert %{"anyOf" => [_, %{"maximum" => @u16}, %{"maxLength" => 5}]} =
+               AccountCode.json_schema([])
     end
 
     test "the GraphQL type is a string for a name and for an integer" do

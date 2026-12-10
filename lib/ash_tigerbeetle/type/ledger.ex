@@ -44,9 +44,13 @@ defmodule AshTigerBeetle.Type.Ledger do
       `:error`;
     * `from_integer/1` - the name of an integer, or the integer when it has no name.
 
-  The module also has the functions that AshJsonApi (`json_schema/1`, the OpenAPI schema:
-  the names as a string enum, or an integer in range) and AshGraphql (`graphql_type/1` and
-  `graphql_input_type/1`: `String`, for a name and for an integer) call.
+  The module also has the functions that AshJsonApi and AshGraphql call:
+
+    * AshJsonApi (`json_schema/1`): a name is a JSON string and an integer that has no name is
+      a JSON number. The schema of the OpenAPI document, which also checks a request body,
+      lists the names, an integer in range, and the string of an integer;
+    * AshGraphql (`graphql_type/1` and `graphql_input_type/1`): the type is `String`, for a
+      name and for an integer, so an integer that has no name is the string `"77"`.
   """
 
   defmacro __using__(opts) do
