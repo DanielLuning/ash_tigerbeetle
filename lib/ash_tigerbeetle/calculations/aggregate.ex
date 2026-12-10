@@ -13,6 +13,17 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
   # Options: :name, :kind, :relationship_path, :field, :filter, :sort, :uniq?, :include_nil?,
   # :default, :read_action, :authorize?, :join_filters (a list of {path, filter}).
   #
+  # Rows that Ash did not load. Two aggregates of one record that go through the same first
+  # relationship step can have their loads merged by Ash, and the merge can drop the nested
+  # rows of one of them: the load of the second step of `[:holders, :wallets]` is lost when
+  # another aggregate reads an aggregate of the holders, which needs `wallets` as its own
+  # dependency (Ash hides a dependency after use). The relationship then holds `nil`, and
+  # which of the two aggregates is hit depends on the order of atoms in the VM, so the same
+  # code can give another number after a restart. `calculate/3` checks that the rows that it
+  # needs are loaded (`loaded?/6`), loads them itself for the records that lack them
+  # (`complete/5`), and returns an error when they are still missing: a to-many step with no
+  # value is never zero rows.
+  #
   # A value that the actor cannot see. The related rows are read with the field policies of
   # their resource, and a field that the actor cannot see is an `Ash.ForbiddenField` in the
   # row. A sum over such values raises, a filter with `>` over them gives a wrong answer (a
@@ -159,31 +170,133 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
 
     hidden = %Ash.ForbiddenField{field: opts[:name], type: :calculation}
 
-    Enum.reduce_while(records, {:ok, []}, fn record, {:ok, values} ->
-      with {:ok, related} <-
-             related(
-               record,
-               opts[:relationship_path],
-               [],
-               join_filters,
-               join_names,
-               domain,
-               context
-             ),
-           :ok <- visible(related, read_names),
-           {:ok, related} <- matches(domain, related, filter, record, context) do
-        related = sort(related, List.wrap(opts[:sort]))
-        {:cont, {:ok, [value(related, opts) | values]}}
-      else
-        :hidden -> {:cont, {:ok, [hidden | values]}}
-        {:error, error} -> {:halt, {:error, error}}
+    with {:ok, records} <- complete(records, opts, context, read_names, join_names) do
+      Enum.reduce_while(records, {:ok, []}, fn record, {:ok, values} ->
+        with {:ok, related} <-
+               related(
+                 record,
+                 opts[:relationship_path],
+                 [],
+                 join_filters,
+                 join_names,
+                 domain,
+                 context
+               ),
+             :ok <- visible(related, read_names),
+             {:ok, related} <- matches(domain, related, filter, record, context) do
+          related = sort(related, List.wrap(opts[:sort]))
+          {:cont, {:ok, [value(related, opts) | values]}}
+        else
+          :hidden -> {:cont, {:ok, [hidden | values]}}
+          {:error, error} -> {:halt, {:error, error}}
+        end
+      end)
+      |> case do
+        {:ok, values} -> {:ok, Enum.reverse(values)}
+        error -> error
       end
-    end)
-    |> case do
-      {:ok, values} -> {:ok, Enum.reverse(values)}
-      error -> error
     end
   end
+
+  # The records, with the related rows loaded for each of them. A record that lacks rows that
+  # the aggregate needs gets them from a load of its own, with the actor, the tenant and the
+  # authorisation of this calculation (the query is the one `load/3` gives). Records that are
+  # complete stay as they are, so the usual case costs one walk over the rows.
+  defp complete(records, opts, context, read_names, join_names) do
+    resource = opts[:resource]
+    path = opts[:relationship_path]
+    check = &loaded?(&1, resource, path, [], read_names, join_names)
+    flags = Enum.map(records, check)
+
+    if Enum.all?(flags) do
+      {:ok, records}
+    else
+      missing = for {record, false} <- Enum.zip(records, flags), do: record
+      [first | _] = path
+
+      load_opts = [
+        domain: context.domain,
+        actor: context.actor,
+        tenant: context.tenant,
+        authorize?: if(opts[:authorize?] == false, do: false, else: context.authorize?)
+      ]
+
+      query = related_query(resource, path, [], opts, context)
+
+      with {:ok, loaded} <- Ash.load(missing, [{first, query}], load_opts),
+           true <- Enum.all?(loaded, check) do
+        {merged, []} =
+          Enum.map_reduce(Enum.zip(records, flags), loaded, fn
+            {record, true}, queue -> {record, queue}
+            {_record, false}, [fresh | queue] -> {fresh, queue}
+          end)
+
+        {:ok, merged}
+      else
+        false ->
+          {:error,
+           "the related rows of the aggregate #{inspect(opts[:name])} are not loaded, and " <>
+             "a load of its own did not give them (path #{inspect(path)})"}
+
+        {:error, error} ->
+          {:error, error}
+      end
+    end
+  end
+
+  # True when the rows of every step of the path are loaded for `record`, and the fields that
+  # the aggregate reads are loaded on them. A to-many step that holds `nil` is not loaded
+  # (zero rows is `[]`); a to-one step with `nil` is no row.
+  defp loaded?(record, resource, [name | rest], prefix, read_names, join_names) do
+    relationship = Ash.Resource.Info.relationship(resource, name)
+    step = prefix ++ [name]
+
+    rows =
+      case Map.get(record, name) do
+        %Ash.NotLoaded{} -> :missing
+        nil -> if relationship.cardinality == :one, do: [], else: :missing
+        list when is_list(list) -> list
+        one -> [one]
+      end
+
+    # The fields that the rows of this step need: those of its join filter, and at the end of
+    # the path those of the aggregate.
+    names = Map.get(join_names, step, []) ++ if(rest == [], do: read_names, else: [])
+
+    rows != :missing and
+      Enum.all?(rows, fn row ->
+        fields_loaded?(row, relationship.destination, names) and
+          (rest == [] or
+             loaded?(row, relationship.destination, rest, step, read_names, join_names))
+      end)
+  end
+
+  defp fields_loaded?(row, resource, names),
+    do: Enum.all?(names, &field_loaded?(row, resource, &1))
+
+  defp field_loaded?(row, resource, {name, nested}) do
+    relationship = Ash.Resource.Info.relationship(resource, name)
+    nested = List.wrap(nested)
+
+    case Map.get(row, name) do
+      %Ash.NotLoaded{} ->
+        false
+
+      %Ash.ForbiddenField{} ->
+        true
+
+      nil ->
+        true
+
+      list when is_list(list) ->
+        Enum.all?(list, &fields_loaded?(&1, relationship.destination, nested))
+
+      one ->
+        fields_loaded?(one, relationship.destination, nested)
+    end
+  end
+
+  defp field_loaded?(row, _resource, name), do: not match?(%Ash.NotLoaded{}, Map.get(row, name))
 
   # `:ok` when no row has a forbidden value in one of the `names`, else `:hidden`. A name is a
   # field of the row, or `{relationship, names}` for a field of a related row.

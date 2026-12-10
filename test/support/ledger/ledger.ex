@@ -40,6 +40,9 @@ defmodule AshTigerBeetle.Test.Ledger do
     resource AshTigerBeetle.Test.Ledger.Group
     resource AshTigerBeetle.Test.Ledger.GuardedWallet
     resource AshTigerBeetle.Test.Ledger.Holder
+    resource AshTigerBeetle.Test.Ledger.MergeGroup
+    resource AshTigerBeetle.Test.Ledger.MergeHolder
+    resource AshTigerBeetle.Test.Ledger.MergeWallet
     resource AshTigerBeetle.Test.Ledger.NamedRow
     resource AshTigerBeetle.Test.Ledger.NamedWallet
     resource AshTigerBeetle.Test.Ledger.Organization

@@ -97,3 +97,30 @@ wrong answer with no error (a struct is above every number in term order).
   the real value, so the result of such a filter is computed over a field that the actor
   cannot see. Ash does the same for its own aggregates.
 
+## Update 2026-12-10: Ash can lose the nested rows of an aggregate
+
+The aggregate calculation reads the related rows that Ash loaded before it ran. Two aggregates
+of one record that go through the same first relationship step can have their loads merged by
+Ash, and the merge can drop the nested rows of one of them. The case: `merge_deep_total` sums the
+credits of the wallets through the holders, and `merge_inner_total` sums an aggregate of the
+holders, which needs the wallets of each holder as its own dependency (Ash hides a dependency
+after use). When the holders have an authorizer, the load of the holders has no nested load, the
+relationship `wallets` holds `nil`, and the first version of the calculation took `nil` for no
+rows: the aggregate was `nil`, a wrong number with no error. Which of the two aggregates was hit
+depended on the order of the atoms in the VM, so the same code could give another number after a
+restart. It happened on Ash 3.38.1 and 3.40.1. A plain load of the holders with the aggregate was
+not affected, and a plain-Ash reproduction with module calculations did not fail.
+
+- **Check and repair.** Before it computes, the calculation checks that each step of the path is
+  loaded, and that the fields that it reads are loaded on the rows (a to-many step with `nil` is not
+  loaded; zero rows is `[]`). It loads what is missing for the records that lack it, with a load
+  of its own that has the actor, the tenant and the authorisation of the calculation and the same
+  query as `load/3`. The usual case costs one walk over the rows (no difference for 50,000 related
+  rows under one parent; about 0.1 microseconds more for each parent when there are 50,000
+  parents). In the case of the defect there is one more read.
+- **An error, not zero rows.** When the rows are still missing after the load, the calculation
+  returns an error that names the aggregate and the path.
+- **Not chosen:** a load of its own for every aggregate (it loses the shared load that Ash gives
+  when nothing is authorised, and changes the number of lookups), and waiting for Ash to fix the
+  merge.
+
