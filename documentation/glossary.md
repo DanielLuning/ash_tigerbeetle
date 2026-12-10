@@ -201,8 +201,9 @@ Account change can use it.
 [Ash docs: policies](https://hexdocs.pm/ash/policies.html#filter-checks-on-create-actions)
 
 **field policy**:
-A policy on a field or a calculation of a resource. It restricts what a calculation shows.
-Ash does not authorise what a calculation reads.
+A policy on a field or a calculation of a resource. It restricts what a calculation shows,
+as `%Ash.ForbiddenField{}`. Ash does not authorise what a calculation reads, so a formula needs
+a field policy of its own. A `tigerbeetle_*` aggregate is hidden when a value that it reads is.
 [Ash docs: policies](https://hexdocs.pm/ash/policies.html#field-policies)
 
 **template**:

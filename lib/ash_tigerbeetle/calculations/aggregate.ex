@@ -10,8 +10,19 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
   # Ash computes an aggregate. The filter can use a value from TigerBeetle. Each load reads
   # every related row into memory: the cost grows with the number of related rows.
   #
-  # Options: :kind, :relationship_path, :field, :filter, :sort, :uniq?, :include_nil?,
+  # Options: :name, :kind, :relationship_path, :field, :filter, :sort, :uniq?, :include_nil?,
   # :default, :read_action, :authorize?, :join_filters (a list of {path, filter}).
+  #
+  # A value that the actor cannot see. The related rows are read with the field policies of
+  # their resource, and a field that the actor cannot see is an `Ash.ForbiddenField` in the
+  # row. A sum over such values raises, a filter or a sort over them gives a wrong answer
+  # (a struct is above every number in term order), and a list holds them. So when a value
+  # that the aggregate reads is forbidden (the field, a field of the filter or of the sort,
+  # or a field of a join filter) in any row of a parent, the aggregate of that parent is an
+  # `Ash.ForbiddenField` too. The rows are the ones that the read policies of the related
+  # resource let the actor read, as for an Ash aggregate; Ash does not apply the field
+  # policies to the field of its own aggregates, and this module does not copy that, because
+  # the real value is not in the row (`original_value` is nil).
 
   use Ash.Resource.Calculation
 
@@ -128,13 +139,43 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
     join_filters = for {path, filter} <- opts[:join_filters] || [], do: {path, fill.(filter)}
     domain = context.domain
 
+    # The fields that the aggregate reads, found once for all records. A field of the rows at
+    # the end of the path: the aggregated field, the fields of the filter and of the sort. A
+    # field of the rows at a step: the fields of its join filter.
+    resource = opts[:resource]
+    destination = Ash.Resource.Info.related(resource, opts[:relationship_path])
+
+    read_names =
+      Enum.uniq(
+        Enum.reject([opts[:field]], &is_nil/1) ++
+          expression_names(destination, filter) ++
+          Enum.map(List.wrap(opts[:sort]), &Values.sort_name/1)
+      )
+
+    join_names =
+      Map.new(join_filters, fn {path, filter} ->
+        {path, expression_names(Ash.Resource.Info.related(resource, path), filter)}
+      end)
+
+    hidden = %Ash.ForbiddenField{field: opts[:name], type: :calculation}
+
     Enum.reduce_while(records, {:ok, []}, fn record, {:ok, values} ->
       with {:ok, related} <-
-             related(record, opts[:relationship_path], [], join_filters, domain, context),
+             related(
+               record,
+               opts[:relationship_path],
+               [],
+               join_filters,
+               join_names,
+               domain,
+               context
+             ),
+           :ok <- visible(related, read_names),
            {:ok, related} <- matches(domain, related, filter, record, context) do
         related = sort(related, List.wrap(opts[:sort]))
         {:cont, {:ok, [value(related, opts) | values]}}
       else
+        :hidden -> {:cont, {:ok, [hidden | values]}}
         {:error, error} -> {:halt, {:error, error}}
       end
     end)
@@ -144,10 +185,31 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
     end
   end
 
-  # The rows at the end of the path, with each join filter applied at its step.
-  defp related(record, [], _prefix, _join_filters, _domain, _context), do: {:ok, [record]}
+  # `:ok` when no row has a forbidden value in one of the `names`, else `:hidden`. A name is a
+  # field of the row, or `{relationship, names}` for a field of a related row.
+  defp visible(rows, names) do
+    if Enum.any?(rows, fn row -> Enum.any?(names, &forbidden?(row, &1)) end),
+      do: :hidden,
+      else: :ok
+  end
 
-  defp related(record, [name | rest], prefix, join_filters, domain, context) do
+  defp forbidden?(row, {name, nested}) do
+    case Map.get(row, name) do
+      %Ash.ForbiddenField{} -> true
+      %Ash.NotLoaded{} -> false
+      nil -> false
+      rows when is_list(rows) -> visible(rows, List.wrap(nested)) == :hidden
+      one -> visible([one], List.wrap(nested)) == :hidden
+    end
+  end
+
+  defp forbidden?(row, name), do: match?(%Ash.ForbiddenField{}, Map.get(row, name))
+
+  # The rows at the end of the path, with each join filter applied at its step.
+  defp related(record, [], _prefix, _join_filters, _join_names, _domain, _context),
+    do: {:ok, [record]}
+
+  defp related(record, [name | rest], prefix, join_filters, join_names, domain, context) do
     step = prefix ++ [name]
 
     rows =
@@ -163,9 +225,10 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
     # The rows of each step are collected as a list of lists and joined once at the end.
     # Appending each row to the result copied the result every time: one parent with 50000
     # related rows took 27 s instead of 2 s.
-    with {:ok, rows} <- matches(domain, rows, join_filter, record, context) do
+    with :ok <- visible(rows, Map.get(join_names, step, [])),
+         {:ok, rows} <- matches(domain, rows, join_filter, record, context) do
       Enum.reduce_while(rows, {:ok, []}, fn row, {:ok, acc} ->
-        case related(row, rest, step, join_filters, domain, context) do
+        case related(row, rest, step, join_filters, join_names, domain, context) do
           {:ok, more} -> {:cont, {:ok, [more | acc]}}
           error -> {:halt, error}
         end

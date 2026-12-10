@@ -230,7 +230,10 @@ The example assumes that `MyApp.CustomerAccount` has a formula `balance` of type
 * The aggregate becomes a calculation with the same name. A load reads the related rows
   of all records in one database query and their Accounts with one lookup, then computes
   the value as Ash computes the aggregate. The read policies of the related resource apply,
-  as for an Ash aggregate, unless the aggregate has `authorize? false`.
+  as for an Ash aggregate, unless the aggregate has `authorize? false`. A field policy of the
+  related resource can hide a value that the aggregate reads (its field, a field of its
+  filter or sort, or a field of a join filter). The aggregate is then an `Ash.ForbiddenField`
+  for that record: see the [policies guide](policies.md).
 * An aggregate over no rows is `nil`, as in Ash, also a `tigerbeetle_sum`. `nil` sorts
   before each number in Elixir. Give a total `default: 0`:
   `tigerbeetle_sum :total_balance, :accounts, :balance, type: :integer, default: 0`.

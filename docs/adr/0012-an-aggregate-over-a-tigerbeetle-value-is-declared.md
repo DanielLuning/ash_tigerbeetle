@@ -59,3 +59,29 @@ write the type. The verifier tells the application each time it forgets.
   value still runs as SQL and fails.
 - An Ash aggregate over a related resource that does not compile gets no warning, because
   the verifier cannot see the field.
+
+## Update 2026-12-10: an aggregate over a value that the actor cannot see
+
+The related rows are read with the field policies of their resource, so a field that the
+actor cannot see is an `Ash.ForbiddenField` in the row. The first form computed over it:
+`tigerbeetle_sum` raised `ArithmeticError`, `min`, `max` and `first` returned the struct by
+accident, `list` held it, and a filter or a sort over the field gave a wrong answer with no
+error (a struct is above every number in term order).
+
+- **Hidden.** When a value that the aggregate reads is forbidden in any row of a parent (the
+  field, a field of the filter or of the sort, or a field of a join filter), the aggregate of
+  that parent is `%Ash.ForbiddenField{type: :calculation}`. There is no crash, no wrong
+  value and no leak, and the rest of the read works. One rule holds for every kind. An
+  aggregate that reads no field (a count of rows) shows its number: the read policies decide
+  which rows count.
+- **Ash does it another way.** Ash authorises the related rows of an aggregate but not the
+  field that it aggregates, so an Ash SQL `sum` shows the value to an actor that may not see
+  the field. The in-memory path cannot copy that: the row holds `ForbiddenField` with a
+  `nil` `original_value`, and the real value would need a second read of the related rows
+  with `authorize? false`. Considered and not built: that second read (about twice the
+  queries), and an error for the read. An application that needs the number for every actor
+  declares the aggregate with `authorize? false`, which turns the read policies of the related
+  resource off too, and protects it with a field policy on the aggregate.
+- **A formula is not protected.** Ash does not authorise what a calculation reads, so a formula
+  over a field with a field policy shows the value unless the formula has a field policy of its
+  own. This is Ash's rule for any calculation, and the policies guide says it.

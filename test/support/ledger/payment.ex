@@ -78,6 +78,29 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
       change create_transfers(transfers: @transfer)
     end
 
+    # A policy on the record's own attribute (`amount <= 1000`) as a filter: Ash defers it to
+    # after the insert, so it refuses for every actor. The same rule as a check on the
+    # changeset (:pay_capped_checked) works.
+    create :pay_capped do
+      accept [:amount, :ledger, :organization_id]
+      argument :debit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :credit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      change create_transfers(transfers: @transfer)
+    end
+
+    create :pay_capped_checked do
+      accept [:amount, :ledger, :organization_id]
+      argument :debit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :credit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      change create_transfers(transfers: @transfer)
+    end
+
+    # A generic action with a check on which Accounts the actor may debit.
+    action :pay_from_own_accounts, {:array, AshTigerBeetle.CreateTransferResult} do
+      argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false
+      run AshTigerBeetle.Actions.CreateTransfers
+    end
+
     # A generic action: Ash runs one strict check for each call.
     action :pay_many, {:array, AshTigerBeetle.CreateTransferResult} do
       argument :organization_id, :uuid, allow_nil?: false
@@ -97,6 +120,18 @@ defmodule AshTigerBeetle.Test.Ledger.Payment do
 
     policy action([:pay_checked, :pay_many]) do
       authorize_if AshTigerBeetle.Test.Ledger.OwnsOrganization
+    end
+
+    policy action(:pay_capped) do
+      authorize_if expr(amount <= 1000)
+    end
+
+    policy action(:pay_capped_checked) do
+      authorize_if {AshTigerBeetle.Test.Ledger.AmountAtMost, max: 1000}
+    end
+
+    policy action(:pay_from_own_accounts) do
+      authorize_if AshTigerBeetle.Test.Ledger.DebitsOwnAccounts
     end
 
     policy action_type(:update) do
