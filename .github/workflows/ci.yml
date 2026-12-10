@@ -1,5 +1,16 @@
 name: CI
 
+# What this file keeps true:
+#   * the code compiles with no warnings, is formatted, and passes the suite (job test);
+#   * the lock files match mix.exs and list no package with a security advisory or a
+#     retirement (mix hex.audit in each job): a notice that appears when no pull request is
+#     open shows in the nightly run;
+#   * the library compiles with no optional dependency (job no-optional-deps);
+#   * the newest versions of all dependencies still pass the suite (job latest-deps, each
+#     night), so a break by an upstream release shows before a user finds it. Dependabot
+#     (.github/dependabot.yml) opens a pull request each week for the versions that are
+#     behind.
+
 on:
   push:
     branches: [main]
@@ -29,7 +40,9 @@ jobs:
             bench/deps
             bench/_build
           key: bench-${{ runner.os }}-${{ hashFiles('bench/mix.lock', '.tool-versions') }}
-      - run: mix deps.get
+      - run: mix deps.get --check-locked
+      - run: mix deps.unlock --check-unused
+      - run: mix hex.audit
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
       - run: mix test
@@ -63,7 +76,12 @@ jobs:
           key: mix-${{ runner.os }}-${{ hashFiles('.tool-versions', 'mix.lock') }}
           restore-keys: mix-${{ runner.os }}-
 
-      - run: mix deps.get
+      # The lock must match mix.exs, list no unused package, and list no package with a
+      # security advisory or a retirement. Acknowledge a notice that does not affect this
+      # project in the `hex` key of mix.exs, with the reason (mix help hex.audit).
+      - run: mix deps.get --check-locked
+      - run: mix deps.unlock --check-unused
+      - run: mix hex.audit
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
 
@@ -115,8 +133,68 @@ jobs:
             examples/recipes/_build
           key: recipes-${{ runner.os }}-${{ hashFiles('examples/recipes/mix.lock', '.tool-versions') }}
           restore-keys: recipes-${{ runner.os }}-
-      - run: mix deps.get
+      - run: mix deps.get --check-locked
+      - run: mix deps.unlock --check-unused
+      - run: mix hex.audit
       - run: mix format --check-formatted
+      - run: mix compile --warnings-as-errors
+      - run: mix ash_tigerbeetle.start --detach
+      - run: mix test
+      - name: TigerBeetle log on failure
+        if: failure()
+        run: cat _build/tigerbeetle/test/tigerbeetle.log || true
+
+  no-optional-deps:
+    # A user who does not list ex_money (or another optional dependency) must still get a
+    # library that compiles with no warning: the modules that need an optional dependency
+    # are left out. The dev environment is the one that a dependent project compiles.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+      - uses: actions/cache@v6
+        with:
+          path: |
+            deps
+            _build/dev
+          key: no-optional-${{ runner.os }}-${{ hashFiles('.tool-versions', 'mix.lock') }}
+          restore-keys: no-optional-${{ runner.os }}-
+      - run: mix deps.get
+      - run: mix compile --no-optional-deps --warnings-as-errors
+
+  latest-deps:
+    # The newest version of every dependency, not the locked one. It runs each night and
+    # by hand, and its failure means that an upstream release broke this project (or that
+    # a requirement in mix.exs is too wide). The lock file is not committed by this job.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: test
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+      - run: mix deps.get
+      - run: mix deps.update --all
+      # What changed against the lock, and what is still behind a requirement of mix.exs.
+      - run: git diff --stat mix.lock
+      - run: mix hex.outdated || true
+      - run: mix hex.audit
       - run: mix compile --warnings-as-errors
       - run: mix ash_tigerbeetle.start --detach
       - run: mix test

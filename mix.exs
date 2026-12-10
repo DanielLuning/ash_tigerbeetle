@@ -49,7 +49,9 @@ defmodule AshTigerBeetle.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:ash, "~> 3.38"},
+      # 3.40.1 fixes four advisories (read policies skipped in aggregates and atomic bulk
+      # updates, authorize? true calculations, transaction hooks of generic actions).
+      {:ash, ">= 3.40.1 and < 4.0.0"},
       {:ash_postgres, "~> 2.16"},
       {:spark, "~> 2.7"},
       # Pinned to one version: the extension builds and tests against TigerBeetle 0.17.9.
