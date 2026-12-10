@@ -198,6 +198,51 @@ fields.
 To write a ledger or a code as a name and not as an integer, see the
 [names guide](names.md).
 
+## Amounts and Money
+
+An amount is a u128 count of the smallest unit of the ledger's asset (euro cents, for
+example). The extension has no Money form for `amount`. When your application holds `Money`
+values (the `ex_money` package), `AshTigerBeetle.Amount` converts both ways with the asset
+scale, which you give to each call:
+
+```elixir
+AshTigerBeetle.Amount.from_money(Money.new(:EUR, "10.50"), :EUR, 2)
+#=> {:ok, 1050}
+
+AshTigerBeetle.Amount.to_money(1050, :EUR, 2)
+#=> {:ok, Money.new(:EUR, "10.50")}
+```
+
+The conversion is exact. An amount with more places than the scale gives is an error and not
+a rounding, and so are a negative amount, an amount above 2^128 - 1, and a `Money` in another
+currency. The module exists only when `ex_money` is a dependency of your application; the
+extension needs neither it nor `ash_money` for anything else.
+
+In a change, call `from_money!/3` in a function source (a capture, with the changeset and the
+record as arguments):
+
+```elixir
+change create_transfers(
+         transfers: [
+           [
+             id: {:attribute, :id},
+             debit_account_id: {:argument, :from_account_id},
+             credit_account_id: {:attribute, :account_id},
+             amount: &__MODULE__.price_amount/2,
+             ledger: MyApp.Ledger.integer!(:eur),
+             code: MyApp.TransferCode.integer!(:deposit)
+           ]
+         ]
+       )
+
+def price_amount(_changeset, record),
+  do: AshTigerBeetle.Amount.from_money!(record.price, :EUR, 2)
+```
+
+To show a balance as `Money`, write a calculation of your own over the Account calculation
+and call `to_money/3` in it. The extension has no option for this: what a "balance" is
+depends on how your application uses its Accounts.
+
 ## The rollback needs the transaction of the action
 
 The changes call TigerBeetle inside the database transaction of the action. When
