@@ -22,3 +22,6 @@ config :logger, level: :warning
 config :ash_tigerbeetle, ash_domains: [AshTigerBeetle.Test.Ledger]
 
 config :ash, default_string_length_count: :codepoints
+
+# ex_money starts no exchange rate service: no test needs rates, and the service would fetch them.
+config :ex_money, auto_start_exchange_rate_service: false

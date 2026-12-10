@@ -55,6 +55,10 @@ defmodule AshTigerBeetle.MixProject do
       # Pinned to one version: the extension builds and tests against TigerBeetle 0.17.9.
       {:tigerbeetlex, "== 0.17.9"},
       {:nimble_options, "~> 1.2"},
+      # Optional: AshTigerBeetle.Amount (Money and amounts) compiles only when it is present.
+      {:ex_money, "~> 6.3", optional: true},
+      # ex_money reads digital tokens (crypto currencies) with it; the tests of Amount use one.
+      {:digital_token, "~> 2.1", only: :test},
       {:telemetry, "~> 1.3"},
       {:simple_sat, "~> 0.1", only: :test},
       # The wire tests of the name types: how the packages show a name and an integer.
