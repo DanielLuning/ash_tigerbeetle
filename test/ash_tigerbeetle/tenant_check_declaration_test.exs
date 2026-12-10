@@ -1,141 +1,77 @@
 defmodule AshTigerBeetle.TenantCheckDeclarationTest do
   # The declaration of the tenant check in the `tigerbeetle` section of a resource. The
-  # section takes the name of a module, not a function: a remote capture in the body of a
-  # resource is a compile-time dependency on its module (the resource waits for the module
-  # when it compiles, and compiles again each time the module changes), a module name is a
-  # runtime reference.
+  # section takes the name of a module, not a function. A remote capture in the body of a
+  # resource is a compile-time dependency on its module, and so is a module name in a Spark
+  # option, unless the section lists the option in `no_depend_modules` (`mix xref graph`
+  # labelled the edge from a resource to its check module `compile` without the option, and
+  # showed no edge with it). A compile-time dependency makes the resource compile again
+  # each time the check module changes.
   #
-  # The `tracers` option of the compiler is global, so this module is not async.
+  # The tests compile modules at run time, so the module is not async.
   use ExUnit.Case, async: false
 
   alias AshTigerBeetle.Tenant
   alias AshTigerBeetle.Test.Ledger.{TenantLedgers, TenantWallet, Wallet}
 
-  defmodule Tracer do
-    @moduledoc false
-    # Sends each remote reference that a module body makes (not a function body) to the
-    # process that started the compile.
-    def trace({:remote_function, _meta, module, name, arity}, %{function: nil} = env) do
-      case :persistent_term.get({__MODULE__, :target}, nil) do
-        nil -> :ok
-        pid -> send(pid, {:compile_call, env.module, module, name, arity})
+  defp unique_name(prefix),
+    do: Module.concat(__MODULE__, "#{prefix}#{System.unique_integer([:positive])}")
+
+  # The source of a resource whose `tigerbeetle` section holds `declaration` (a string).
+  defp resource_source(name, declaration) do
+    """
+    defmodule #{inspect(name)} do
+      use Ash.Resource,
+        domain: nil,
+        data_layer: AshPostgres.DataLayer,
+        extensions: [AshTigerBeetle.Resource]
+
+      postgres do
+        table "never_created"
+        repo AshTigerBeetle.Test.Repo
       end
 
-      :ok
-    end
+      tigerbeetle do
+        tenant_check #{declaration}
+      end
 
-    def trace(_event, _env), do: :ok
+      attributes do
+        uuid_primary_key :id
+      end
+    end
+    """
   end
 
-  # Compiles the quoted module `name` with the tracer on, and returns the remote references
-  # that its body made.
-  defp traced(name, quoted) do
-    :persistent_term.put({Tracer, :target}, self())
-    previous = Code.get_compiler_option(:tracers)
-    Code.put_compiler_option(:tracers, [Tracer | previous])
-
-    try do
-      # Code.compile_quoted/1 applies the `tracers` option; Code.eval_quoted/3 does not.
-      Code.compile_quoted(quoted)
-      collect(name, [])
-    after
-      Code.put_compiler_option(:tracers, previous)
-      :persistent_term.erase({Tracer, :target})
-    end
-  end
-
-  defp unique_name, do: Module.concat(__MODULE__, "R#{System.unique_integer([:positive])}")
-
-  # Compiles a resource whose `tigerbeetle` section holds `declaration` (quoted), and returns
-  # the module and the remote references that its body made.
+  # Compiles a resource whose `tigerbeetle` section holds `declaration`, and returns it.
   defp compile(declaration) do
-    name = unique_name()
-
-    calls =
-      traced(
-        name,
-        quote do
-          defmodule unquote(name) do
-            use Ash.Resource,
-              domain: nil,
-              data_layer: AshPostgres.DataLayer,
-              extensions: [AshTigerBeetle.Resource]
-
-            postgres do
-              table "never_created"
-              repo AshTigerBeetle.Test.Repo
-            end
-
-            tigerbeetle do
-              tenant_check unquote(declaration)
-            end
-
-            attributes do
-              uuid_primary_key :id
-            end
-          end
-        end
-      )
-
-    {name, calls}
+    name = unique_name("R")
+    Code.compile_string(resource_source(name, declaration))
+    name
   end
 
-  defp collect(module, acc) do
-    receive do
-      {:compile_call, ^module, called, name, arity} ->
-        collect(module, [{called, name, arity} | acc])
-
-      {:compile_call, _other, _called, _name, _arity} ->
-        collect(module, acc)
-    after
-      0 -> acc
-    end
+  defp transfer_event(ledger, code) do
+    {%TigerBeetlex.Transfer{
+       ledger: ledger,
+       code: code,
+       flags: %TigerBeetlex.TransferFlags{}
+     }, %{}, []}
   end
 
-  defp transfer_event(ledger, code),
-    do:
-      {%TigerBeetlex.Transfer{ledger: ledger, code: code, flags: %TigerBeetlex.TransferFlags{}},
-       %{}, []}
+  test "the section lists the option in no_depend_modules, so the module is no dependency" do
+    # A pin on the declaration: without it a resource depends on its check module at
+    # compile time. The edge was measured with `mix xref graph --sink` (see the header).
+    section = Enum.find(AshTigerBeetle.Resource.sections(), &(&1.name == :tigerbeetle))
 
-  test "a module name is no dependency of the resource at compile time" do
-    {resource, calls} = compile(quote(do: Some.Module.That.Does.Not.Exist))
-
-    # The module does not exist, and the resource compiles: it needs no module to compile.
-    assert Tenant.hook(resource) == Some.Module.That.Does.Not.Exist
-
-    refute Enum.any?(calls, fn {module, _name, _arity} ->
-             module == Some.Module.That.Does.Not.Exist
-           end)
+    assert :tenant_check in section.no_depend_modules
   end
 
-  test "control: the tracer sees a remote capture in a module body" do
-    name = unique_name()
-
-    calls =
-      traced(
-        name,
-        quote do
-          defmodule unquote(name) do
-            @capture &Some.Other.Module.check/2
-            def capture, do: @capture
-          end
-        end
-      )
-
-    # So the test above can fail: a capture in a module body is a reference that the
-    # compiler traces (a compile-time dependency), and a module name is not.
-    assert {Some.Other.Module, :check, 2} in calls
-  end
-
-  test "a function or a capture is refused, with the reason" do
+  test "a function, a capture and a value that is no module are refused, with the reason" do
     for declaration <- [
-          quote(do: &Some.Other.Module.check/2),
-          quote(do: fn _t, _p -> :ok end),
-          quote(do: :not_a_module),
-          quote(do: nil)
+          "&Some.Other.Module.check/2",
+          "fn _tenant, _pairs -> :ok end",
+          ":not_a_module",
+          "nil"
         ] do
-      error =
-        assert_raise Spark.Error.DslError, fn -> compile(declaration) end
+      error = assert_raise Spark.Error.DslError, fn -> compile(declaration) end
 
       assert Exception.message(error) =~ "tenant_check"
       assert Exception.message(error) =~ "module"
@@ -148,7 +84,7 @@ defmodule AshTigerBeetle.TenantCheckDeclarationTest do
   end
 
   test "a module with no check/2 fails the call, with the behaviour named" do
-    {resource, _calls} = compile(quote(do: Enum))
+    resource = compile("Enum")
 
     error =
       assert_raise ArgumentError, fn ->
@@ -159,7 +95,7 @@ defmodule AshTigerBeetle.TenantCheckDeclarationTest do
   end
 
   test "no event, no call; a resource with no section, no call" do
-    {resource, _calls} = compile(quote(do: Enum))
+    resource = compile("Enum")
 
     assert Tenant.check(resource, "acme", :transfer, []) == :ok
     assert Tenant.check(Wallet, "acme", :transfer, [transfer_event(1, 1)]) == :ok

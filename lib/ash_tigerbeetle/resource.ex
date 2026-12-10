@@ -230,9 +230,13 @@ defmodule AshTigerBeetle.Resource do
   # The one section of the extension: settings of the TigerBeetle building blocks of the
   # resource. Every building block of the resource reads it, so none can be forgotten (an
   # option on each change and each action would fail open for the one that has no option).
+  # `tenant_check` is in `no_depend_modules`: Spark makes a module name in an option a
+  # compile-time dependency (`mix xref graph` labels the edge `compile`), so the resource
+  # would compile again each time the check module changes.
   @tigerbeetle_section %Spark.Dsl.Section{
     name: :tigerbeetle,
     describe: "Settings of the TigerBeetle building blocks of the resource.",
+    no_depend_modules: [:tenant_check],
     examples: [
       """
       tigerbeetle do

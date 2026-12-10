@@ -38,9 +38,9 @@ Every building block of the resource reads this one declaration, so none can be 
 A resource with no `tenant_check` is not checked, and nothing changes for it.
 
 The option takes the name of a module, not a function. A function capture (`&MyApp.Ledgers.check/2`)
-in the body of a resource is a compile-time dependency on its module: the resource then waits
-for that module when it compiles, and compiles again each time the module changes. The section
-refuses a capture and an anonymous function, and says why.
+in the body of a resource is a compile-time dependency on its module: the resource compiles again
+each time the module changes. The section refuses a capture and an anonymous function, and says
+why. The module name itself is no dependency of the resource, so the module can use the resource.
 
 ## Write the function
 
@@ -126,7 +126,9 @@ says `multitenancy :allow_global` or `:bypass`. It does **not** refuse it on a g
 and a generic action has no `multitenancy` option. So a generic action called with no tenant
 reaches your function with `nil`. A function that must refuse such a call refuses `nil`. The
 function above does: `Map.get(@ledgers, nil, [])` is `[]`, so every pair is outside. A function
-that allows a global call allows `nil` on purpose.
+that allows a global call allows `nil` on purpose. An action with `multitenancy :bypass` behaves
+the same way: the function gets `nil` when the caller gives no tenant, and the tenant when the
+caller gives one, although Ash does not scope the row.
 
 ## A post or a void with ledger 0 or code 0
 
@@ -149,8 +151,8 @@ ledger.
 * **Two changes in one action are two calls.** An action with a `create_accounts` change and a
   `create_transfers` change calls the function twice. The first change sends its Accounts before
   the second change builds its Transfers. If the check of the Transfers refuses, the row rolls
-  back, but TigerBeetle does not: the Accounts stay. To check Accounts and Transfers together,
-  use one generic action for each, or put the events in one change.
+  back, but TigerBeetle does not: the Accounts stay. No building block sends Accounts and
+  Transfers in one call, so the extension cannot check them together.
 * **It does not check reads.** See above.
 * **It does not scope rows.** Ash does that, with the `multitenancy` of the resource.
 

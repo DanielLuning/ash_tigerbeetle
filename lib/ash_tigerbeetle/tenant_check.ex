@@ -43,7 +43,8 @@ defmodule AshTigerBeetle.TenantCheck do
 
     * `tenant`: the value that the caller gave, as Ash holds it in `changeset.tenant` and
       `input.tenant`. It is a string or a struct that implements `Ash.ToTenant`, whatever the
-      strategy of the multitenancy. It is `nil` when the caller gave none: **the extension
+      strategy of the multitenancy (`:attribute` or `:context`). It is `nil` when the caller
+      gave none: **the extension
       calls the function in that case too**, so the function decides. Ash refuses a missing
       tenant on a row action of a multitenant resource, but not on a generic action. A
       function that must refuse a call with no tenant refuses `nil`.
@@ -75,8 +76,8 @@ defmodule AshTigerBeetle.TenantCheck do
     * One action with an Account change and a Transfer change calls the function twice, one
       call for each change. The first change sends its Accounts before the second change
       builds its Transfers, so the Accounts are stored when the check of the Transfers
-      refuses. Put the Accounts and the Transfers in one generic action to check them
-      together.
+      refuses: the row rolls back, and TigerBeetle does not. No building block sends
+      Accounts and Transfers in one call, so the extension cannot check them together.
     * The resource must list a `multitenancy` of Ash for Ash to scope its rows; this check
       only decides about the events.
   """
@@ -94,8 +95,9 @@ defmodule AshTigerBeetle.TenantCheck do
   @doc false
   # The option type of `tenant_check`: the name of a module. A function or a capture is
   # refused with the reason, because a remote capture in a resource is a compile-time
-  # dependency on its module: the resource then waits for that module when it compiles, and
-  # compiles again each time that module changes. A module name is a runtime reference.
+  # dependency on its module: the resource compiles again each time that module changes.
+  # The section lists the option in `no_depend_modules`, because Spark otherwise makes a
+  # module name in an option a compile-time dependency too.
   def validate_option(module) when is_atom(module) and module not in [nil, true, false] do
     if String.starts_with?(Atom.to_string(module), "Elixir.") do
       {:ok, module}

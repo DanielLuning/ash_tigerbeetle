@@ -46,10 +46,14 @@ the implementer one hook, and the hook decides. Decided on 2026-12-10.
 - **A function, written as a remote capture** (`tenant_check &MyApp.Ledgers.check/2`).
   Rejected. A test in a scratch project showed that Elixir counts a remote capture in a module
   body as a compile-time dependency (`mix xref graph --label compile` lists it). The resource
-  would wait for the module of the function when it compiles, and compile again each time that
-  module changes. If that module needs the resource at compile time, the compiler can stop with a deadlock. A
-  module name is a runtime reference. The section refuses a capture and an anonymous function,
-  and the message says why.
+  would compile again each time the module of the function changes. The section refuses a
+  capture and an anonymous function, and the message says why.
+- **A module name, with Spark's default.** Not enough alone. `mix xref graph` on the test
+  fixtures labelled the edge from a resource to its check module `compile`: Spark makes a module
+  name in an option a compile-time dependency too. The section lists the option in
+  `no_depend_modules`, and the same command then shows no edge. A test pins the list. A first
+  test that looked at the events of the compiler tracer saw nothing in either case, so it
+  proved nothing.
 - **An option on each change and each generic action.** Rejected. The purpose of the hook is
   to prevent a mistake, and a building block with no option would fail open, with no warning.
 - **A function in the application config.** Rejected. It is global state, the resource does not

@@ -88,6 +88,70 @@ defmodule AshTigerBeetle.TenantCheckTest do
       assert reason =~ "has no ledgers"
     end
 
+    test "an Account change alone calls the function once, with the kind account", ctx do
+      assert {:ok, wallet} = create(:open_account, %{ledger: ctx.ledger, deposit: 0}, "acme")
+
+      ledger = ctx.ledger
+      assert_received {:tenant_check, "acme", [{:account, ^ledger, 10}]}
+      refute_received {:tenant_check, _tenant, _pairs}
+      assert lookup(:account, wallet.account_id).ledger == ledger
+    end
+
+    test "a list argument of a row action gives the distinct pairs", ctx do
+      to = account!(ctx.ledger)
+
+      # A row action sends one linked chain.
+      list = [
+        transfer(ctx.ledger, ctx.from, to, flags: [:linked]),
+        transfer(ctx.ledger, ctx.from, to, code: 2, flags: [:linked]),
+        transfer(ctx.ledger, ctx.from, to)
+      ]
+
+      assert {:ok, wallet} =
+               create(:fund_many, %{ledger: ctx.ledger, deposit: 0, transfers: list}, "acme")
+
+      assert length(wallet.__metadata__.tigerbeetle_transfers) == 3
+
+      ledger = ctx.ledger
+      assert_received {:tenant_check, "acme", [{:transfer, ^ledger, 1}, {:transfer, ^ledger, 2}]}
+    end
+
+    test "a list argument of a row action is refused for a ledger outside the tenant", ctx do
+      list = [
+        transfer(ctx.ledger, ctx.from, account!(ctx.ledger), flags: [:linked]),
+        transfer(ctx.other, ctx.other_from, account!(ctx.other))
+      ]
+
+      result =
+        assert_tigerbeetle_calls([create_transfers: 0], fn ->
+          create(:fund_many, %{ledger: ctx.ledger, deposit: 0, transfers: list}, "acme")
+        end)
+
+      assert {:error, %Ash.Error.Forbidden{errors: [%TenantCheck{}]}} = result
+      assert Ash.read!(TenantWallet, tenant: "acme") == []
+    end
+
+    test "a post with ledger 0 in a list argument of a row action is refused", ctx do
+      post = %{
+        id: ID.generate(),
+        pending_id: ID.generate(),
+        amount: 0,
+        ledger: 0,
+        code: 0,
+        flags: [:post_pending_transfer]
+      }
+
+      result =
+        assert_tigerbeetle_calls([create_transfers: 0], fn ->
+          create(:fund_many, %{ledger: ctx.ledger, deposit: 0, transfers: [post]}, "acme")
+        end)
+
+      assert {:error, %Ash.Error.Invalid{errors: [error]}} = result
+      assert %Ash.Error.Changes.InvalidArgument{field: :transfers, path: [:transfers, 0]} = error
+      refute_received {:tenant_check, _tenant, _pairs}
+      assert Ash.read!(TenantWallet, tenant: "acme") == []
+    end
+
     test "calls the function once for each change, so the Accounts stay when the Transfer is refused",
          ctx do
       account_id = ID.generate()
