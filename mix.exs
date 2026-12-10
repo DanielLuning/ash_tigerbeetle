@@ -56,6 +56,11 @@ defmodule AshTigerBeetle.MixProject do
       {:nimble_options, "~> 1.2"},
       {:telemetry, "~> 1.3"},
       {:simple_sat, "~> 0.1", only: :test},
+      # The wire tests of the name types: how the packages show a name and an integer.
+      {:ash_json_api, "~> 1.8", only: :test},
+      # AshJsonApi builds its OpenAPI schema with it.
+      {:open_api_spex, "~> 3.22", only: :test},
+      {:ash_graphql, "~> 1.13", only: :test},
       # GPL 3.0 (PropCheck and PropEr); test only, so Hex does not ship it.
       {:propcheck, "~> 1.5", only: :test},
       {:ex_doc, "~> 0.38", only: :dev, runtime: false}
