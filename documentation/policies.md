@@ -44,8 +44,8 @@ Rewrite the policy as a check that Ash can decide before the write. There are tw
 ### A check on the changeset
 
 A policy on the record's **own attributes** can be a check on the changeset. Ash's built-in
-checks (`changing_attributes/1`, `relating_to_actor/1`) work, and so does a simple check of
-your own that reads the changeset:
+checks that read the changeset, such as `changing_attributes/1`, are described in Ash's
+policies guide. This guide tests a simple check of your own that reads the changeset:
 
 ```elixir
 # The filter form: Ash defers it to after the insert, so it is refused.

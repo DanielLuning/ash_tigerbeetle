@@ -88,7 +88,9 @@ the extension adds none: which number is a balance depends on how your applicati
 the Account. Write each number that you need as an expression on the Account calculation.
 Ash runs the Account calculation once for all of them, so they cost one lookup together.
 
-Each example names the ledger model that it assumes:
+Each example names the ledger model that it assumes. To hide a value from some actors, the
+calculation and each formula need `public?: true` and a field policy of its own: see the
+[policies guide](policies.md).
 
 ```elixir
 calculations do

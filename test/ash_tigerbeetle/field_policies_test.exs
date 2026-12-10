@@ -11,7 +11,7 @@ defmodule AshTigerBeetle.FieldPoliciesTest do
 
   require Ash.Query
 
-  alias AshTigerBeetle.Test.Ledger.{AuditedHolder, AuditedWallet}
+  alias AshTigerBeetle.Test.Ledger.{AuditedGroup, AuditedHolder, AuditedWallet}
 
   @auditor %{role: :auditor}
   @clerk %{role: :clerk}
@@ -47,10 +47,10 @@ defmodule AshTigerBeetle.FieldPoliciesTest do
   end
 
   # A holder with two wallets that have 7 and 3 credits (deposits 5 and 1).
-  defp holder_with_wallets! do
+  defp holder_with_wallets!(group \\ nil) do
     ledger = fresh_ledger()
     funding = account!(ledger)
-    holder = Ash.Seed.seed!(AuditedHolder, %{name: "holder"})
+    holder = Ash.Seed.seed!(AuditedHolder, %{name: "holder", group_id: group && group.id})
     rich = wallet!(holder, ledger, funding, 7, deposit: 5)
     poor = wallet!(holder, ledger, funding, 3, deposit: 1)
     %{holder: holder, rich: rich, poor: poor, ledger: ledger, funding: funding}
@@ -172,6 +172,77 @@ defmodule AshTigerBeetle.FieldPoliciesTest do
     test "authorize? false on the aggregate gives the value to every actor", %{holder: holder} do
       for actor <- [@auditor, @clerk, nil] do
         assert read_holder!(holder, actor).tb_sum_unauthorized == 10
+      end
+    end
+  end
+
+  describe "the limits of the hidden aggregate (documented in the policies guide)" do
+    setup do: holder_with_wallets!()
+
+    test "a row that the filter drops still hides the aggregate", %{
+      holder: holder,
+      ledger: ledger,
+      funding: funding
+    } do
+      # The closed wallet is dropped by the filter `closed == false`, but a `:partial` actor
+      # cannot see its credits, and the check runs before the filter.
+      wallet!(holder, ledger, funding, 9, closed: true)
+
+      assert Ash.get!(AuditedHolder, holder.id, actor: @auditor, load: [:tb_sum_open]).tb_sum_open ==
+               10
+
+      assert %Ash.ForbiddenField{} =
+               Ash.get!(AuditedHolder, holder.id, actor: @partial, load: [:tb_sum_open]).tb_sum_open
+    end
+
+    test "a formula over a hidden aggregate gets the marker as an input and is nil", %{
+      holder: holder
+    } do
+      auditor = Ash.get!(AuditedHolder, holder.id, actor: @auditor, load: [:tb_sum_plus_one])
+      assert auditor.tb_sum_plus_one == 11
+
+      # Ash hides its own fields after a calculation has run, so the formula sees the marker.
+      clerk = Ash.get!(AuditedHolder, holder.id, actor: @clerk, load: [:tb_sum_plus_one])
+      assert clerk.tb_sum_plus_one == nil
+    end
+
+    test "a filter through a relationship path is read over the real value", %{holder: holder} do
+      names = [:tb_spendable_of_named, :tb_spendable_of_other]
+
+      auditor = Ash.get!(AuditedHolder, holder.id, actor: @auditor, load: names)
+      assert auditor.name == "holder"
+      assert auditor.tb_spendable_of_named == 10
+      assert auditor.tb_spendable_of_other == nil
+
+      # The clerk cannot see `name`, and the two aggregates still tell whether it is "holder":
+      # Ash reads `holder.name` of a filter over the real value, as for its own aggregates.
+      clerk = Ash.get!(AuditedHolder, holder.id, actor: @clerk, load: names)
+      assert forbidden?(clerk.name)
+      assert clerk.tb_spendable_of_named == 10
+      assert clerk.tb_spendable_of_other == nil
+    end
+  end
+
+  describe "an aggregate over an aggregate, and over a path of two relationships" do
+    setup do
+      group = Ash.Seed.seed!(AuditedGroup, %{})
+      Map.put(holder_with_wallets!(group), :group, group)
+    end
+
+    defp read_group!(group, actor, name),
+      do: Map.fetch!(Ash.get!(AuditedGroup, group.id, actor: actor, load: [name]), name)
+
+    test "an auditor sees the values", %{group: group} do
+      assert read_group!(group, @auditor, :tb_sum_of_sums) == 10
+      assert read_group!(group, @auditor, :tb_sum_two_steps) == 10
+      assert read_group!(group, @auditor, :tb_spendable_of_named_holders) == 10
+    end
+
+    test "a clerk gets a hidden value: the inner aggregate, the path and the join filter", %{
+      group: group
+    } do
+      for name <- [:tb_sum_of_sums, :tb_sum_two_steps, :tb_spendable_of_named_holders] do
+        assert %Ash.ForbiddenField{field: ^name} = read_group!(group, @clerk, name)
       end
     end
   end

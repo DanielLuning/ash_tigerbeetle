@@ -53,6 +53,14 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
         filterable?: false,
         sortable?: false
 
+  ## Policies
+
+  Ash does not authorise what a calculation reads. To hide the Account from some actors,
+  declare this calculation with `public?: true` and give it a field policy. A formula over it
+  needs a field policy of its own: Ash does not apply the policy of a dependency to a
+  calculation. When a simple check forbids the field, Ash does not run the calculation, so
+  the actor causes no lookup. See the policies guide.
+
   ## Filters and sorts
 
   The value comes from TigerBeetle, not from the database, so the database cannot filter or
