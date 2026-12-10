@@ -1,0 +1,35 @@
+# Each week, one pull request for the minor and patch updates of each project, one for each
+# major update, and one for the versions of the GitHub actions. CI runs on each pull request,
+# so a version that breaks this project shows in the pull request, and a security update
+# arrives the same way. The lock files are in three projects: the library, the benchmark
+# (bench/) and the recipes (examples/recipes/).
+version: 2
+updates:
+  - package-ecosystem: mix
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      library-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: mix
+    directory: "/bench"
+    schedule:
+      interval: weekly
+    groups:
+      bench-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: mix
+    directory: "/examples/recipes"
+    schedule:
+      interval: weekly
+    groups:
+      recipes-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
