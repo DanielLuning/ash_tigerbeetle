@@ -171,7 +171,7 @@ end
 The reading guide shows the formulas, each with the ledger model that it assumes, and the
 read actions.
 
-See the guides for tests, ids, names, policies, reads and error messages. The
+See the guides for tests, ids, names, policies, multitenancy, reads and error messages. The
 [glossary](documentation/glossary.md) defines the TigerBeetle terms and the Ash terms that
 the documentation uses, and marks the words that the two systems use for different things.
 

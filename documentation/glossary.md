@@ -217,6 +217,11 @@ The value that an Ash caller gives with `tenant:`. AshPostgres turns it into a c
 (`:attribute`) or a schema (`:context`). TigerBeetle has no tenant.
 [Ash docs: multitenancy](https://hexdocs.pm/ash/multitenancy.html)
 
+**tenant check**:
+A module that a resource names in its `tigerbeetle` section. It tells the extension which ledgers
+and codes belong to a tenant, and the extension calls it before it sends events. See the guide
+[Multitenancy](multitenancy.md).
+
 ## Words of this documentation
 
 **row action**:

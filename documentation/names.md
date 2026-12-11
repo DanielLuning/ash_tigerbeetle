@@ -5,7 +5,8 @@ in your application: ledger 1 is euros, code 7 is a deposit. This guide shows ho
 the name in the resource, so that a typo does not compile and an action reads clearly.
 
 The names suit an application with a few ledgers and a few codes. A ledger that belongs to a
-tenant, or a ledger that you read from a table, stays an integer that your code supplies.
+tenant, or a ledger that you read from a table, stays an integer that your code supplies. The
+guide "Multitenancy" shows a check that the ledgers and codes of the events belong to the tenant.
 
 The [glossary](glossary.md) defines "name type".
 

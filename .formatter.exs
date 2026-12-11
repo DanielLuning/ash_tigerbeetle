@@ -2,9 +2,11 @@
 # tigerbeetle_id is an entity added to Ash's attributes section, and tigerbeetle_count ..
 # tigerbeetle_list are entities added to Ash's aggregates section, with the arities of the
 # Ash kinds, and tigerbeetle_create_accounts .. tigerbeetle_query_transfers are entities
-# added to Ash's actions section (a name, then options or a do block); export them, so a
-# project with import_deps: [:ash_tigerbeetle] writes them without parens.
+# added to Ash's actions section (a name, then options or a do block), and tenant_check is
+# the option of the section `tigerbeetle`; export them, so a project with
+# import_deps: [:ash_tigerbeetle] writes them without parens.
 locals_without_parens = [
+  tenant_check: 1,
   tigerbeetle_id: 1,
   tigerbeetle_id: 2,
   tigerbeetle_count: 2,

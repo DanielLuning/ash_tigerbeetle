@@ -72,6 +72,7 @@ defmodule AshTigerBeetle.Changes.Run do
 
     with {:ok, events} <- Plan.Build.build(plan, changeset, record),
          :ok <- AshTigerBeetle.Chain.check_built(kind, events),
+         :ok <- AshTigerBeetle.Tenant.check(changeset.resource, changeset.tenant, kind, events),
          :ok <- check_size(plan, events),
          {:ok, entries} <- send_events(kind, events) do
       {:ok, Ash.Resource.put_metadata(record, metadata_key(kind), entries)}
@@ -139,6 +140,7 @@ defmodule AshTigerBeetle.Changes.Run do
   defp send_list(kind, name, input) do
     with {:ok, events} <-
            Plan.Build.build_list(kind, name, Ash.ActionInput.get_argument(input, name)),
+         :ok <- AshTigerBeetle.Tenant.check(input.resource, input.tenant, kind, events),
          {:ok, chunks} <- chunks(kind, name, events) do
       case request_chunks(kind, chunks) do
         {:ok, results} ->
