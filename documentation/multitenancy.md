@@ -5,7 +5,7 @@ the same ledger. Ash has tenants, and a multitenant resource scopes its rows to 
 extension does not know which ledgers belong to which tenant, because that is a fact about
 your domain: a tenant can have one ledger or ten, and the list can sit in your code or in a
 table. So you write one function that tells the extension, and the extension calls it before
-it sends events.
+it sends events, and on what it reads.
 
 The check is a convenience for a mistake that is easy to make: an action that takes a ledger
 from a caller, and a caller of one tenant that names a ledger of another. It is not a
@@ -81,8 +81,8 @@ end
 
 The function gets:
 
-* `tenant`: the value that the caller gave with `tenant:`, as Ash holds it in `changeset.tenant`
-  and `input.tenant`. It is a string, or a struct that implements `Ash.ToTenant`, whatever the
+* `tenant`: the value that the caller gave with `tenant:`, as Ash holds it in `changeset.tenant`,
+  `input.tenant` and `context.tenant` (the calculation). It is a string, or a struct that implements `Ash.ToTenant`, whatever the
   strategy (`:attribute` or `:context`). The extension passes it on as it is.
 * `pairs`: the distinct `{kind, ledger, code}` of the events of one call, in the order of
   their first event. `kind` is `:account` or `:transfer`. The kind is in the pair because the
@@ -105,15 +105,15 @@ no row.
 
 **A read** calls it on what it got from TigerBeetle, before it converts and returns it:
 
-* The read actions `lookup_accounts`, `lookup_transfers`, `account_transfers`, `query_accounts`
-  and `query_transfers`: on the records of the reply. An id that a lookup did not find is skipped,
+* The read actions `lookup_accounts`, `lookup_transfers`, `get_account_transfers`,
+  `query_accounts` and `query_transfers`: on the records of the reply. An id that a lookup did not find is skipped,
   and a reply with no record makes no call.
 * The Account calculation (`lookup_account`): on the Accounts of every row of the read, in one
   call. The formulas over it follow it. A `tigerbeetle_*` aggregate reads the Accounts through the
   Account calculation of the related resource, so it follows the function of the **related**
   resource, not the function of the resource that holds the aggregate. A resource with no function
   is not checked, whatever its parent declares.
-* `account_balances`: the result of TigerBeetle has no ledger, so with a function the action
+* `get_account_balances`: the result of TigerBeetle has no ledger, so with a function the action
   looks the Account up first and calls the function with the Account. It reads the balances only
   if the function allows. That is one more request for a call that finds balances, and for an
   empty reply with `check_empty: false`. An empty reply with `check_empty: true` makes the same
@@ -133,8 +133,9 @@ The extension drops no single event, because what to do with an event outside th
 decision of your domain.
 
 A function that raises, or returns something other than `:ok` or `{:error, reason}`, fails the
-call too, with the exception that Ash raises for an unexpected error (`Ash.Error.Unknown`).
-This also happens before the first request.
+call too. Ash raises the exception again as an `Ash.Error.Unknown`: `Ash.create`, `Ash.read` and
+`Ash.run_action` raise it, and do not return `{:error, _}`. A write fails before its first request.
+A read has fetched its records already, so it has sent its request.
 
 ## A call with no tenant
 
@@ -172,11 +173,11 @@ ledger.
   the second change builds its Transfers. If the check of the Transfers refuses, the row rolls
   back, but TigerBeetle does not: the Accounts stay. No building block sends Accounts and
   Transfers in one call, so the extension cannot check them together.
-* **A read fetches before it checks.** Every read except `account_balances` gets its records
+* **A read fetches before it checks.** Every read except `get_account_balances` gets its records
   from TigerBeetle first. A record of another tenant reaches the memory of the process, and the
   caller gets nothing: one record outside the tenant fails the whole read.
 * **A refusal and a missing record differ.** A refusal says that the id exists and is not the
-  caller's. A lookup of a missing id gives `nil`, and `account_balances` gives `AccountNotFound`.
+  caller's. A lookup of a missing id gives `nil`, and `get_account_balances` gives `AccountNotFound`.
   The ids that the extension generates are hard to guess, and your function chooses its reason,
   but a caller can tell the two cases apart.
 * **A refusal fails the whole read.** A read of many rows with the Account calculation fails
@@ -193,6 +194,7 @@ place that the test sets.
 The extension calls the function in the process that runs the change, the generic action or the
 calculation. For a row action, a generic action and a plain read that is the process of the caller
 (the tests of this package read the process dictionary of the test process, and send what the
-function got to the test process). Ash can run a calculation or a load in another process, for
-example with `async?: true`. A function that reads the process dictionary then sees nothing, so
+function got to the test process). Ash can run a calculation in another process: with
+`async?: true` and another calculation in the same read, the function ran in a task (the caller is
+in `$callers`). A function that reads the process dictionary then sees nothing and refuses, so
 keep the ledgers of a test in a place that all processes can read.

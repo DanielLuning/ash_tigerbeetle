@@ -353,4 +353,51 @@ defmodule AshTigerBeetle.TenantCheckReadsTest do
       refute_received {:tenant_check, _tenant, _pairs}
     end
   end
+
+  describe "a function that fails" do
+    # A row of the tenant "raises" or "wrong", seeded: the actions would fail on the write.
+    defp seed_wallet!(ledger, tenant) do
+      Ash.Seed.seed!(TenantWallet, %{
+        id: ID.generate(),
+        account_id: account!(ledger),
+        ledger: ledger,
+        deposit: 1,
+        org_id: tenant
+      })
+    end
+
+    # A read fetched its records before the check, so a failure comes after the request.
+    # Ash raises an exception from a generic action and a calculation again.
+    defp outcome(fun) do
+      fun.()
+    rescue
+      error -> {:raised, error}
+    end
+
+    test "a raise in a read action leaves the call as a raised Ash.Error.Unknown", ctx do
+      result =
+        assert_tigerbeetle_calls([lookup_accounts: 1], fn ->
+          outcome(fn -> run(:lookup_accounts, %{ids: [ctx.mine]}, "raises") end)
+        end)
+
+      assert {:raised, %Ash.Error.Unknown{} = error} = result
+      assert Exception.message(error) =~ "the body of the check raised"
+    end
+
+    test "a wrong return value in a read action is the same", ctx do
+      assert {:raised, %Ash.Error.Unknown{} = error} =
+               outcome(fn -> run(:lookup_accounts, %{ids: [ctx.mine]}, "wrong") end)
+
+      assert Exception.message(error) =~ "must return :ok or {:error, reason}"
+    end
+
+    test "a raise and a wrong return value in the Account calculation", ctx do
+      for tenant <- ["raises", "wrong"] do
+        seed_wallet!(ctx.ledger, tenant)
+
+        assert {:raised, %Ash.Error.Unknown{}} =
+                 outcome(fn -> Ash.read(TenantWallet, tenant: tenant, load: [:account]) end)
+      end
+    end
+  end
 end

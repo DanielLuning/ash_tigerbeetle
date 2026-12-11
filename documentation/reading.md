@@ -495,7 +495,7 @@ In the long form, the option goes on the run module:
 
 A resource with a tenant check (the guide "Multitenancy") looks the Account up before it reads the
 balances, because the balances have no ledger to check. That is one lookup for every call, and a
-missing Account then gives `AccountNotFound` before any read.
+missing Account then gives `AccountNotFound` before any read (`[]` with `check_empty: false`).
 
 ### Find records by their fields
 

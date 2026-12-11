@@ -42,8 +42,8 @@ defmodule AshTigerBeetle.TenantCheck do
 
   `check(tenant, pairs)` gets:
 
-    * `tenant`: the value that the caller gave, as Ash holds it in `changeset.tenant` and
-      `input.tenant`. It is a string or a struct that implements `Ash.ToTenant`, whatever the
+    * `tenant`: the value that the caller gave, as Ash holds it in `changeset.tenant`,
+      `input.tenant` and `context.tenant` (the calculation). It is a string or a struct that implements `Ash.ToTenant`, whatever the
       strategy of the multitenancy (`:attribute` or `:context`). It is `nil` when the caller
       gave none: **the extension
       calls the function in that case too**, so the function decides. Ash refuses a missing
@@ -60,8 +60,9 @@ defmodule AshTigerBeetle.TenantCheck do
   The function returns `:ok`, or `{:error, reason}`, which fails the whole call with an
   `AshTigerBeetle.Error.TenantCheck` (class `forbidden`) and the reason in its message. The
   extension drops no single event, because what to do with an event outside the tenant is a
-  decision of the domain. A function that raises, or returns another value, fails the call.
-  Both happen before the first request of the call.
+  decision of the domain. A function that raises, or returns another value, fails the call:
+  Ash raises it as an `Ash.Error.Unknown`, for a write and for a read. A write fails before its
+  first request. A read has fetched its records already (see "Reads").
 
   ## Reads
 

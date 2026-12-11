@@ -19,8 +19,8 @@ the implementer one hook, and the hook decides. Decided on 2026-12-10.
 - **The pairs are `{kind, ledger, code}`, distinct, in the order of the first event.** The
   kind (`:account` or `:transfer`) is in the pair, because the codes of Accounts and the
   codes of Transfers are two separate spaces.
-- **The tenant is the value that the caller gave.** It is `changeset.tenant` and
-  `input.tenant`, a string or a struct that implements `Ash.ToTenant`, whatever the
+- **The tenant is the value that the caller gave.** It is `changeset.tenant`, `input.tenant` and
+  `context.tenant`, a string or a struct that implements `Ash.ToTenant`, whatever the
   strategy. Ash adds the converted value only on a changeset, and the function does not get it.
 - **A missing tenant goes to the function, as `nil`.** Ash refuses a missing tenant on a row
   action of a multitenant resource unless the action allows it (`:allow_global`, `:bypass`).
@@ -35,9 +35,9 @@ the implementer one hook, and the hook decides. Decided on 2026-12-10.
   ledger. The error is an input error, and its message says to write the ledger and the code of
   the pending Transfer.
 - **A refusal is a forbidden error.** `AshTigerBeetle.Error.TenantCheck` has the resource and
-  the reason, and the call sends no request. A function that raises, or returns another value,
-  fails the call before the first request. Ash raises an exception from a change or a
-  generic action again as `Ash.Error.Unknown`.
+  the reason, and a write sends no request. A function that raises, or returns another value,
+  fails the call. Ash raises the exception again as `Ash.Error.Unknown`, from a change, a generic
+  action and a calculation. A write fails before its first request; a read has fetched already.
 - **The reads call it too** (see the update below).
 
 ## Considered options
@@ -82,15 +82,16 @@ the implementer one hook, and the hook decides. Decided on 2026-12-10.
 - A test of a resource gives the function its ledgers from a place that the test sets. The
   function runs in the process that runs the change, the action or the calculation. That is the
   process of the caller for a row action, a generic action and a plain read. Ash can run a
-  calculation or a load in another process, so a function must not rely on it.
+  calculation in another process (measured with `async?: true` and a second calculation in one
+  read: a task, with the caller in `$callers`), so a function must not rely on it.
 
 ## Update 2026-12-11: the reads
 
 The same function checks what the extension reads. Decided with the same aim: the extension makes
 the hook, and the implementer chooses the domain.
 
-- **The check is on the result, not on an argument.** A lookup, `account_transfers` and
-  `account_balances` cannot carry a ledger on the wire, and `query_*` takes one ledger while a
+- **The check is on the result, not on an argument.** A lookup, `get_account_transfers` and
+  `get_account_balances` cannot carry a ledger on the wire, and `query_*` takes one ledger while a
   tenant can have several. So each read checks what it got. A `ledger` scope for `query_*` can come
   later with no break.
 - **Where.** The read actions, in one module, and the Account calculation. The formulas and the
@@ -102,7 +103,7 @@ the hook, and the implementer chooses the domain.
 - **The same contract.** `check(tenant, pairs)` with the kind in the pair. One call for each read
   action and each run of the calculation. A record outside the tenant fails the whole read. A
   missing record and an empty reply make no call.
-- **`account_balances` looks the Account up first.** Its result has no ledger. With a function, the
+- **`get_account_balances` looks the Account up first.** Its result has no ledger. With a function, the
   action validates its arguments, looks the Account up, calls the function with it, and reads the
   balances only if the function allows. The other option, a lookup after the read only for a reply
   that is not empty, was not chosen: it fetches foreign balances into memory, and it saves one
@@ -110,7 +111,7 @@ the hook, and the implementer chooses the domain.
   `AccountNotFound` or `{:ok, []}` (`check_empty: false`) and makes no read. An action with no
   function sends the requests of before.
 
-Consequences: a read fetches before it checks (every read but `account_balances`); a refusal and a
+Consequences: a read fetches before it checks (every read but `get_account_balances`); a refusal and a
 missing record differ, so a caller learns that an id exists; one function answers reads and writes,
 so it cannot allow a read of a shared ledger and refuse a write. A third argument that tells the
 function which one it is can be added later with no break. The repair load of a `tigerbeetle_*`
