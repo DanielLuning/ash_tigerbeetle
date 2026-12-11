@@ -32,33 +32,57 @@ defmodule AshTigerBeetle.TenantCheck do
         end
       end
 
-  Every building block of the resource that sends events calls the function before it sends
-  its first request: the changes `create_accounts` and `create_transfers`, and the generic
-  actions that create Accounts and Transfers. Nothing runs for a resource that declares no
-  module.
+  Every building block of the resource that sends events or reads them calls the function:
+  the changes `create_accounts` and `create_transfers`, the generic actions that create
+  Accounts and Transfers, the six read actions, and the Account calculation (the formulas and
+  the `tigerbeetle_*` aggregates that read through it follow the resource that holds the
+  calculation). Nothing runs for a resource that declares no module.
 
   ## The call
 
   `check(tenant, pairs)` gets:
 
-    * `tenant`: the value that the caller gave, as Ash holds it in `changeset.tenant` and
-      `input.tenant`. It is a string or a struct that implements `Ash.ToTenant`, whatever the
+    * `tenant`: the value that the caller gave, as Ash holds it in `changeset.tenant`,
+      `input.tenant` and `context.tenant` (the calculation). It is a string or a struct that implements `Ash.ToTenant`, whatever the
       strategy of the multitenancy (`:attribute` or `:context`). It is `nil` when the caller
       gave none: **the extension
       calls the function in that case too**, so the function decides. Ash refuses a missing
       tenant on a row action of a multitenant resource, but not on a generic action. A
       function that must refuse a call with no tenant refuses `nil`.
-    * `pairs`: the distinct `{kind, ledger, code}` of the events of one call, in the order of
-      their first event. `kind` is `:account` or `:transfer`, because the codes of Accounts
-      and the codes of Transfers are two separate spaces. The function is called once for each
-      change and once for each call of a generic action, never with an empty list. A body
-      that reads a database costs one query for each call.
+    * `pairs`: the distinct `{kind, ledger, code}` of the events of one write, or of the
+      records that one read got, in the order of the first. `kind` is `:account` or
+      `:transfer`, because the codes of Accounts and the codes of Transfers are two separate
+      spaces. The function is called once for each change, once for each call of a generic
+      action, and once for each run of the Account calculation (every row of a read in one
+      call), never with an empty list. A body that reads a database costs one query for each
+      call. The function cannot tell a read from a write: one function answers both.
 
   The function returns `:ok`, or `{:error, reason}`, which fails the whole call with an
   `AshTigerBeetle.Error.TenantCheck` (class `forbidden`) and the reason in its message. The
   extension drops no single event, because what to do with an event outside the tenant is a
-  decision of the domain. A function that raises, or returns another value, fails the call.
-  Both happen before the first request of the call.
+  decision of the domain. A function that raises, or returns another value, fails the call:
+  Ash raises it as an `Ash.Error.Unknown`, for a write and for a read. A write fails before its
+  first request. A read has fetched its records already (see "Reads").
+
+  ## Reads
+
+  A read calls the function on what it got from TigerBeetle, before it converts and returns
+  it. The records are the raw records of TigerBeetle, so the function always sees integers.
+  An id that a lookup did not find is skipped, and a read that found nothing makes no call.
+  A record outside the tenant fails the whole read: the extension drops no single record.
+
+  `get_account_balances` is the exception. Its result has no ledger, so with a tenant check
+  it looks the Account up first, calls the function with the Account, and reads the balances
+  only if the function allows. A missing Account is `AshTigerBeetle.Error.AccountNotFound`,
+  or `{:ok, []}` with the option `check_empty: false`, as without a check; both make no read.
+  An action with no tenant check sends the same requests as before.
+
+  Every read except `get_account_balances` fetches the records before it checks them: a
+  record of another tenant reaches the memory of the process, and the caller gets nothing.
+
+  A refusal and a missing record differ on every read: the caller learns that an id exists
+  and is not its own. The ids that the extension generates are hard to guess, and the
+  function can choose its reason, but the difference stays.
 
   ## Post and void
 

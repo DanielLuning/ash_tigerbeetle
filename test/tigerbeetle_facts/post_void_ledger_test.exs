@@ -9,7 +9,9 @@ defmodule AshTigerBeetle.Facts.PostVoidLedgerTest do
   #   * a post or void with a non-zero ledger or code that differs from the pending
   #     Transfer's is rejected, so a check on the ledger and the code of the event is a
   #     check on the pending Transfer too;
-  #   * equal values are created.
+  #   * equal values are created;
+  #   * the stored post or void holds the ledger and the code of the pending Transfer, so a
+  #     read of it shows real values, and the tenant check of a read sees them.
   #
   # If a new version of TigerBeetle changes one of these, the refusal of 0 and the guide
   # "Multitenancy" change with it.
@@ -90,5 +92,26 @@ defmodule AshTigerBeetle.Facts.PostVoidLedgerTest do
   test "a different non-zero code is rejected", ctx do
     assert void(ctx, ledger: ctx.ledger, code: @code + 1) ==
              :pending_transfer_has_different_code
+  end
+
+  test "a stored post and a stored void hold the ledger and the code of the pending Transfer",
+       ctx do
+    flags = fn kind -> struct!(TransferFlags, [{kind, true}]) end
+
+    ids =
+      for kind <- [:post_pending_transfer, :void_pending_transfer] do
+        id = ID.generate()
+
+        {:ok, [%{status: :created}]} =
+          Connection.create_transfers(ctx.conn, [
+            transfer(id: id, pending_id: pending!(ctx), amount: 0, flags: flags.(kind))
+          ])
+
+        id
+      end
+
+    {:ok, stored} = Connection.lookup_transfers(ctx.conn, ids)
+
+    assert Enum.map(stored, &{&1.ledger, &1.code}) == [{ctx.ledger, @code}, {ctx.ledger, @code}]
   end
 end

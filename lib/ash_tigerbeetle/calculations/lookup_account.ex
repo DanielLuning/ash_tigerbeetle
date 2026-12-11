@@ -113,16 +113,21 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
     meta = %{resource: resource, action: nil, kind: :calculation, change: nil}
 
     AshTigerBeetle.Telemetry.action_span(meta, context.tracer, fn ->
-      accounts(records, opts)
+      accounts(records, opts, resource, context.tenant)
     end)
   end
 
-  defp accounts(records, opts) do
+  defp accounts(records, opts, resource, tenant) do
     # Keyed by the 16-byte form, so two spellings of one id are one Account.
     wires = Enum.map(records, &wire(Map.get(&1, opts[:account_id])))
     wanted = wires |> Enum.reject(&is_nil/1) |> Enum.uniq()
 
-    with {:ok, accounts} <- lookup(wanted) do
+    # The tenant check of the resource that holds the calculation runs on the raw Accounts,
+    # once for each run of the calculation: every record of the read, in one call.
+    with {:ok, raw} <- lookup(wanted),
+         :ok <- AshTigerBeetle.Tenant.check_records(resource, tenant, :account, raw) do
+      accounts = Map.new(raw, &{&1.id, Read.account(&1)})
+
       case Enum.reject(wanted, &Map.has_key?(accounts, &1)) do
         [] ->
           {:ok, Enum.map(wires, &(&1 && Map.fetch!(accounts, &1)))}
@@ -140,11 +145,6 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
   defp wire(nil), do: nil
   defp wire(id), do: ID.to_wire(id)
 
-  defp lookup([]), do: {:ok, %{}}
-
-  defp lookup(wires) do
-    with {:ok, records} <- Client.lookup_accounts(wires) do
-      {:ok, Map.new(records, &{&1.id, Read.account(&1)})}
-    end
-  end
+  defp lookup([]), do: {:ok, []}
+  defp lookup(wires), do: Client.lookup_accounts(wires)
 end

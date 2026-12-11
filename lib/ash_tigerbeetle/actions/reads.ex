@@ -13,8 +13,13 @@ defmodule AshTigerBeetle.Actions.Reads do
   #     flag, timestamp_min after timestamp_max, a timestamp bound above 2^63 - 1
   #     (TigerBeetle timestamps are below 2^63). So is a limit above the most results that
   #     one reply of the client holds. The error has the value that the caller gave.
+  #   * A resource that declares a tenant check (AshTigerBeetle.TenantCheck) has what each
+  #     read got checked before it is converted and returned: the records of a lookup, and
+  #     the records of a filter read, both raw. get_account_balances has no ledger in its
+  #     result, so with a check it looks the Account up first, checks it, and reads only if
+  #     the check allows. A resource with no check sends the same requests as before.
 
-  alias AshTigerBeetle.{Client, Read}
+  alias AshTigerBeetle.{Client, Read, Tenant}
   alias AshTigerBeetle.Resource.Required
   alias AshTigerBeetle.Type.ID
   alias Ash.Error.Changes.InvalidArgument
@@ -119,44 +124,81 @@ defmodule AshTigerBeetle.Actions.Reads do
   defp read(op, input, _opts) when op in [:lookup_accounts, :lookup_transfers] do
     wires = Enum.map(Map.get(input.arguments, :ids) || [], &ID.to_wire/1)
 
-    with {:ok, records} <- lookup(op, wires) do
+    with {:ok, raw} <- lookup(op, wires),
+         :ok <- Tenant.check_records(input.resource, input.tenant, kind(op), raw) do
+      records = Map.new(raw, &{&1.id, convert(op, &1)})
       {:ok, Enum.map(wires, &Map.get(records, &1))}
     end
   end
 
-  defp read(op, input, opts) do
-    with {:ok, filter} <- build(filter(op), input.arguments),
-         {:ok, records} <- request(op, filter) do
-      empty(op, records, filter, input.arguments, opts)
+  # With a tenant check, the Account is looked up before the read: its ledger and code are
+  # not in the result of the read. A missing Account has no balances, so there is no read.
+  defp read(:get_account_balances = op, input, opts) do
+    with {:ok, filter} <- build(filter(op), input.arguments) do
+      if Tenant.hook(input.resource),
+        do: checked_balances(filter, input, opts),
+        else: plain_read(op, filter, input, opts)
     end
   end
 
-  defp lookup(_op, []), do: {:ok, %{}}
-
-  defp lookup(:lookup_accounts, wires) do
-    with {:ok, records} <- Client.lookup_accounts(wires),
-         do: {:ok, Map.new(records, &{&1.id, Read.account(&1)})}
+  defp read(op, input, opts) do
+    with {:ok, filter} <- build(filter(op), input.arguments) do
+      plain_read(op, filter, input, opts)
+    end
   end
 
-  defp lookup(:lookup_transfers, wires) do
-    with {:ok, records} <- Client.lookup_transfers(wires),
-         do: {:ok, Map.new(records, &{&1.id, Read.transfer(&1)})}
+  defp plain_read(op, filter, input, opts) do
+    with {:ok, raw} <- fetch(op, filter),
+         :ok <- Tenant.check_records(input.resource, input.tenant, kind(op), raw) do
+      empty(op, Enum.map(raw, &convert(op, &1)), filter, input.arguments, opts)
+    end
   end
 
-  defp request(:get_account_transfers, filter),
-    do: map(Client.get_account_transfers(filter), &Read.transfer/1)
+  defp checked_balances(filter, input, opts) do
+    account_id = input.arguments.account_id
 
-  defp request(:get_account_balances, filter),
-    do: map(Client.get_account_balances(filter), &Read.account_balance/1)
+    case Client.lookup_accounts([ID.to_wire(account_id)]) do
+      {:ok, []} ->
+        if Keyword.get(opts, :check_empty, true),
+          do: {:error, account_not_found(account_id)},
+          else: {:ok, []}
 
-  defp request(:query_accounts, filter),
-    do: map(Client.query_accounts(filter), &Read.account/1)
+      {:ok, [account]} ->
+        with :ok <- Tenant.check_records(input.resource, input.tenant, :account, [account]),
+             {:ok, raw} <- fetch(:get_account_balances, filter) do
+          case Enum.map(raw, &Read.account_balance/1) do
+            [] ->
+              if Keyword.get(opts, :check_empty, true),
+                do: classify(account, account_id),
+                else: {:ok, []}
 
-  defp request(:query_transfers, filter),
-    do: map(Client.query_transfers(filter), &Read.transfer/1)
+            balances ->
+              {:ok, balances}
+          end
+        end
 
-  defp map({:ok, records}, fun), do: {:ok, Enum.map(records, fun)}
-  defp map(error, _fun), do: error
+      error ->
+        error
+    end
+  end
+
+  defp kind(op) when op in [:lookup_accounts, :query_accounts], do: :account
+  defp kind(_op), do: :transfer
+
+  defp convert(op, record) when op in [:lookup_accounts, :query_accounts],
+    do: Read.account(record)
+
+  defp convert(:get_account_balances, record), do: Read.account_balance(record)
+  defp convert(_op, record), do: Read.transfer(record)
+
+  defp lookup(_op, []), do: {:ok, []}
+  defp lookup(:lookup_accounts, wires), do: Client.lookup_accounts(wires)
+  defp lookup(:lookup_transfers, wires), do: Client.lookup_transfers(wires)
+
+  defp fetch(:get_account_transfers, filter), do: Client.get_account_transfers(filter)
+  defp fetch(:get_account_balances, filter), do: Client.get_account_balances(filter)
+  defp fetch(:query_accounts, filter), do: Client.query_accounts(filter)
+  defp fetch(:query_transfers, filter), do: Client.query_transfers(filter)
 
   # TigerBeetle gives an empty list for an Account without the history flag and for a
   # missing Account, the same as for a filter that matched nothing. One lookup tells them
@@ -171,31 +213,30 @@ defmodule AshTigerBeetle.Actions.Reads do
 
   defp check_empty(account_id) do
     case Client.lookup_accounts([ID.to_wire(account_id)]) do
-      {:ok, []} ->
-        {:error,
-         AshTigerBeetle.Error.AccountNotFound.exception(
-           account_id: account_id,
-           field: :account_id
-         )}
-
-      {:ok, [%{flags: %{history: false}}]} ->
-        {:error,
-         InvalidArgument.exception(
-           field: :account_id,
-           value: account_id,
-           message:
-             "the Account has no history flag, so TigerBeetle keeps no balances for it and " <>
-               "get_account_balances is always empty. The flag is set when the Account is " <>
-               "created; it cannot be added later"
-         )}
-
-      {:ok, [_account]} ->
-        {:ok, []}
-
-      error ->
-        error
+      {:ok, []} -> {:error, account_not_found(account_id)}
+      {:ok, [account]} -> classify(account, account_id)
+      error -> error
     end
   end
+
+  defp account_not_found(account_id),
+    do: AshTigerBeetle.Error.AccountNotFound.exception(account_id: account_id, field: :account_id)
+
+  # An empty reply for an Account that exists: no history flag is an error, because the
+  # Account has no balances to give; otherwise the history is empty.
+  defp classify(%{flags: %{history: false}}, account_id) do
+    {:error,
+     InvalidArgument.exception(
+       field: :account_id,
+       value: account_id,
+       message:
+         "the Account has no history flag, so TigerBeetle keeps no balances for it and " <>
+           "get_account_balances is always empty. The flag is set when the Account is " <>
+           "created; it cannot be added later"
+     )}
+  end
+
+  defp classify(_account, _account_id), do: {:ok, []}
 
   # The tigerbeetlex filter from the arguments, or the InvalidArgument of the first
   # argument that is wrong.

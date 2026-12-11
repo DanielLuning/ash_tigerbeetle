@@ -252,8 +252,9 @@ defmodule AshTigerBeetle.Resource do
         The module that tells which ledgers and codes belong to a tenant. It implements
         `AshTigerBeetle.TenantCheck`: `check(tenant, pairs)` returns `:ok` or
         `{:error, reason}`. The changes and the generic actions that send events call it
-        before their first request. The option takes a module name, not a function: a
-        function capture in a resource is a compile-time dependency on its module. See
+        before their first request, and the read actions and the Account calculation call it
+        on what they read. The option takes a module name, not a function: a function capture
+        in a resource is a compile-time dependency on its module. See
         `AshTigerBeetle.TenantCheck`.
         """
       ]

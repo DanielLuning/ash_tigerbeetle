@@ -2,7 +2,7 @@ defmodule AshTigerBeetle.Tenant do
   @moduledoc false
   # The one place that runs the tenant check of a resource (see AshTigerBeetle.TenantCheck).
   # The building blocks that send events call check/4 after they build the events and before
-  # their first request.
+  # their first request. The building blocks that read call check_records/4 on what they got.
 
   alias AshTigerBeetle.Error
 
@@ -25,6 +25,27 @@ defmodule AshTigerBeetle.Tenant do
     end
   end
 
+  @doc """
+  The same check for what a read got from TigerBeetle: `records` are the raw records of
+  TigerBeetle (`TigerBeetlex.Account` or `TigerBeetlex.Transfer`), and `nil` entries (an id
+  that a lookup did not find) are skipped. They are raw so the function always sees the
+  integers: the conversion to `AshTigerBeetle.Account` and `AshTigerBeetle.Transfer` turns
+  ledger 0 and code 0 into `nil`. Nothing runs when there are no records or when the
+  resource declares no module.
+  """
+  def check_records(resource, tenant, kind, records) do
+    case Enum.reject(records, &is_nil/1) do
+      [] ->
+        :ok
+
+      records ->
+        case hook(resource) do
+          nil -> :ok
+          module -> call(module, resource, tenant, record_pairs(kind, records))
+        end
+    end
+  end
+
   @doc "The module of the tenant check that the resource declares, or nil."
   def hook(resource),
     do: Spark.Dsl.Extension.get_opt(resource, [:tigerbeetle], :tenant_check, nil)
@@ -33,6 +54,12 @@ defmodule AshTigerBeetle.Tenant do
   defp pairs(kind, events) do
     events
     |> Enum.map(fn {event, _sources, _path} -> {kind, event.ledger, event.code} end)
+    |> Enum.uniq()
+  end
+
+  defp record_pairs(kind, records) do
+    records
+    |> Enum.map(fn record -> {kind, record.ledger, record.code} end)
     |> Enum.uniq()
   end
 

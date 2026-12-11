@@ -118,4 +118,26 @@ defmodule AshTigerBeetle.Calculations.AggregateMergeTest do
     assert rows |> Enum.map(&{&1.merge_inner_total, &1.merge_deep_total}) |> Enum.sort() ==
              [{4, 4}, {6, 6}]
   end
+
+  test "the load that repairs missing rows gives the tenant check the tenant of the read",
+       %{group: group} do
+    # The group has none of its relationships loaded, so the calculation loads the rows
+    # itself, with a load of its own. That load must carry the tenant: MergeWallet has a tenant
+    # check that reports the tenant it got.
+    {module, opts} = Ash.Resource.Info.calculation(MergeGroup, :merge_deep_total).calculation
+
+    context = %{
+      actor: @actor,
+      tenant: "acme",
+      authorize?: true,
+      domain: AshTigerBeetle.Test.Ledger,
+      source_context: %{},
+      tracer: nil
+    }
+
+    assert {:ok, [15]} = module.calculate([group], opts, context)
+
+    assert_received {:tenant_check, "acme", [{:account, _ledger, _code}]}
+    refute_received {:tenant_check, nil, _pairs}
+  end
 end

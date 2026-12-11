@@ -39,6 +39,8 @@ defmodule AshTigerBeetle.Test.Ledger do
     resource AshTigerBeetle.Test.Ledger.Generated
     resource AshTigerBeetle.Test.Ledger.Group
     resource AshTigerBeetle.Test.Ledger.GuardedWallet
+    resource AshTigerBeetle.Test.Ledger.HookedHolder
+    resource AshTigerBeetle.Test.Ledger.HookedWallet
     resource AshTigerBeetle.Test.Ledger.Holder
     resource AshTigerBeetle.Test.Ledger.MergeGroup
     resource AshTigerBeetle.Test.Ledger.MergeHolder
@@ -47,6 +49,7 @@ defmodule AshTigerBeetle.Test.Ledger do
     resource AshTigerBeetle.Test.Ledger.NamedWallet
     resource AshTigerBeetle.Test.Ledger.Organization
     resource AshTigerBeetle.Test.Ledger.Payment
+    resource AshTigerBeetle.Test.Ledger.PlainHolder
     resource AshTigerBeetle.Test.Ledger.RetryRow
     resource AshTigerBeetle.Test.Ledger.TenantWallet
   end
