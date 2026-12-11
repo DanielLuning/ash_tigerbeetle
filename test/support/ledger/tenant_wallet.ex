@@ -33,8 +33,28 @@ defmodule AshTigerBeetle.Test.Ledger.TenantWallet do
     attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
   end
 
+  calculations do
+    # The Account of the row, read from TigerBeetle: the tenant check runs on what it reads.
+    calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id),
+      public?: true
+
+    calculate :credits_posted, AshTigerBeetle.Type.Amount, expr(account[:credits_posted]),
+      public?: true,
+      filterable?: false,
+      sortable?: false
+  end
+
   actions do
     defaults [:read]
+
+    # The read actions, in their short form: the tenant check runs on what each one reads.
+    tigerbeetle_lookup_accounts :lookup_accounts
+    tigerbeetle_lookup_transfers :lookup_transfers
+    tigerbeetle_get_account_transfers :account_transfers
+    tigerbeetle_get_account_balances :account_balances
+    tigerbeetle_get_account_balances :balance_poll, check_empty: false
+    tigerbeetle_query_accounts :query_accounts
+    tigerbeetle_query_transfers :query_transfers
 
     # An Account change and a Transfer change in one action: two calls of the check.
     create :open do

@@ -493,6 +493,10 @@ tigerbeetle_get_account_balances :balance_poll, check_empty: false
 In the long form, the option goes on the run module:
 `run {AshTigerBeetle.Actions.GetAccountBalances, check_empty: false}`.
 
+A resource with a tenant check (the guide "Multitenancy") looks the Account up before it reads the
+balances, because the balances have no ledger to check. That is one lookup for every call, and a
+missing Account then gives `AccountNotFound` before any read.
+
 ### Find records by their fields
 
 `QueryAccounts` and `QueryTransfers` find records by `user_data_128`, `user_data_64`,

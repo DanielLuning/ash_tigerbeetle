@@ -38,8 +38,7 @@ the implementer one hook, and the hook decides. Decided on 2026-12-10.
   the reason, and the call sends no request. A function that raises, or returns another value,
   fails the call before the first request. Ash raises an exception from a change or a
   generic action again as `Ash.Error.Unknown`.
-- **This step checks writes.** The read actions and the Account calculation do not call the
-  function yet.
+- **The reads call it too** (see the update below).
 
 ## Considered options
 
@@ -80,6 +79,40 @@ the implementer one hook, and the hook decides. Decided on 2026-12-10.
 - An action with an Account change and a Transfer change calls the function twice. The first
   change sends its Accounts before the second builds its Transfers. If the check of the
   Transfers refuses, the row rolls back and the Accounts stay in TigerBeetle.
-- A test of a resource gives the function its ledgers from a place that the test sets, for
-  example the process dictionary of the test process: the function runs in the process of the
-  caller.
+- A test of a resource gives the function its ledgers from a place that the test sets. The
+  function runs in the process that runs the change, the action or the calculation. That is the
+  process of the caller for a row action, a generic action and a plain read. Ash can run a
+  calculation or a load in another process, so a function must not rely on it.
+
+## Update 2026-12-11: the reads
+
+The same function checks what the extension reads. Decided with the same aim: the extension makes
+the hook, and the implementer chooses the domain.
+
+- **The check is on the result, not on an argument.** A lookup, `account_transfers` and
+  `account_balances` cannot carry a ledger on the wire, and `query_*` takes one ledger while a
+  tenant can have several. So each read checks what it got. A `ledger` scope for `query_*` can come
+  later with no break.
+- **Where.** The read actions, in one module, and the Account calculation. The formulas and the
+  `tigerbeetle_*` aggregates read through the Account calculation, so they follow the function of
+  the resource that holds the calculation: for an aggregate, the related resource. The call is on
+  the raw records of TigerBeetle, before the conversion, because the conversion turns ledger 0 and
+  code 0 into `nil` and the function must see integers. A stored post or void holds the ledger and
+  the code of the pending Transfer (a facts test), so a read of one shows real values.
+- **The same contract.** `check(tenant, pairs)` with the kind in the pair. One call for each read
+  action and each run of the calculation. A record outside the tenant fails the whole read. A
+  missing record and an empty reply make no call.
+- **`account_balances` looks the Account up first.** Its result has no ledger. With a function, the
+  action validates its arguments, looks the Account up, calls the function with it, and reads the
+  balances only if the function allows. The other option, a lookup after the read only for a reply
+  that is not empty, was not chosen: it fetches foreign balances into memory, and it saves one
+  request only with `check_empty: false` and an empty reply. With a function, a missing Account is
+  `AccountNotFound` or `{:ok, []}` (`check_empty: false`) and makes no read. An action with no
+  function sends the requests of before.
+
+Consequences: a read fetches before it checks (every read but `account_balances`); a refusal and a
+missing record differ, so a caller learns that an id exists; one function answers reads and writes,
+so it cannot allow a read of a shared ledger and refuse a write. A third argument that tells the
+function which one it is can be added later with no break. The repair load of a `tigerbeetle_*`
+aggregate gets the tenant of the read, and the function of the related resource sees it.
+

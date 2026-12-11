@@ -295,4 +295,5 @@ policy.
 * A bulk action: the extension refuses each Ash bulk action.
 * A destroy action: it cannot hold the changes.
 * The check that a ledger belongs to a tenant is a separate function that you write: see the guide
-  "Multitenancy". It checks the events that the extension writes. A policy does not see them.
+  "Multitenancy". It checks the events that the extension writes and the records that it reads. A
+  policy does not see the events.

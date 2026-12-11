@@ -93,18 +93,37 @@ It returns `:ok`, or `{:error, reason}`. The function is not called when a call 
 
 ## When the extension calls it
 
-Before the first request of a call, and after the events are built, so the check sees the real
-ledger and code of each event, whatever their source was (a literal, an attribute, an argument,
-a function, or a record in a list). A refusal sends no request and writes no row.
+**A write** calls it before the first request of the call, and after the events are built, so
+the check sees the real ledger and code of each event, whatever their source was (a literal, an
+attribute, an argument, a function, or a record in a list). A refusal sends no request and writes
+no row.
 
 * A row action with `create_accounts` or `create_transfers`: in the `after_action` hook, inside
   the transaction. A refusal rolls the row back.
 * The generic actions `create_accounts` and `create_transfers`: after the list is built and
   before it is split into requests, so one call checks the whole list.
 
-This version checks writes. The read actions and the Account calculation do not call the
-function. If a read takes an id or a filter from a caller, check what it returns in your own
-code or with a policy.
+**A read** calls it on what it got from TigerBeetle, before it converts and returns it:
+
+* The read actions `lookup_accounts`, `lookup_transfers`, `account_transfers`, `query_accounts`
+  and `query_transfers`: on the records of the reply. An id that a lookup did not find is skipped,
+  and a reply with no record makes no call.
+* The Account calculation (`lookup_account`): on the Accounts of every row of the read, in one
+  call. The formulas over it follow it. A `tigerbeetle_*` aggregate reads the Accounts through the
+  Account calculation of the related resource, so it follows the function of the **related**
+  resource, not the function of the resource that holds the aggregate. A resource with no function
+  is not checked, whatever its parent declares.
+* `account_balances`: the result of TigerBeetle has no ledger, so with a function the action
+  looks the Account up first and calls the function with the Account. It reads the balances only
+  if the function allows. That is one more request for a call that finds balances, and for an
+  empty reply with `check_empty: false`. An empty reply with `check_empty: true` makes the same
+  two requests as without a function. A missing Account gives `AccountNotFound`, or `[]` with
+  `check_empty: false`, with no read; the function is not called. An action with no function
+  sends the requests of before.
+
+The records that the function sees are the raw integers of TigerBeetle. The function is the same
+for reads and writes: it cannot tell them apart, so it cannot allow a read of a shared ledger and
+refuse a write.
 
 ## A refusal
 
@@ -153,14 +172,27 @@ ledger.
   the second change builds its Transfers. If the check of the Transfers refuses, the row rolls
   back, but TigerBeetle does not: the Accounts stay. No building block sends Accounts and
   Transfers in one call, so the extension cannot check them together.
-* **It does not check reads.** See above.
+* **A read fetches before it checks.** Every read except `account_balances` gets its records
+  from TigerBeetle first. A record of another tenant reaches the memory of the process, and the
+  caller gets nothing: one record outside the tenant fails the whole read.
+* **A refusal and a missing record differ.** A refusal says that the id exists and is not the
+  caller's. A lookup of a missing id gives `nil`, and `account_balances` gives `AccountNotFound`.
+  The ids that the extension generates are hard to guess, and your function chooses its reason,
+  but a caller can tell the two cases apart.
+* **A refusal fails the whole read.** A read of many rows with the Account calculation fails
+  for all rows when one row points to an Account outside the tenant.
 * **It does not scope rows.** Ash does that, with the `multitenancy` of the resource.
 
 ## Testing a tenant check
 
 The function is plain Elixir, so test it as a function. To test a resource, give each test a
 tenant and ledgers of its own: a test that queries by ledger also sees the records of other tests
-(the guide "Testing with TigerBeetle"). Let the function read the ledgers of the tenant from a place that the test
-sets, for example the process dictionary of the test process. The extension calls the function in
-the process of the caller, so the function can also send what it got to the test process, and the
-test can assert the tenant and the pairs.
+(the guide "Testing with TigerBeetle"). Let the function read the ledgers of the tenant from a
+place that the test sets.
+
+The extension calls the function in the process that runs the change, the generic action or the
+calculation. For a row action, a generic action and a plain read that is the process of the caller
+(the tests of this package read the process dictionary of the test process, and send what the
+function got to the test process). Ash can run a calculation or a load in another process, for
+example with `async?: true`. A function that reads the process dictionary then sees nothing, so
+keep the ledgers of a test in a place that all processes can read.

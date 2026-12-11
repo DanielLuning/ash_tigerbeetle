@@ -14,6 +14,12 @@ defmodule AshTigerBeetle.Test.Ledger.MergeWallet do
     migrate? false
   end
 
+  # A check that allows everything and reports the tenant it got: a test sees the tenant of
+  # the load that repairs missing rows.
+  tigerbeetle do
+    tenant_check AshTigerBeetle.Test.Ledger.RecordingCheck
+  end
+
   attributes do
     tigerbeetle_id :id, primary_key?: true
     tigerbeetle_id :account_id

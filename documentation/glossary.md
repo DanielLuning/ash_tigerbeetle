@@ -219,7 +219,8 @@ The value that an Ash caller gives with `tenant:`. AshPostgres turns it into a c
 
 **tenant check**:
 A module that a resource names in its `tigerbeetle` section. It tells the extension which ledgers
-and codes belong to a tenant, and the extension calls it before it sends events. See the guide
+and codes belong to a tenant, and the extension calls it before it sends events and on what it
+reads. See the guide
 [Multitenancy](multitenancy.md).
 
 ## Words of this documentation
