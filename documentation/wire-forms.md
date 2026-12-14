@@ -4,9 +4,10 @@ A TigerBeetle value is often larger than an API can hold: a `timestamp` is a u64
 u128, and an id is a u128. This guide shows how each type of the extension appears in AshJsonApi
 and in AshGraphql, which limits remain, and what to do about them.
 
-The extension depends on neither package. Each type has plain functions that the packages call
-by name (`json_schema/1`, `json_write_schema/1`, `graphql_type/1` and `graphql_input_type/1`).
-An application without AshJsonApi or AshGraphql loads none of them.
+The extension calls neither package. Each type has plain functions that the packages call by
+name (`json_schema/1`, `json_write_schema/1`, `graphql_type/1` and `graphql_input_type/1`). The
+packages are optional dependencies of the extension, for the protocols of its errors (see
+"Errors"): an application without AshJsonApi or AshGraphql does not fetch them.
 
 ## Two limits, before the details
 
@@ -176,3 +177,41 @@ query($ledger: String!, $timestampMin: String!) {
   queryTransfers(ledger: $ledger, limit: 100, timestampMin: $timestampMin) { id timestamp }
 }
 ```
+
+## Errors
+
+AshJsonApi, AshGraphql and AshPhoenix show an error only when the error implements their
+protocol. Without one, AshJsonApi and AshGraphql answer "something went wrong" with an error id,
+and an AshPhoenix form drops the error. The extension implements the three protocols for its
+errors when the application has the package. It does not call the packages.
+
+| Error | Code | JSON:API status | Field | `meta` (JSON:API) and `vars` (GraphQL, form) |
+|---|---|---|---|---|
+| `Error.CreateTransfer`, `Error.CreateAccount` | the status, for example `debit_account_not_found` | 400 | each Ash input in `fields` | `status`, `index`, `operation`, `id`, `chain` (`[first, last]` or `null`) |
+| `Error.AccountNotFound` | `account_not_found` | 400 | the attribute or argument in `field` | `account_id` |
+| `Error.TenantCheck` | `tenant_check` | 403 | none | none |
+| `Error.Client` | `tigerbeetle_request_failed` | 500 | none | `operation` |
+
+Some rules for each package and each error:
+
+* **The code is stable**, and a client can match it. Translate the code (the status), not the
+  message: the message is for a developer. See "Translating status messages with Gettext".
+* **A status with two inputs gives two errors.** `accounts_must_be_different` names the debit
+  and the credit Account, so JSON:API gives two error objects (one source pointer for each),
+  and a form shows the message on both inputs.
+* **A status that no input supplied** (a constant in the change) gives one error with no field:
+  JSON:API gives no source pointer, and a form puts it on `:_form`.
+* **The tenant check: the client sees your text.** When the function returns
+  `{:error, reason}` with a string, the string is the message of the error, word for word. Write
+  it for the client, and do not put the ledgers of the tenant in it. Any other `reason` gives the
+  fixed text "the tenant check refused the call". The client never sees the resource module.
+* **A failed request** (`Error.Client`) gives no reason and no results: they are details of the
+  server. The message says that a retry with the same ids is safe.
+* **AshGraphql does not show a failed request.** AshGraphql looks for the protocol only on the
+  errors inside an `invalid` or a `forbidden` error class. `Error.Client` has the class
+  `framework`, so a GraphQL client gets "something went wrong" for it. AshJsonApi looks inside
+  every class, so a JSON:API client gets the error.
+* **AshGraphql names a field by its Ash name** (`debit_account_id`), as it does for its own
+  errors.
+* `Error.BulkNotSupported` has no protocol: it is a fault of the application's code, and a client
+  cannot correct it.

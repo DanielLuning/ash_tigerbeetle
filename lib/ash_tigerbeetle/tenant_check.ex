@@ -64,6 +64,11 @@ defmodule AshTigerBeetle.TenantCheck do
   Ash raises it as an `Ash.Error.Unknown`, for a write and for a read. A write fails before its
   first request. A read has fetched its records already (see "Reads").
 
+  A string `reason` is also the message that a client of AshJsonApi or AshGraphql, and an
+  AshPhoenix form, shows (the guide "JSON:API and GraphQL", section "Errors"). Write it for
+  that reader: the example above names the ledgers, which a client of another tenant must not
+  see. Any other term gives the client a fixed text.
+
   ## Reads
 
   A read calls the function on what it got from TigerBeetle, before it converts and returns
