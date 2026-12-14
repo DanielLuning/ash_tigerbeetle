@@ -150,18 +150,18 @@ defmodule AshTigerBeetle.ErrorProtocolsTest do
       refute Map.has_key?(error, "source")
     end
 
-    test "the tenant check: 403, the text of the application, no module name", ctx do
+    test "the tenant check: 403, a fixed text, not the reason of the application", ctx do
       input = missing_debit(ctx, %{ledger: WireCheck.refused_ledger()})
       assert {403, %{"errors" => [error]}} = post("/wire_payments", input)
 
       assert %{
                "code" => "tenant_check",
                "title" => "TenantCheck",
-               "detail" => "this ledger is closed for you"
+               "detail" => "the tenant check refused the call"
              } = error
     end
 
-    test "the tenant check with a reason that is not a string: a fixed text", ctx do
+    test "the tenant check with a reason that is not a string: the same fixed text", ctx do
       input = missing_debit(ctx, %{ledger: WireCheck.refused_ledger() + 1})
       assert {403, %{"errors" => [error]}} = post("/wire_payments", input)
       assert %{"code" => "tenant_check", "detail" => detail} = error
@@ -299,13 +299,14 @@ defmodule AshTigerBeetle.ErrorProtocolsTest do
       assert error["path"] == ["input", "transfers", "0", "debitAccountId"]
     end
 
-    test "the tenant check: the text of the application", ctx do
+    test "the tenant check: a fixed text", ctx do
       input = graphql_input(missing_debit(ctx, %{ledger: WireCheck.refused_ledger()}))
 
       assert %{data: %{"payWirePayment" => %{"errors" => [error]}}} =
                gql(@pay, %{"input" => input})
 
-      assert %{"code" => "tenant_check", "message" => "this ledger is closed for you"} = error
+      assert %{"code" => "tenant_check", "message" => "the tenant check refused the call"} =
+               error
     end
 
     # AshGraphql unwraps only the Invalid and the Forbidden class (AshJsonApi unwraps every
@@ -401,7 +402,7 @@ defmodule AshTigerBeetle.ErrorProtocolsTest do
     test "the tenant check is an error on the form", ctx do
       input = missing_debit(ctx, %{ledger: WireCheck.refused_ledger()})
       assert {:error, form} = submit(:pay, params(input))
-      assert AshPhoenix.Form.errors(form) == [_form: "this ledger is closed for you"]
+      assert AshPhoenix.Form.errors(form) == [_form: "the tenant check refused the call"]
     end
 
     test "the vars of a refused event are a keyword list for a translation", ctx do

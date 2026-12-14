@@ -201,10 +201,12 @@ Some rules for each package and each error:
   and a form shows the message on both inputs.
 * **A status that no input supplied** (a constant in the change) gives one error with no field:
   JSON:API gives no source pointer, and a form puts it on `:_form`.
-* **The tenant check: the client sees your text.** When the function returns
-  `{:error, reason}` with a string, the string is the message of the error, word for word. Write
-  it for the client, and do not put the ledgers of the tenant in it. Any other `reason` gives the
-  fixed text "the tenant check refused the call". The client never sees the resource module.
+* **The tenant check gives a fixed text**: "the tenant check refused the call". The `reason`
+  of your function stays in the error for your logs, and the client never sees it or the
+  resource module: a reason can name the ledgers of another tenant, because a read checks the
+  records that TigerBeetle returned. For a text of your own, use the error handler of
+  AshJsonApi (`error_handler` in the domain) or AshGraphql (`error_handler` in the domain or
+  the resource).
 * **A failed request** (`Error.Client`) gives no reason and no results: they are details of the
   server. The message says that a retry with the same ids is safe.
 * **AshGraphql does not show a failed request.** AshGraphql looks for the protocol only on the

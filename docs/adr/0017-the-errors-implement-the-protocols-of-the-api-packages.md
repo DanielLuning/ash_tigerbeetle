@@ -20,8 +20,11 @@ of the server. Decided on 2026-12-14.
   else `account_not_found`, `tenant_check` and `tigerbeetle_request_failed`. The application
   translates the code, not the message, which is for a developer.
 - **The client sees no detail of the server.** `Error.Client` gives no reason and no results:
-  the message says that a retry with the same ids is safe. `Error.TenantCheck` gives no resource
-  module. No message has the bread crumbs of Ash, which name the module of the action.
+  the message says that a retry with the same ids is safe. `Error.TenantCheck` gives a fixed
+  text, with no reason and no resource module: the author of a check often writes the reason
+  for a log, and on a read it can name the ledgers of another tenant. An application that wants
+  its own text uses the error handler of AshJsonApi or AshGraphql. No message has the bread
+  crumbs of Ash, which name the module of the action.
 - **`Error.BulkNotSupported` implements none.** It is a fault of the application's code, and a
   client cannot correct it.
 - **The limits of the packages stay visible.** AshGraphql looks for the protocol only inside the

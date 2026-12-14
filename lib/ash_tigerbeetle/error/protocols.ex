@@ -12,7 +12,7 @@ defmodule AshTigerBeetle.Error.Protocols do
   #
   # Two errors keep the server's details from the client: Error.Client gives no reason and no
   # results (internals of the server, and the client can do nothing with them), and
-  # Error.TenantCheck gives no resource module. Error.BulkNotSupported has no implementation:
+  # Error.TenantCheck gives no reason and no resource module. Error.BulkNotSupported has no implementation:
   # it is a fault of the application's code, which a client cannot correct, so it stays
   # "something went wrong".
 
@@ -40,9 +40,9 @@ defmodule AshTigerBeetle.Error.Protocols do
   def title(%module{}), do: module |> Module.split() |> List.last()
 
   @doc false
-  # The text of the function of the application when it is a string: the application wrote
-  # it for this refusal. Any other term can name internals, so the client gets a fixed text.
-  def message(%Error.TenantCheck{reason: reason}) when is_binary(reason), do: reason
+  # A fixed text: the reason is written by the author of the check, often for a log, and it
+  # can name the ledgers of another tenant (a read checks the records that TigerBeetle
+  # returned). The reason stays in the error, for the logs of the server.
   def message(%Error.TenantCheck{}), do: "the tenant check refused the call"
 
   def message(%Error.Client{}),
