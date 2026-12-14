@@ -4,7 +4,8 @@ defmodule AshTigerBeetle.Test.Ledger do
     validate_config_inclusion?: false,
     extensions: [AshJsonApi.Domain, AshGraphql.Domain]
 
-  # The routes and the queries of NamedRow, for the wire tests of the name types.
+  # The routes and the queries of NamedRow, for the wire tests of the name types. The wire
+  # tests of the TigerBeetle types use the routes and queries of WireWallet and WireNote.
   json_api do
     routes do
       base_route "/named_rows", AshTigerBeetle.Test.Ledger.NamedRow do
@@ -52,5 +53,7 @@ defmodule AshTigerBeetle.Test.Ledger do
     resource AshTigerBeetle.Test.Ledger.PlainHolder
     resource AshTigerBeetle.Test.Ledger.RetryRow
     resource AshTigerBeetle.Test.Ledger.TenantWallet
+    resource AshTigerBeetle.Test.Ledger.WireNote
+    resource AshTigerBeetle.Test.Ledger.WireWallet
   end
 end

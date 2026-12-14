@@ -15,13 +15,16 @@ defmodule AshTigerBeetle.AccountBalance do
 
   use Ash.TypedStruct
 
-  @u64 Bitwise.bsl(1, 64) - 1
-
   typed_struct do
     field :debits_pending, AshTigerBeetle.Type.Amount, allow_nil?: false
     field :debits_posted, AshTigerBeetle.Type.Amount, allow_nil?: false
     field :credits_pending, AshTigerBeetle.Type.Amount, allow_nil?: false
     field :credits_posted, AshTigerBeetle.Type.Amount, allow_nil?: false
-    field :timestamp, :integer, allow_nil?: false, constraints: [min: 0, max: @u64]
+    field :timestamp, AshTigerBeetle.Type.Unsigned64, allow_nil?: false
   end
+
+  # The names of the GraphQL types, as plain functions that AshGraphql calls by name: the
+  # struct needs no package. AshGraphql builds the object type from the fields.
+  @doc false
+  def graphql_type(_constraints), do: :tiger_beetle_account_balance
 end

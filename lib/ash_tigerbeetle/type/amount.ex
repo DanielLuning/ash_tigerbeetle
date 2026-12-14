@@ -107,7 +107,14 @@ defmodule AshTigerBeetle.Type.Amount do
     if Decimal.integer?(value), do: check(Decimal.to_integer(value)), else: :error
   end
 
+  # The embedded form (see dump_to_embedded/2), for a struct that an app keeps in a map or a
+  # JSON attribute: a string of decimal digits.
+  def cast_stored(value, constraints) when is_binary(value), do: cast_input(value, constraints)
+
   def cast_stored(_, _), do: :error
+
+  @impl true
+  def cast_from_embedded(value, constraints), do: cast_input(value, constraints)
 
   @impl true
   def dump_to_native(nil, _), do: {:ok, nil}
@@ -124,6 +131,30 @@ defmodule AshTigerBeetle.Type.Amount do
 
   @impl true
   def cast_atomic(new_value, _constraints), do: {:atomic, new_value}
+
+  # The wire forms, as plain functions: AshJsonApi and AshGraphql call them by name, and the
+  # type needs neither package.
+  #
+  # JSON:API writes the Elixir value as it is, so an amount is a JSON number on a read.
+  # AshJsonApi has no hook for another form. A request can write a number or a string of
+  # digits. A JavaScript client rounds a number above 9007199254740991. GraphQL has the hook:
+  # an amount is a string in both directions.
+  @description "An unsigned 128-bit integer, from 0 to 340282366920938463463374607431768211455. " <>
+                 "A JavaScript client reads a JSON number above 9007199254740991 with a " <>
+                 "rounding error."
+
+  @doc false
+  def json_schema(_constraints), do: AshTigerBeetle.Type.Unsigned.read_schema(@description)
+
+  @doc false
+  def json_write_schema(_constraints),
+    do: AshTigerBeetle.Type.Unsigned.write_schema(@description, @max_digits)
+
+  @doc false
+  def graphql_type(_constraints), do: :string
+
+  @doc false
+  def graphql_input_type(_constraints), do: :string
 
   @impl true
   def constraints, do: @constraints

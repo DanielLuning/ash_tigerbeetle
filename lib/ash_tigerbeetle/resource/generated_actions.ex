@@ -136,7 +136,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
   end
 
   defp arguments(op) do
-    {fields, required} = Reads.arguments(op)
+    {fields, required} = Reads.generated_arguments(op)
     for {name, type} <- fields, do: {name, type, name not in required}
   end
 
@@ -150,7 +150,9 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
         needed = for {name, _type, false} <- arguments, do: "`#{name}`"
         optional = for {name, _type, true} <- arguments, do: "`#{name}`"
 
-        "It adds an argument for each filter field, with TigerBeetle's name and its base type. " <>
+        "It adds an argument for each filter field, with TigerBeetle's name and its type (the " <>
+          "types `AshTigerBeetle.Type.Unsigned32` and `AshTigerBeetle.Type.Unsigned64` for the u32 and u64 " <>
+          "fields). " <>
           "#{Enum.join(needed, ", ")} are never nil and have no default: TigerBeetle returns " <>
           "nothing without them. #{Enum.join(optional, ", ")} may be nil, which is no " <>
           "filter on that field. Declare an argument again in the do block to give it " <>
