@@ -583,11 +583,39 @@ defmodule AshTigerBeetle.WireFormsTest do
       # With the adapter, the names of the schema work, in an input, in a result and in an
       # argument that `argument_names` renames.
       unsigned = Integer.to_string(@u64_max)
+      link = ID.generate()
+
+      with_user_data =
+        Map.merge(user_data, %{
+          "userData64" => unsigned,
+          "userData32" => "7",
+          "userData128" => link
+        })
 
       assert %{data: %{"createTransfers" => [%{"status" => "created"}]}} =
                gql(
                  @create_transfers,
-                 %{"transfers" => [Map.put(user_data, "userData64", unsigned)]},
+                 %{"transfers" => [with_user_data]},
+                 adapter: DigitAdapter
+               )
+
+      # All three names, as a field of a result.
+      assert %{
+               data: %{
+                 "queryTransfers" => [
+                   %{"userData32" => "7", "userData64" => ^unsigned, "userData128" => ^link}
+                 ]
+               }
+             } =
+               gql(
+                 """
+                 query($ledger: String!, $userData128: ID!) {
+                   queryTransfers(ledger: $ledger, limit: 10, userData128: $userData128) {
+                     userData32 userData64 userData128
+                   }
+                 }
+                 """,
+                 %{"ledger" => Integer.to_string(ctx.ledger), "userData128" => link},
                  adapter: DigitAdapter
                )
 

@@ -17,9 +17,9 @@ An application without AshJsonApi or AshGraphql loads none of them.
   and `user_data_128` of `Account` and `Transfer` as `userData32`, `userData64` and `userData128`,
   and its default adapter refuses those names in a query and in an input (the error is
   "Unknown field"). The snake case names work, but a tool that reads the schema (GraphiQL, a
-  code generator) sends the listed names. An adapter fixes this, with a side effect on the names
-  of your own fields. See "GraphQL names with a digit". An app that uses `user_data_128` as the
-  link to its own records needs the adapter or the snake case name.
+  code generator) sends the listed names. A small adapter fixes this and changes no other name.
+  See "GraphQL names with a digit". An app that uses `user_data_128` as the link to its own
+  records needs the adapter or the snake case name.
 
 ## The forms
 
@@ -121,20 +121,26 @@ graphql do
 end
 ```
 
-For the fields of the structs, use an adapter that puts the underscore back in a field name, and
-give it to Absinthe (`adapter: MyApp.GraphqlAdapter` in the pipeline or in `Absinthe.run/3`):
+For the fields of the structs, use an adapter that gives these three names back, and give it to
+Absinthe (`adapter: MyApp.GraphqlAdapter` in the pipeline or in `Absinthe.run/3`):
 
 ```elixir
 defmodule MyApp.GraphqlAdapter do
   use Absinthe.Adapter
 
+  # The default adapter turns `userData64` into `user_data64`.
+  @user_data %{
+    "user_data32" => "user_data_32",
+    "user_data64" => "user_data_64",
+    "user_data128" => "user_data_128"
+  }
+
   @impl true
   def to_internal_name(nil, _role), do: nil
 
   def to_internal_name(name, :field) do
-    name
-    |> Absinthe.Adapter.LanguageConventions.to_internal_name(:field)
-    |> String.replace(~r/([a-z])(\d)/, "\\1_\\2")
+    internal = Absinthe.Adapter.LanguageConventions.to_internal_name(name, :field)
+    Map.get(@user_data, internal, internal)
   end
 
   def to_internal_name(name, role),
@@ -146,8 +152,8 @@ defmodule MyApp.GraphqlAdapter do
 end
 ```
 
-The adapter changes every field name of your schema that has a digit after a letter (`address1`
-becomes `address_1`). Check your own fields before you use it. The arguments keep the names of
+The adapter changes these three names and no other. A field of your own with an underscore
+before a digit has the same problem: add its name to the map. The arguments keep the names of
 `argument_names`, because the adapter changes the role `:field` only.
 
 ## The read actions in GraphQL
