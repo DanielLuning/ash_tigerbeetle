@@ -73,7 +73,9 @@ defmodule AshTigerBeetle.MixProject do
       {:ash_graphql, "~> 1.13", only: :test},
       # GPL 3.0 (PropCheck and PropEr); test only, so Hex does not ship it.
       {:propcheck, "~> 1.5", only: :test},
-      {:ex_doc, "~> 0.38", only: :dev, runtime: false}
+      {:ex_doc, "~> 0.38", only: :dev, runtime: false},
+      # Lean backed formatter
+      {:burnish, "~> 0.1", only: [:dev, :test], runtime: false}
     ]
   end
 end
