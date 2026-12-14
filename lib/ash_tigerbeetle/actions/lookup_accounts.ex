@@ -4,6 +4,7 @@ defmodule AshTigerBeetle.Actions.LookupAccounts do
 
       action :lookup_accounts, {:array, AshTigerBeetle.Account} do
         argument :ids, {:array, AshTigerBeetle.Type.ID}, allow_nil?: false
+        constraints nil_items?: true
 
         run AshTigerBeetle.Actions.LookupAccounts
       end
@@ -26,6 +27,10 @@ defmodule AshTigerBeetle.Actions.LookupAccounts do
   The action sends `lookup_accounts` requests of at most
   `config :ash_tigerbeetle, :request_events_max` ids, one after another
   (see `AshTigerBeetle.Client`). A `nil` or empty list sends no request.
+
+  Declare `nil_items?: true` in the `constraints` of the action, as above: the list can hold
+  `nil`, and AshGraphql makes the items of the list non-null without it, so one missing id
+  would fail the whole response. The entity declares it.
 
   Declare `returns` on the action, for example `{:array, AshTigerBeetle.Account}`. The type
   is not checked.

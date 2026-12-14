@@ -15,7 +15,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
   # arguments that the operation takes.
   use ExUnit.Case, async: true
 
-  alias AshTigerBeetle.Type.ID
+  alias AshTigerBeetle.Type.{ID, Unsigned32, Unsigned64}
 
   defp compile(actions) do
     name = Module.concat(__MODULE__, "R#{System.unique_integer([:positive])}")
@@ -48,15 +48,15 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
   end
 
   # The account filter: account_id, limit and flags are needed; nil on the others is no
-  # filter.
+  # filter. The u32 and u64 fields have the types Unsigned32 and Unsigned64, which GraphQL writes as strings.
   @account_filter [
     account_id: {ID, false},
     user_data_128: {ID, true},
-    user_data_64: {:integer, true},
-    user_data_32: {:integer, true},
+    user_data_64: {Unsigned64, true},
+    user_data_32: {Unsigned32, true},
     code: {:integer, true},
-    timestamp_min: {:integer, true},
-    timestamp_max: {:integer, true},
+    timestamp_min: {Unsigned64, true},
+    timestamp_max: {Unsigned64, true},
     limit: {:integer, false},
     flags: {{:array, :atom}, false}
   ]
@@ -64,12 +64,12 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
   # The query filter: only limit is needed.
   @query_filter [
     user_data_128: {ID, true},
-    user_data_64: {:integer, true},
-    user_data_32: {:integer, true},
-    ledger: {:integer, true},
+    user_data_64: {Unsigned64, true},
+    user_data_32: {Unsigned32, true},
+    ledger: {Unsigned32, true},
     code: {:integer, true},
-    timestamp_min: {:integer, true},
-    timestamp_max: {:integer, true},
+    timestamp_min: {Unsigned64, true},
+    timestamp_max: {Unsigned64, true},
     limit: {:integer, false},
     flags: {{:array, :atom}, true}
   ]
@@ -107,6 +107,15 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
 
   test "each entity builds the same action as the long form" do
     for {entity, module, returns, arguments} <- @operations do
+      # A lookup can give nil for an id: its list allows nil items, which AshGraphql needs.
+      constraints =
+        if module in [
+             AshTigerBeetle.Actions.LookupAccounts,
+             AshTigerBeetle.Actions.LookupTransfers
+           ],
+           do: [nil_items?: true],
+           else: []
+
       long_arguments =
         for {name, {type, allow_nil?}} <- arguments do
           quote do
@@ -121,6 +130,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
 
             action :long, unquote(Macro.escape(returns)) do
               unquote_splicing(long_arguments)
+              constraints unquote(constraints)
               run unquote(module)
             end
           end

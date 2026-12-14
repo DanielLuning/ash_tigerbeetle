@@ -88,6 +88,27 @@ defmodule AshTigerBeetle.Type.ID do
   @impl true
   def dump_to_embedded(value, constraints), do: cast_input(value, constraints)
 
+  # The wire forms, as plain functions: AshJsonApi and AshGraphql call them by name, and the
+  # type needs neither package. An id is a string in both APIs, because a u128 is more than
+  # a JSON number can hold. The schema is the same for a read and a write: a request that
+  # writes the id as a number is refused, because the number is rounded in many clients.
+  @uuid_pattern "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+
+  @doc false
+  def json_schema(_constraints) do
+    %{
+      "type" => "string",
+      "pattern" => @uuid_pattern,
+      "description" => "A TigerBeetle id: an unsigned 128-bit integer, as a UUID string."
+    }
+  end
+
+  @doc false
+  def graphql_type(_constraints), do: :id
+
+  @doc false
+  def graphql_input_type(_constraints), do: :id
+
   @impl true
   def cast_atomic(new_value, _constraints), do: {:atomic, new_value}
 

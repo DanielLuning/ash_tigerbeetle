@@ -28,6 +28,24 @@ defmodule AshTigerBeetle.Type.AmountTest do
     end
   end
 
+  test "the embedded form is a string of digits, and the type reads it back" do
+    for v <- [0, 1, 2 ** 64, 2 ** 100 + 1, @max] do
+      assert {:ok, embedded} = Ash.Type.dump_to_embedded(Amount, v, [])
+      assert embedded == Integer.to_string(v)
+
+      assert Ash.Type.cast_from_embedded(Amount, embedded, []) == {:ok, v}
+      assert Ash.Type.cast_stored(Amount, embedded, []) == {:ok, v}
+    end
+
+    assert Ash.Type.dump_to_embedded(Amount, nil, []) == {:ok, nil}
+    assert Ash.Type.cast_from_embedded(Amount, nil, []) == {:ok, nil}
+
+    assert Ash.Type.cast_stored(Amount, "-1", []) ==
+             {:error, [message: "expected a string of decimal digits"]}
+
+    assert {:error, _} = Ash.Type.cast_from_embedded(Amount, Integer.to_string(@max + 1), [])
+  end
+
   describe "a long string of digits" do
     # The string comes from a client. The type must refuse a long one before it converts
     # it: the conversion of 4,000,000 digits raises SystemLimitError.

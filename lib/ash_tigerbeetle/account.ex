@@ -17,8 +17,9 @@ defmodule AshTigerBeetle.Account do
     * `debits_pending`, `debits_posted`, `credits_pending`, `credits_posted`:
       `AshTigerBeetle.Type.Amount`. TigerBeetle sets the balances; a create with a
       non-zero balance gets a `*_must_be_zero` status from TigerBeetle.
-    * `user_data_64`, `user_data_32`, `ledger`, `code`, `timestamp`: integers in the range
-      of the TigerBeetle field.
+    * `user_data_64`, `timestamp`: `AshTigerBeetle.Type.Unsigned64`. `user_data_32`, `ledger`:
+      `AshTigerBeetle.Type.Unsigned32`. `code`: an integer from 0 to 65535. Each value is an Elixir
+      integer in the range of the TigerBeetle field.
     * `flags`: a list of Account flag atoms.
 
   On a request, a `nil` field is 0 (no flags for `flags`), as TigerBeetle reads a missing
@@ -37,8 +38,6 @@ defmodule AshTigerBeetle.Account do
   use Ash.TypedStruct
 
   @u16 Bitwise.bsl(1, 16) - 1
-  @u32 Bitwise.bsl(1, 32) - 1
-  @u64 Bitwise.bsl(1, 64) - 1
 
   typed_struct do
     field :id, AshTigerBeetle.Type.ID, allow_nil?: false
@@ -47,15 +46,15 @@ defmodule AshTigerBeetle.Account do
     field :credits_pending, AshTigerBeetle.Type.Amount
     field :credits_posted, AshTigerBeetle.Type.Amount
     field :user_data_128, AshTigerBeetle.Type.ID
-    field :user_data_64, :integer, constraints: [min: 0, max: @u64]
-    field :user_data_32, :integer, constraints: [min: 0, max: @u32]
-    field :ledger, :integer, constraints: [min: 0, max: @u32]
+    field :user_data_64, AshTigerBeetle.Type.Unsigned64
+    field :user_data_32, AshTigerBeetle.Type.Unsigned32
+    field :ledger, AshTigerBeetle.Type.Unsigned32
     field :code, :integer, constraints: [min: 0, max: @u16]
 
     field :flags, {:array, :atom},
       constraints: [items: [one_of: AshTigerBeetle.Plan.Fields.flag_names(:account)]]
 
-    field :timestamp, :integer, constraints: [min: 0, max: @u64]
+    field :timestamp, AshTigerBeetle.Type.Unsigned64
   end
 
   @known Enum.flat_map(AshTigerBeetle.Plan.Fields.fields(:account), fn {f, _} ->
@@ -93,4 +92,12 @@ defmodule AshTigerBeetle.Account do
   # already removed the nil elements when the argument asks for that.
   @impl Ash.Type
   def apply_constraints_array(list, _constraints), do: {:ok, list}
+
+  # The names of the GraphQL types, as plain functions that AshGraphql calls by name: the
+  # struct needs no package. AshGraphql builds the object type from the fields.
+  @doc false
+  def graphql_type(_constraints), do: :tiger_beetle_account
+
+  @doc false
+  def graphql_input_type(_constraints), do: :tiger_beetle_account_input
 end

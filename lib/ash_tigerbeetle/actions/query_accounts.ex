@@ -5,7 +5,7 @@ defmodule AshTigerBeetle.Actions.QueryAccounts do
 
       action :find_accounts, {:array, AshTigerBeetle.Account} do
         argument :user_data_128, AshTigerBeetle.Type.ID
-        argument :ledger, :integer
+        argument :ledger, AshTigerBeetle.Type.Unsigned32
         argument :limit, :integer, default: 100
 
         run AshTigerBeetle.Actions.QueryAccounts
@@ -26,12 +26,19 @@ defmodule AshTigerBeetle.Actions.QueryAccounts do
   before the send. Set a fixed value with the argument's `default`. The extension sets no
   defaults.
 
+  The entity `tigerbeetle_query_accounts` gives `user_data_64`, `timestamp_min` and
+  `timestamp_max` the type `AshTigerBeetle.Type.Unsigned64`, and `user_data_32` and `ledger` the type
+  `AshTigerBeetle.Type.Unsigned32`: a client of AshGraphql sends them as strings. A plain
+  `:integer` also fits, but GraphQL shows it as `Int`, which has 32 signed bits and cannot
+  hold a `timestamp` or a ledger above 2^31 - 1. See the guide "JSON:API and GraphQL".
+
     * `limit` (`:integer`), required: the most results, from 1 to 8189. One reply holds at
       most 8189 results. Read the next page with `timestamp_min` set to the last
       `timestamp` + 1 (with `:reversed`, `timestamp_max` set to the last `timestamp` - 1).
-    * `user_data_128` (`AshTigerBeetle.Type.ID`), `user_data_64`, `user_data_32`,
-      `ledger`, `code` (`:integer`): only the records with this value.
-    * `timestamp_min`, `timestamp_max` (`:integer`): only the records in this range of
+    * `user_data_128` (`AshTigerBeetle.Type.ID`), `user_data_64`
+      (`AshTigerBeetle.Type.Unsigned64`), `user_data_32`, `ledger`
+      (`AshTigerBeetle.Type.Unsigned32`), `code` (`:integer`): only the records with this value.
+    * `timestamp_min`, `timestamp_max` (`AshTigerBeetle.Type.Unsigned64`): only the records in this range of
       timestamps, inclusive, each from 0 to 2^63 - 1. TigerBeetle timestamps are below
       2^63. A `timestamp_max` of 0 is no upper bound.
     * `flags` (`{:array, :atom}`): `[:reversed]` for newest first.

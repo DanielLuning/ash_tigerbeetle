@@ -29,6 +29,7 @@ defmodule AshTigerBeetle.MixProject do
         "documentation/policies.md",
         "documentation/multitenancy.md",
         "documentation/reading.md",
+        "documentation/wire-forms.md",
         "documentation/ledger-patterns.md",
         "documentation/translating-errors.md",
         "documentation/glossary.md"

@@ -107,6 +107,28 @@ defmodule AshTigerBeetle.Actions.Reads do
     end
   end
 
+  @doc """
+  The arguments that a generated action declares, as {name, Ash type}: the same as
+  `arguments/1`, but the u32 and u64 fields have the types `AshTigerBeetle.Type.Unsigned32` and
+  `AshTigerBeetle.Type.Unsigned64`, which GraphQL writes as strings (`Int` has 32 bits, signed). An
+  argument that an app declares itself can have the plain integer type; both fit.
+  """
+  def generated_arguments(op) do
+    case filter(op) do
+      nil ->
+        arguments(op)
+
+      filter ->
+        {Enum.map(@fields[filter], fn {name, kind} -> {name, wire_type(kind)} end),
+         @required[filter]}
+    end
+  end
+
+  defp wire_type({:integer, @u64}), do: AshTigerBeetle.Type.Unsigned64
+  defp wire_type({:integer, @u32}), do: AshTigerBeetle.Type.Unsigned32
+  defp wire_type(:timestamp), do: AshTigerBeetle.Type.Unsigned64
+  defp wire_type(kind), do: type(kind)
+
   defp type(:id), do: ID
   defp type({:integer, _max}), do: Ash.Type.Integer
   defp type(:limit), do: Ash.Type.Integer

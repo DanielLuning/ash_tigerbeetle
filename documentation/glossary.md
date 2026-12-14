@@ -258,6 +258,11 @@ integer. Ash holds the name, the database holds the integer, and an integer that
 stays an integer. An Account `code` and a Transfer `code` have two types, because one integer
 means two things in the two fields.
 
+**wire form**:
+The way that an API shows a value to a client: a JSON number, a JSON string, or a GraphQL `String`
+or `ID`. A type declares its wire form with plain functions (`json_schema/1`,
+`graphql_type/1`), and its Elixir value does not change. See the guide "JSON:API and GraphQL".
+
 **formula**:
 An expression calculation over the Account calculation, for example
 `expr(account[:credits_posted] - account[:debits_posted])`. The application writes it.
