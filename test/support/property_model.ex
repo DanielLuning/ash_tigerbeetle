@@ -2830,16 +2830,14 @@ defmodule AshTigerBeetle.Test.PropertyModel do
             {{:entries, _}, {:error, errors}} ->
               non_tb = Enum.reject(errors, &tb_error?/1)
 
-              cond do
-                non_tb != [] or in_range(errors, range) != [] ->
-                  problem(
-                    "group #{inspect(range)}: predicted a success (a true retry), got #{inspect(summary_all(errors))}"
-                  )
-
-                true ->
-                  problem(
-                    "group #{inspect(range)}: predicted a success, but the row action failed for #{inspect(summary_all(errors))}"
-                  )
+              if non_tb != [] or in_range(errors, range) != [] do
+                problem(
+                  "group #{inspect(range)}: predicted a success (a true retry), got #{inspect(summary_all(errors))}"
+                )
+              else
+                problem(
+                  "group #{inspect(range)}: predicted a success, but the row action failed for #{inspect(summary_all(errors))}"
+                )
               end
 
             {{:errors, expected}, {:ok, _}} ->
