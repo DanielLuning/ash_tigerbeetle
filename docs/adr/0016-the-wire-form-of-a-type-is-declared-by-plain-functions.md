@@ -34,6 +34,10 @@ a ledger is a u32. Decided on 2026-12-11.
   the whole response when the `timestamp` was non-null. The `timestamp` of the two result structs
   allows `nil`, and their `status` has no list of values (the OpenAPI document then says `string`,
   which holds for a refused status). The Elixir contract does not change.
+- **A lookup list allows nil items.** `lookup_accounts` and `lookup_transfers` give `nil` for an
+  id that TigerBeetle does not know. AshGraphql makes the items of a list non-null unless the
+  action says `nil_items?: true`, and then one missing id fails the whole response. The generated
+  lookup actions declare it, and the docs of the hand-written form show it.
 - **The Amount reads back its embedded form.** The round-trip test of the structs found that
   `dump_to_embedded/2` gave a string and `cast_stored/2` and `cast_from_embedded/2` refused it.
 - **Not solved here.** Absinthe cannot map a name with an underscore before a digit

@@ -65,11 +65,17 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
           """,
           examples: ["#{name} :#{op}"],
           schema: Keyword.drop(@ash_action.schema, [:returns, :constraints, :run]) ++ options(op),
-          auto_set_fields: [returns: returns, constraints: []] ++ run(op, module),
+          auto_set_fields: [returns: returns, constraints: constraints(op)] ++ run(op, module),
           transform: {__MODULE__, :transform, [op]}
       }
     end
   end
+
+  # A lookup gives nil for an id that no record has, so its list can hold nil. AshGraphql types
+  # the items of the list from this constraint, and a non-null item makes the whole response
+  # fail for one missing id.
+  defp constraints(op) when op in [:lookup_accounts, :lookup_transfers], do: [nil_items?: true]
+  defp constraints(_op), do: []
 
   # The options of the run module. get_account_balances has `check_empty`; the option is
   # written into the `run` field (Spark's `as:`), and the transform turns it into the run

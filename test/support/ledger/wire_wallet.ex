@@ -25,6 +25,7 @@ defmodule AshTigerBeetle.Test.Ledger.WireWallet do
       post(:create)
       route(:post, "/create_accounts", :create_accounts)
       route(:post, "/create_transfers", :create_transfers)
+      route(:post, "/get_account_balances", :get_account_balances)
       route(:post, "/lookup_transfers", :lookup_transfers)
       route(:post, "/query_transfers", :query_transfers)
     end
@@ -40,11 +41,17 @@ defmodule AshTigerBeetle.Test.Ledger.WireWallet do
         user_data_128: :user_data128,
         user_data_64: :user_data64,
         user_data_32: :user_data32
+      ],
+      get_account_balances: [
+        user_data_128: :user_data128,
+        user_data_64: :user_data64,
+        user_data_32: :user_data32
       ]
     )
 
     queries do
       list(:list_wire_wallets, :read)
+      action :get_account_balances, :get_account_balances
       action :lookup_transfers, :lookup_transfers
       action :query_transfers, :query_transfers
     end
@@ -85,6 +92,7 @@ defmodule AshTigerBeetle.Test.Ledger.WireWallet do
 
     tigerbeetle_create_accounts :create_accounts
     tigerbeetle_create_transfers :create_transfers
+    tigerbeetle_get_account_balances :get_account_balances
     tigerbeetle_lookup_transfers :lookup_transfers
     tigerbeetle_query_transfers :query_transfers
   end

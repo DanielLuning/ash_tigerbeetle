@@ -107,6 +107,15 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
 
   test "each entity builds the same action as the long form" do
     for {entity, module, returns, arguments} <- @operations do
+      # A lookup can give nil for an id: its list allows nil items, which AshGraphql needs.
+      constraints =
+        if module in [
+             AshTigerBeetle.Actions.LookupAccounts,
+             AshTigerBeetle.Actions.LookupTransfers
+           ],
+           do: [nil_items?: true],
+           else: []
+
       long_arguments =
         for {name, {type, allow_nil?}} <- arguments do
           quote do
@@ -121,6 +130,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
 
             action :long, unquote(Macro.escape(returns)) do
               unquote_splicing(long_arguments)
+              constraints unquote(constraints)
               run unquote(module)
             end
           end

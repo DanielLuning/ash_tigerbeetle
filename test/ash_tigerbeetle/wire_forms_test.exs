@@ -169,6 +169,72 @@ defmodule AshTigerBeetle.WireFormsTest do
       refute Map.has_key?(refusal, "timestamp")
     end
 
+    test "the balances of an Account: exact numbers, and a timestamp above 2^53", ctx do
+      history = account!(ctx.ledger, %TigerBeetlex.AccountFlags{history: true})
+
+      [%{status: :created}] =
+        send_transfers!([transfer(history, ctx.b, ctx.ledger, %{amount: @above_2_53})])
+
+      assert {201, body} =
+               json_api(:post, "/wire_wallets/get_account_balances", %{
+                 "data" => %{
+                   "account_id" => history,
+                   "limit" => 10,
+                   "flags" => ["debits", "credits"]
+                 }
+               })
+
+      assert [%{"debits_posted" => @above_2_53, "timestamp" => timestamp}] = Jason.decode!(body)
+      assert timestamp > @above_2_53
+      assert body =~ ~s("debits_posted":#{@above_2_53},)
+      assert body =~ ~s("timestamp":#{timestamp}})
+    end
+
+    test "create_accounts: a refused Account has an id and a status, and no timestamp", ctx do
+      stored = %{
+        id: ID.generate(),
+        ledger: ctx.ledger,
+        code: 1,
+        user_data_64: Integer.to_string(@u64_max)
+      }
+
+      refused = %{
+        id: ID.generate(),
+        ledger: Integer.to_string(ctx.ledger),
+        code: 1,
+        flags: ["linked"]
+      }
+
+      assert {201, body} =
+               json_api(:post, "/wire_wallets/create_accounts", %{
+                 "data" => %{"accounts" => [stored, refused]}
+               })
+
+      assert [
+               %{"id" => stored_id, "status" => "created", "timestamp" => timestamp},
+               %{"id" => refused_id, "status" => "linked_event_chain_open"} = refusal
+             ] = Jason.decode!(body)
+
+      assert {stored_id, refused_id} == {stored.id, refused.id}
+      assert body =~ ~s("timestamp":#{timestamp})
+      refute Map.has_key?(refusal, "timestamp")
+      assert %{user_data_64: @u64_max} = lookup(:account, stored.id)
+    end
+
+    test "lookup_transfers: a missing id is null in the list", ctx do
+      transfer = transfer(ctx.a, ctx.b, ctx.ledger, %{amount: @above_2_53})
+      [%{status: :created}] = send_transfers!([transfer])
+
+      assert {201, body} =
+               json_api(:post, "/wire_wallets/lookup_transfers", %{
+                 "data" => %{"ids" => [transfer.id, ID.generate()]}
+               })
+
+      assert [%{"id" => id, "amount" => @above_2_53}, nil] = Jason.decode!(body)
+      assert id == transfer.id
+      assert body =~ ~s("amount":#{@above_2_53},)
+    end
+
     test "a read argument takes a string, and a page starts at the last timestamp + 1", ctx do
       [%{status: :created}, %{status: :created}] =
         send_transfers!([transfer(ctx.a, ctx.b, ctx.ledger), transfer(ctx.b, ctx.a, ctx.ledger)])
@@ -365,6 +431,78 @@ defmodule AshTigerBeetle.WireFormsTest do
 
     defp camelize(map, names) do
       Map.new(map, fn {key, value} -> {Map.get(names, key, to_string(key)), value} end)
+    end
+
+    test "create_accounts: strings in, a refused Account with a null timestamp", ctx do
+      accounts = [
+        %{"id" => ID.generate(), "ledger" => Integer.to_string(ctx.ledger), "code" => 1},
+        %{
+          "id" => ID.generate(),
+          "ledger" => Integer.to_string(ctx.ledger),
+          "code" => 1,
+          "flags" => ["linked"]
+        }
+      ]
+
+      assert %{data: %{"createAccounts" => [created, refusal]}} =
+               gql(
+                 """
+                 mutation($accounts: [TigerBeetleAccountInput!]!) {
+                   createAccounts(input: {accounts: $accounts}) { id status timestamp }
+                 }
+                 """,
+                 %{"accounts" => accounts}
+               )
+
+      assert %{"status" => "created", "timestamp" => timestamp} = created
+      assert String.to_integer(timestamp) > @above_2_53
+      assert %{"status" => "linked_event_chain_open", "timestamp" => nil} = refusal
+      assert lookup(:account, hd(accounts)["id"]).ledger == ctx.ledger
+    end
+
+    test "the balances of an Account: strings, and the type of the answer", ctx do
+      history = account!(ctx.ledger, %TigerBeetlex.AccountFlags{history: true})
+
+      [%{status: :created}] =
+        send_transfers!([transfer(history, ctx.b, ctx.ledger, %{amount: @above_2_53})])
+
+      balance = field_types("TigerBeetleAccountBalance")
+
+      for field <- ~w(debitsPending debitsPosted creditsPending creditsPosted timestamp) do
+        assert balance[field] == "String!", field
+      end
+
+      assert %{
+               data: %{
+                 "getAccountBalances" => [%{"debitsPosted" => debits, "timestamp" => timestamp}]
+               }
+             } =
+               gql(
+                 """
+                 query($id: ID!) {
+                   getAccountBalances(accountId: $id, limit: 10, flags: ["debits", "credits"]) {
+                     debitsPosted timestamp
+                   }
+                 }
+                 """,
+                 %{"id" => history}
+               )
+
+      assert debits == Integer.to_string(@above_2_53)
+      assert String.to_integer(timestamp) > @above_2_53
+    end
+
+    test "lookup_transfers: a missing id is null in the list", ctx do
+      transfer = transfer(ctx.a, ctx.b, ctx.ledger, %{amount: @above_2_53})
+      [%{status: :created}] = send_transfers!([transfer])
+
+      assert %{data: %{"lookupTransfers" => [%{"id" => id, "amount" => amount}, nil]}} =
+               gql("query($ids: [ID!]!) { lookupTransfers(ids: $ids) { id amount } }", %{
+                 "ids" => [transfer.id, ID.generate()]
+               })
+
+      assert id == transfer.id
+      assert amount == Integer.to_string(@above_2_53)
     end
 
     test "an Account on two resources is one GraphQL type with exact strings", ctx do

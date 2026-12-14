@@ -94,8 +94,8 @@ adapter does not take that name in a query or in an input. This affects `user_da
 `user_data_64` and `user_data_128` of `Account` and `Transfer`, as fields of an input and of a result.
 The snake case name (`user_data_64`) works.
 
-AshGraphql stops the compile of an action with such an argument, and asks for a name in
-`argument_names`. The generated read actions `query_accounts`, `query_transfers`,
+AshGraphql warns at compile time about an action with such an argument (an error with
+`--warnings-as-errors`), and asks for a name in `argument_names`. The generated read actions `query_accounts`, `query_transfers`,
 `get_account_transfers` and `get_account_balances` have such arguments:
 
 ```elixir
@@ -144,6 +144,11 @@ The generated read actions declare their arguments with the types `AshTigerBeetl
 and `user_data_32`. In GraphQL they are strings. An action that you write yourself can declare
 the plain `:integer` type: the check of the extension accepts both. A plain `:integer` is a
 GraphQL `Int`, so it cannot hold a u32 above 2^31 - 1 or a timestamp.
+
+A lookup (`lookup_accounts`, `lookup_transfers`) gives `null` in the list for an id that
+TigerBeetle does not know. The type of its list allows `null` items: the entity declares
+`nil_items?: true`, and an action that you write declares `constraints nil_items?: true`.
+AshGraphql makes the items non-null otherwise, and one missing id fails the whole response.
 
 Read the next page of a read with `timestamp_min` set to the last `timestamp` + 1, as a string:
 
