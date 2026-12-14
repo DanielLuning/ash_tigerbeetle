@@ -20,6 +20,10 @@ defmodule AshTigerBeetle.Error.BulkNotSupported do
       except the last.
 
   Fields: `:change`, the change module that refused. The error class is `:invalid`.
+
+  The error implements no protocol of AshJsonApi, AshGraphql or AshPhoenix: it is a fault of the
+  application's code, and a client cannot correct it, so an API client gets "something went
+  wrong".
   """
 
   use Splode.Error, fields: [:change], class: :invalid

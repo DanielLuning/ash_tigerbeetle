@@ -39,6 +39,9 @@ defmodule AshTigerBeetle.Error.Client do
   reply cannot hold that many results.
 
   The error class is `:framework`.
+
+  AshJsonApi, AshGraphql and an AshPhoenix form show this error when the application has the
+  package: see the guide "JSON:API and GraphQL", section "Errors".
   """
 
   use Splode.Error, fields: [:operation, :reason, :events, :results], class: :framework

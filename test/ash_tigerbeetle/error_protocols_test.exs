@@ -14,6 +14,38 @@ defmodule AshTigerBeetle.ErrorProtocolsTest do
     %{ledger: ledger, a: account!(ledger), b: account!(ledger)}
   end
 
+  # A linked chain of two Transfers whose second debit Account does not exist.
+  defp linked_input(ctx) do
+    %{
+      account_id: ID.generate(),
+      ledger: ctx.ledger,
+      deposit: 1,
+      debit_account_id: ctx.a,
+      credit_account_id: ctx.b,
+      second_id: ID.generate(),
+      second_debit_account_id: ID.generate()
+    }
+  end
+
+  # A list argument with one Transfer whose debit Account does not exist.
+  defp many_input(ctx) do
+    %{
+      account_id: ID.generate(),
+      ledger: ctx.ledger,
+      deposit: 1,
+      transfers: [
+        %{
+          id: ID.generate(),
+          debit_account_id: ID.generate(),
+          credit_account_id: ctx.b,
+          amount: 1,
+          ledger: ctx.ledger,
+          code: 1
+        }
+      ]
+    }
+  end
+
   # The input of a payment whose debit Account does not exist.
   defp missing_debit(ctx, extra \\ %{}) do
     Map.merge(
@@ -65,6 +97,27 @@ defmodule AshTigerBeetle.ErrorProtocolsTest do
              } = error
 
       assert {:ok, ^id} = Ash.Type.cast_input(AshTigerBeetle.Type.ID, id)
+    end
+
+    test "a failed linked chain: one error on the cause, the chain in meta", ctx do
+      assert {400, %{"errors" => [error]}} = post("/wire_payments/pay_linked", linked_input(ctx))
+
+      assert %{
+               "code" => "debit_account_not_found",
+               "detail" => "create_transfers[1] (chain 0..1): debit_account_not_found",
+               "source" => %{"pointer" => "/data/attributes/second_debit_account_id"},
+               "meta" => %{"index" => 1, "chain" => [0, 1]}
+             } = error
+    end
+
+    test "a list argument: the pointer names the element and the struct field", ctx do
+      assert {400, %{"errors" => [error]}} = post("/wire_payments/pay_many", many_input(ctx))
+
+      assert %{
+               "code" => "debit_account_not_found",
+               "source" => %{"pointer" => "/data/attributes/transfers/0/debit_account_id"},
+               "meta" => %{"index" => 0}
+             } = error
     end
 
     test "a status with two inputs gives two error objects", ctx do
@@ -167,11 +220,12 @@ defmodule AshTigerBeetle.ErrorProtocolsTest do
     """
 
     defp graphql_input(input) do
-      Map.new(input, fn {key, value} ->
-        {key |> Atom.to_string() |> Macro.camelize() |> lower_first(), value}
-      end)
+      input
+      |> Map.new(fn {key, value} -> {camel(key), value} end)
       |> Map.update!("deposit", &to_string/1)
     end
+
+    defp camel(key), do: key |> Atom.to_string() |> Macro.camelize() |> lower_first()
 
     defp lower_first(<<first::binary-size(1), rest::binary>>),
       do: String.downcase(first) <> rest
@@ -199,6 +253,50 @@ defmodule AshTigerBeetle.ErrorProtocolsTest do
              } = vars
 
       assert {:ok, ^id} = Ash.Type.cast_input(AshTigerBeetle.Type.ID, id)
+    end
+
+    test "a failed linked chain: the chain in vars", ctx do
+      query = """
+      mutation($input: PayWirePaymentLinkedInput!) {
+        payWirePaymentLinked(input: $input) { errors { code fields vars } }
+      }
+      """
+
+      assert %{data: %{"payWirePaymentLinked" => %{"errors" => [error]}}} =
+               gql(query, %{"input" => graphql_input(linked_input(ctx))})
+
+      assert %{
+               "code" => "debit_account_not_found",
+               "fields" => ["second_debit_account_id"],
+               "vars" => %{index: 1, chain: [0, 1]}
+             } = error
+    end
+
+    test "a list argument: the struct field, the path to the element", ctx do
+      query = """
+      mutation($input: PayWirePaymentManyInput!) {
+        payWirePaymentMany(input: $input) { errors { code fields path } }
+      }
+      """
+
+      input =
+        ctx
+        |> many_input()
+        |> graphql_input()
+        |> Map.update!("transfers", fn transfers ->
+          Enum.map(transfers, fn transfer ->
+            transfer
+            |> Map.new(fn {key, value} -> {camel(key), value} end)
+            |> Map.update!("amount", &to_string/1)
+            |> Map.update!("ledger", &to_string/1)
+          end)
+        end)
+
+      assert %{data: %{"payWirePaymentMany" => %{"errors" => [error]}}} =
+               gql(query, %{"input" => input})
+
+      assert %{"code" => "debit_account_not_found", "fields" => ["debit_account_id"]} = error
+      assert error["path"] == ["input", "transfers", "0", "debitAccountId"]
     end
 
     test "the tenant check: the text of the application", ctx do
@@ -264,6 +362,40 @@ defmodule AshTigerBeetle.ErrorProtocolsTest do
       input = missing_debit(ctx, %{debit_account_id: ctx.a})
       assert {:error, form} = submit(:pay_code_zero, params(input))
       assert AshPhoenix.Form.errors(form) == [_form: "create_transfers[0]: code_must_not_be_zero"]
+    end
+
+    test "a failed linked chain: an error on the input of the cause, the chain in vars", ctx do
+      assert {:error, form} = submit(:pay_linked, params(linked_input(ctx)))
+
+      assert [second_debit_account_id: {message, vars}] =
+               AshPhoenix.Form.errors(form, format: :raw)
+
+      assert message == "create_transfers[1] (chain 0..1): debit_account_not_found"
+      assert vars[:chain] == "0..1"
+
+      assert AshPhoenix.Form.errors(form) == [second_debit_account_id: message]
+    end
+
+    # AshPhoenix keeps an error with a path only for a nested form at that path, and it
+    # builds no nested form for a list of typed structs (`auto?: true` finds none). It filters
+    # by path before it asks the protocol, so the form does not show the error. When AshPhoenix
+    # shows it, this test fails, and the guide can say so.
+    test "a list argument: the form does not show the error of an element", ctx do
+      input = many_input(ctx)
+
+      params =
+        input
+        |> params()
+        |> Map.put("transfers", Enum.map(input.transfers, &params/1))
+
+      form = AshPhoenix.Form.for_create(WirePayment, :pay_many, forms: [auto?: true])
+      assert form.form_keys == []
+
+      assert {:error, form} = AshPhoenix.Form.submit(form, params: params)
+      assert AshPhoenix.Form.errors(form, for_path: :all) == %{}
+
+      assert [%Error.CreateTransfer{path: [:transfers, 0], fields: [:debit_account_id]}] =
+               AshPhoenix.Form.raw_errors(form)
     end
 
     test "the tenant check is an error on the form", ctx do

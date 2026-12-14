@@ -213,5 +213,18 @@ Some rules for each package and each error:
   every class, so a JSON:API client gets the error.
 * **AshGraphql names a field by its Ash name** (`debit_account_id`), as it does for its own
   errors.
+* **A row action gives one error for a failed chain**, on the event that caused it, with `chain`
+  (a row action sends one linked chain). Only a chain that a lookup settles can give several
+  errors, one for each event that does not match, in index order.
+* **A list argument:** the error names the struct field (`debit_account_id`) and its `path` is
+  the argument and the index (`[:transfers, 0]`). JSON:API gives the pointer
+  `/data/attributes/transfers/0/debit_account_id`, and GraphQL the path
+  `["input", "transfers", "0", "debitAccountId"]`.
+* **A form does not show the error of a list element.** AshPhoenix keeps an error with a path
+  only for a nested form at that path, and it builds no nested form for a list of typed structs.
+  The form then shows no error; `AshPhoenix.Form.raw_errors/1` has it. Use a row action with
+  attributes and arguments for a form, or show the raw errors.
+* **The vars of a form:** AshPhoenix turns each value into a string and drops the var `index`
+  (the message has it). The form gets `chain` as text, `"0..1"`.
 * `Error.BulkNotSupported` has no protocol: it is a fault of the application's code, and a client
   cannot correct it.

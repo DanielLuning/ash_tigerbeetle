@@ -22,6 +22,9 @@ defmodule AshTigerBeetle.Error.CreateTransfer do
   the range of the chain: `create_transfers[1] (chain 0..2): exceeds_credits`. The
   message is for a developer. For a text for a person, translate `status`; `vars` hold the
   status, the index and the operation for that. The error class is `:invalid`.
+
+  AshJsonApi, AshGraphql and an AshPhoenix form show this error when the application has the
+  package: see the guide "JSON:API and GraphQL", section "Errors".
   """
 
   use Splode.Error,

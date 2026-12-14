@@ -28,6 +28,8 @@ defmodule AshTigerBeetle.Test.Ledger.WirePayment do
 
       post(:pay)
       post(:pay_code_zero, route: "/pay_code_zero")
+      post(:pay_linked, route: "/pay_linked")
+      post(:pay_many, route: "/pay_many")
       route(:post, "/fail_request", :fail_request)
     end
   end
@@ -38,6 +40,8 @@ defmodule AshTigerBeetle.Test.Ledger.WirePayment do
     mutations do
       create :pay_wire_payment, :pay
       create :pay_wire_payment_code_zero, :pay_code_zero
+      create :pay_wire_payment_linked, :pay_linked
+      create :pay_wire_payment_many, :pay_many
       action :fail_request, :fail_request
     end
   end
@@ -58,8 +62,41 @@ defmodule AshTigerBeetle.Test.Ledger.WirePayment do
     code: 1
   ]
 
+  # A second Transfer, with its own id and debit Account, so its error has its own input.
+  @second [
+    id: {:argument, :second_id},
+    debit_account_id: {:argument, :second_debit_account_id},
+    credit_account_id: {:argument, :credit_account_id},
+    amount: 1,
+    ledger: {:attribute, :ledger},
+    code: 1
+  ]
+
   actions do
     defaults [:read]
+
+    # Two events in a linked chain (a row action sends one chain): one error, on the cause,
+    # with the range of the chain.
+    create :pay_linked do
+      accept [:account_id, :ledger, :deposit]
+      argument :debit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
+      argument :credit_account_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
+      argument :second_id, AshTigerBeetle.Type.ID, allow_nil?: false, public?: true
+
+      argument :second_debit_account_id, AshTigerBeetle.Type.ID,
+        allow_nil?: false,
+        public?: true
+
+      change create_transfers(transfers: [Keyword.put(@transfer, :flags, [:linked]), @second])
+    end
+
+    # The Transfers come from a list argument: an error names the struct field, and its path
+    # is the argument and the index.
+    create :pay_many do
+      accept [:account_id, :ledger, :deposit]
+      argument :transfers, {:array, AshTigerBeetle.Transfer}, allow_nil?: false, public?: true
+      change create_transfers(transfers: {:argument, :transfers})
+    end
 
     create :pay do
       accept [:account_id, :ledger, :deposit]

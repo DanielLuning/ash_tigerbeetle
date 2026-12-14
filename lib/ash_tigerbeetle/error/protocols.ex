@@ -90,13 +90,19 @@ defmodule AshTigerBeetle.Error.Protocols do
   # form itself (`:_form`, the name that AshPhoenix uses for it).
   def form_errors(error) do
     message = message(error)
-    vars = error |> vars() |> Keyword.new()
+    vars = error |> vars() |> form_vars() |> Keyword.new()
 
     case fields(error) do
       [] -> [{:_form, message, vars}]
       fields -> Enum.map(fields, &{&1, message, vars})
     end
   end
+
+  # AshPhoenix turns each var that is not an integer into a string with `to_string/1`, which
+  # makes the list [0, 1] the binary <<0, 1>>: the chain goes as the text of the message.
+  # (AshPhoenix also drops the var `index`, a name it keeps for itself; the message has it.)
+  defp form_vars(%{chain: [first, last]} = vars), do: %{vars | chain: "#{first}..#{last}"}
+  defp form_vars(vars), do: vars
 end
 
 if Code.ensure_loaded?(AshJsonApi.ToJsonApiError) do
