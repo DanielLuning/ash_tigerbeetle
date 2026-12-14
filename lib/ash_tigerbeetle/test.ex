@@ -116,7 +116,7 @@ defmodule AshTigerBeetle.Test do
 
         actual = record |> readable() |> Map.take(Map.keys(expected))
 
-        unless actual == expected do
+        if actual != expected do
           raise ExUnit.AssertionError,
             left: actual,
             right: expected,
@@ -304,7 +304,7 @@ defmodule AshTigerBeetle.Test do
     counts = collect(ref, %{})
     expected = expected |> Enum.reject(fn {_op, n} -> n == 0 end) |> Map.new()
 
-    unless counts == expected do
+    if counts != expected do
       raise ExUnit.AssertionError,
         left: counts,
         right: expected,
