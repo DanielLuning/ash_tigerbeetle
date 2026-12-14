@@ -8,6 +8,19 @@ The extension depends on neither package. Each type has plain functions that the
 by name (`json_schema/1`, `json_write_schema/1`, `graphql_type/1` and `graphql_input_type/1`).
 An application without AshJsonApi or AshGraphql loads none of them.
 
+## Two limits, before the details
+
+* **JSON:API: a JavaScript client rounds a `timestamp`.** A u64 and a u128 are JSON numbers, and
+  JavaScript is exact only up to 9007199254740991. See "A JavaScript client reads a large number
+  with a rounding error".
+* **GraphQL: three field names need a workaround.** Absinthe lists `user_data_32`, `user_data_64`
+  and `user_data_128` of `Account` and `Transfer` as `userData32`, `userData64` and `userData128`,
+  and its default adapter refuses those names in a query and in an input (the error is
+  "Unknown field"). The snake case names work, but a tool that reads the schema (GraphiQL, a
+  code generator) sends the listed names. An adapter fixes this, with a side effect on the names
+  of your own fields. See "GraphQL names with a digit". An app that uses `user_data_128` as the
+  link to its own records needs the adapter or the snake case name.
+
 ## The forms
 
 | Type | In Elixir | JSON:API | GraphQL |
