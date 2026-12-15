@@ -260,9 +260,11 @@ The example assumes that `MyApp.CustomerAccount` has a formula `balance` of type
   calculation needs with the query's own load of it only when the read has
   `authorize?: false`. To read the rows once, load the relationship and compute the total
   from the loaded rows, or read with `authorize?: false` where that is allowed. A third
-  way: read with `load(accounts: [:balance])`, then call
-  `Ash.load!(customers, :total_balance, reuse_values?: true)`. The aggregate then uses the
-  loaded rows, with no database query and no lookup.
+  way, where a load without authorization is allowed: read with
+  `load(accounts: [:balance])`, then call
+  `Ash.load!(customers, :total_balance, reuse_values?: true, authorize?: false)`. The
+  aggregate then uses the loaded rows, with no database query and no lookup. With
+  authorization, Ash reads the related rows again, so that their policies apply.
 * An aggregate that a query adds at run time, with `Ash.Query.aggregate/5` or a function
   such as `Ash.sum/3`, runs as SQL, so over a TigerBeetle value it fails. The error is an
   `Ash.Error.Unknown` with this text:
