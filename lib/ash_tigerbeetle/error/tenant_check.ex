@@ -7,6 +7,9 @@ defmodule AshTigerBeetle.Error.TenantCheck do
 
   Fields: `:resource`, the resource that declares the check, and `:reason`, the term that
   the function returned (a string, as a rule). The error class is `:forbidden`.
+
+  AshJsonApi, AshGraphql and an AshPhoenix form show this error when the application has the
+  package: see the guide "JSON:API and GraphQL", section "Errors".
   """
 
   use Splode.Error, fields: [:resource, :reason], class: :forbidden

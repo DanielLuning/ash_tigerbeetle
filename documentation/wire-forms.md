@@ -4,9 +4,10 @@ A TigerBeetle value is often larger than an API can hold: a `timestamp` is a u64
 u128, and an id is a u128. This guide shows how each type of the extension appears in AshJsonApi
 and in AshGraphql, which limits remain, and what to do about them.
 
-The extension depends on neither package. Each type has plain functions that the packages call
-by name (`json_schema/1`, `json_write_schema/1`, `graphql_type/1` and `graphql_input_type/1`).
-An application without AshJsonApi or AshGraphql loads none of them.
+The extension calls neither package. Each type has plain functions that the packages call by
+name (`json_schema/1`, `json_write_schema/1`, `graphql_type/1` and `graphql_input_type/1`). The
+packages are optional dependencies of the extension, for the protocols of its errors (see
+"Errors"): an application without AshJsonApi or AshGraphql does not fetch them.
 
 ## Two limits, before the details
 
@@ -176,3 +177,56 @@ query($ledger: String!, $timestampMin: String!) {
   queryTransfers(ledger: $ledger, limit: 100, timestampMin: $timestampMin) { id timestamp }
 }
 ```
+
+## Errors
+
+AshJsonApi, AshGraphql and AshPhoenix show an error only when the error implements their
+protocol. Without one, AshJsonApi and AshGraphql answer "something went wrong" with an error id,
+and an AshPhoenix form drops the error. The extension implements the three protocols for its
+errors when the application has the package. It does not call the packages.
+
+| Error | Code | JSON:API status | Field | `meta` (JSON:API) and `vars` (GraphQL, form) |
+|---|---|---|---|---|
+| `Error.CreateTransfer`, `Error.CreateAccount` | the status, for example `debit_account_not_found` | 400 | each Ash input in `fields` | `status`, `index`, `operation`, `id`, `chain` (`[first, last]` or `null`) |
+| `Error.AccountNotFound` | `account_not_found` | 400 | the attribute or argument in `field` | `account_id` |
+| `Error.TenantCheck` | `tenant_check` | 403 | none | none |
+| `Error.Client` | `tigerbeetle_request_failed` | 500 | none | `operation` |
+
+Some rules for each package and each error:
+
+* **The code is stable**, and a client can match it. Translate the code (the status), not the
+  message: the message is for a developer. See "Translating status messages with Gettext".
+* **A status with two inputs gives two errors.** `accounts_must_be_different` names the debit
+  and the credit Account, so JSON:API gives two error objects (one source pointer for each),
+  and a form shows the message on both inputs.
+* **A status that no input supplied** (a constant in the change) gives one error with no field:
+  JSON:API gives no source pointer, and a form puts it on `:_form`.
+* **The tenant check gives a fixed text**: "the tenant check refused the call". The `reason`
+  of your function stays in the error for your logs, and the client never sees it or the
+  resource module: a reason can name the ledgers of another tenant, because a read checks the
+  records that TigerBeetle returned. For a text of your own, use the error handler of
+  AshJsonApi (`error_handler` in the domain) or AshGraphql (`error_handler` in the domain or
+  the resource).
+* **A failed request** (`Error.Client`) gives no reason and no results: they are details of the
+  server. The message says that a retry with the same ids is safe.
+* **AshGraphql does not show a failed request.** AshGraphql looks for the protocol only on the
+  errors inside an `invalid` or a `forbidden` error class. `Error.Client` has the class
+  `framework`, so a GraphQL client gets "something went wrong" for it. AshJsonApi looks inside
+  every class, so a JSON:API client gets the error.
+* **AshGraphql names a field by its Ash name** (`debit_account_id`), as it does for its own
+  errors.
+* **A row action gives one error for a failed chain**, on the event that caused it, with `chain`
+  (a row action sends one linked chain). Only a chain that a lookup settles can give several
+  errors, one for each event that does not match, in index order.
+* **A list argument:** the error names the struct field (`debit_account_id`) and its `path` is
+  the argument and the index (`[:transfers, 0]`). JSON:API gives the pointer
+  `/data/attributes/transfers/0/debit_account_id`, and GraphQL the path
+  `["input", "transfers", "0", "debitAccountId"]`.
+* **A form does not show the error of a list element.** AshPhoenix keeps an error with a path
+  only for a nested form at that path, and it builds no nested form for a list of typed structs.
+  The form then shows no error; `AshPhoenix.Form.raw_errors/1` has it. Use a row action with
+  attributes and arguments for a form, or show the raw errors.
+* **The vars of a form:** AshPhoenix turns each value into a string and drops the var `index`
+  (the message has it). The form gets `chain` as text, `"0..1"`.
+* `Error.BulkNotSupported` has no protocol: it is a fault of the application's code, and a client
+  cannot correct it.

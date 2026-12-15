@@ -54,6 +54,7 @@ defmodule AshTigerBeetle.Test.Ledger do
     resource AshTigerBeetle.Test.Ledger.RetryRow
     resource AshTigerBeetle.Test.Ledger.TenantWallet
     resource AshTigerBeetle.Test.Ledger.WireNote
+    resource AshTigerBeetle.Test.Ledger.WirePayment
     resource AshTigerBeetle.Test.Ledger.WireWallet
   end
 end

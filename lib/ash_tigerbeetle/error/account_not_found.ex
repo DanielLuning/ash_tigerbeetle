@@ -23,6 +23,9 @@ defmodule AshTigerBeetle.Error.AccountNotFound do
       TigerBeetle has no Account with the id 019b0d3e-7a52-7c11-9d6a-3f1c2a4b5e6f (the id is from account_id)
 
   The error class is `:invalid`.
+
+  AshJsonApi, AshGraphql and an AshPhoenix form show this error when the application has the
+  package: see the guide "JSON:API and GraphQL", section "Errors".
   """
 
   use Splode.Error, fields: [:account_id, :field], class: :invalid

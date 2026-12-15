@@ -27,7 +27,7 @@ defmodule AshTigerBeetle.TenantCheck do
 
           case Enum.reject(pairs, fn {_kind, ledger, _code} -> ledger in allowed end) do
             [] -> :ok
-            outside -> {:error, "not a ledger of the tenant: \#{inspect(outside)}"}
+            outside -> {:error, {:outside_tenant, outside}}
           end
         end
       end
@@ -63,6 +63,11 @@ defmodule AshTigerBeetle.TenantCheck do
   decision of the domain. A function that raises, or returns another value, fails the call:
   Ash raises it as an `Ash.Error.Unknown`, for a write and for a read. A write fails before its
   first request. A read has fetched its records already (see "Reads").
+
+  The reason is for the server: a client of AshJsonApi or AshGraphql, and an AshPhoenix form,
+  get the fixed text "the tenant check refused the call" (the guide "JSON:API and GraphQL",
+  section "Errors"), because a reason can name the ledgers of another tenant. For a text of
+  your own, use the error handler of AshJsonApi or AshGraphql.
 
   ## Reads
 
