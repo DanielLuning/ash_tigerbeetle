@@ -46,6 +46,10 @@ hd(wallets).account.credits_posted
   (`account_id`) and the attribute that gave it (`field`). Ash has no way to give an error
   to one record of a read.
 * A zero `user_data_128`, `ledger` or `code` is `nil` in the result.
+* The Account is the Account of now. On a temporal resource, a read with an `as_of` gets the
+  row as of that time, and the balances of now: TigerBeetle keeps no balance for an earlier
+  time, except for an Account with the `history` flag (see
+  [The Transfers and balances of one Account](#the-transfers-and-balances-of-one-account)).
 
 ### A row with no Account
 
