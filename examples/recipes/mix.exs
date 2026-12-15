@@ -23,7 +23,12 @@ defmodule Recipes.MixProject do
   defp elixirc_paths(_env), do: ["lib"]
 
   defp deps do
-    [{:ash_tigerbeetle, path: "../.."}]
+    [
+      {:ash_tigerbeetle, path: "../.."},
+      # Recipes.Payout: a trigger that sends a Transfer from a background job. The library
+      # does not depend on AshOban.
+      {:ash_oban, "~> 0.10"}
+    ]
   end
 
   defp aliases do
