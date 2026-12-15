@@ -416,10 +416,16 @@ defmodule AshTigerBeetle.ErrorProtocolsTest do
     end
   end
 
-  test "BulkNotSupported implements none of the three protocols" do
-    error = Error.BulkNotSupported.exception(change: AshTigerBeetle.Changes.CreateTransfers)
-    refute AshJsonApi.ToJsonApiError.impl_for(error)
-    refute AshGraphql.Error.impl_for(error)
-    refute AshPhoenix.FormData.Error.impl_for(error)
+  test "BulkNotSupported and DatedWrite implement none of the three protocols" do
+    change = AshTigerBeetle.Changes.CreateTransfers
+
+    for error <- [
+          Error.BulkNotSupported.exception(change: change),
+          Error.DatedWrite.exception(change: change, as_of: ~U[2020-01-01 00:00:00Z])
+        ] do
+      refute AshJsonApi.ToJsonApiError.impl_for(error)
+      refute AshGraphql.Error.impl_for(error)
+      refute AshPhoenix.FormData.Error.impl_for(error)
+    end
   end
 end

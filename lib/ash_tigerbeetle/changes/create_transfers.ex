@@ -126,6 +126,13 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
 
   alias AshTigerBeetle.Changes.Run
 
+  # Safe on a temporal resource for a write at now, the only write that it lets through:
+  # it refuses a write with an `as_of` of its own (AshTigerBeetle.Error.DatedWrite), because
+  # TigerBeetle stores an event at the time of its cluster (Changes.Run.check_write_time/3). Without this callback, Ash
+  # refuses every action with the change on a temporal resource.
+  @impl true
+  def temporal_safe?(_opts), do: true
+
   @impl true
   def change(changeset, _opts, %{bulk?: true}), do: Run.refuse_bulk(changeset, __MODULE__)
 
@@ -135,7 +142,8 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
 
     # No hidden partial state: several Transfers only as one linked chain, refused here
     # before the row is written when the flags are already known (AshTigerBeetle.Chain).
-    with :ok <- Run.check_size_early(plan, changeset),
+    with :ok <- Run.check_write_time(changeset, __MODULE__, :early),
+         :ok <- Run.check_size_early(plan, changeset),
          :ok <- AshTigerBeetle.Chain.check_early(plan, changeset) do
       changeset
       |> deferred_filter_guard()

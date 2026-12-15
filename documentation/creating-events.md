@@ -337,6 +337,45 @@ before the write and before any request. The check needs `"ash-functions"` in th
 expression given as `{:atomic, expr}` (`cast_atomic?: false`); the type's moduledoc shows a
 check constraint for that case.
 
+## Temporal resources: writes at now only
+
+On a temporal resource (the `temporal` section of Ash), every row is valid for a period,
+and a write takes effect as of an instant, its `as_of`. Both changes declare
+`temporal_safe?/1`, so Ash runs them there, with one limit: they let only a write at now
+through.
+
+TigerBeetle stores each event at the time of its cluster, when the request arrives. A write
+with no `as_of` gets the time of now from Ash, so the row and its events have the same time,
+to within the duration of the request. A write with an `as_of` of its own (an instant more
+than 5 seconds in the past, an instant in the future, or a period) would make the row valid
+from another time than its events. The changes refuse it with
+`AshTigerBeetle.Error.DatedWrite` (class `invalid`), before any request, and the row rolls
+back:
+
+```elixir
+MyApp.Wallet
+|> Ash.Changeset.for_create(:open, input, as_of: ~U[2026-03-01 00:00:00Z])
+|> Ash.create()
+#=> {:error, %Ash.Error.Invalid{errors: [%AshTigerBeetle.Error.DatedWrite{...}, ...]}}
+```
+
+The check covers create and update actions, atomic or not, and an `as_of` that the caller
+sets after Ash built the changeset (`Ash.Changeset.as_of/2`).
+
+An `as_of` at most 5 seconds before now counts as now, and so does `as_of: :now`. A write
+nested in an action at now, for example an `Ash.create` in the hook of a create with the
+context of that create, gets the instant of that action as its `as_of`, and Ash does not
+mark it as now. A deliberate back-dated write is days or months old. A write that was
+back-dated on purpose by less than 5 seconds gives a row and events at most 5 seconds
+apart. A nested write that starts more than 5 seconds after its parent action is refused.
+
+The generic actions and the calculations are not checked by Ash for temporal safety, and
+they ignore `as_of`. The Account calculation gives the balance of now on a read as of
+another time (see [the reading guide](reading.md#the-account-of-a-row)).
+
+A temporal resource on AshPostgres needs PostgreSQL 18 or later and the `btree_gist`
+extension.
+
 ## No destroy actions
 
 A stored event is immutable: TigerBeetle never deletes an Account or a Transfer. A destroy

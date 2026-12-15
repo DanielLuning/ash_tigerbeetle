@@ -57,5 +57,10 @@ DEVELOPER_DIR=/nonexistent mix deps.compile tigerbeetlex
 DEVELOPER_DIR=/nonexistent MIX_ENV=test mix deps.compile tigerbeetlex
 ```
 
+## PostgreSQL
+
+The test suite needs PostgreSQL 18 or later with `btree_gist`: the temporal test resource
+has a primary key `WITHOUT OVERLAPS`. CI runs `postgres:18`.
+
 Commits use the author email `daniel.luning@gmail.com` (set in this repository's local
 git config).
