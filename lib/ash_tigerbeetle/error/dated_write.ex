@@ -16,6 +16,10 @@ defmodule AshTigerBeetle.Error.DatedWrite do
 
   Fields: `:change`, the change module that refused, and `:as_of`, the `as_of` of the
   write. The error class is `:invalid`.
+
+  The error implements no protocol of AshJsonApi, AshGraphql or AshPhoenix: a client of
+  these packages does not set `as_of`, so the write comes from the application's code, and
+  the client cannot correct it.
   """
 
   use Splode.Error, fields: [:change, :as_of], class: :invalid

@@ -228,5 +228,5 @@ Some rules for each package and each error:
   attributes and arguments for a form, or show the raw errors.
 * **The vars of a form:** AshPhoenix turns each value into a string and drops the var `index`
   (the message has it). The form gets `chain` as text, `"0..1"`.
-* `Error.BulkNotSupported` has no protocol: it is a fault of the application's code, and a client
-  cannot correct it.
+* `Error.BulkNotSupported` and `Error.DatedWrite` have no protocol: each is a fault of the
+  application's code, and a client cannot correct it.

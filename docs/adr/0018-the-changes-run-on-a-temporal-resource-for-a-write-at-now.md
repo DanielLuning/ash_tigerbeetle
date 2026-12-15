@@ -28,6 +28,9 @@ time of its cluster, when the request arrives. Decided on 2026-12-15.
 - **No import of earlier events.** TigerBeetle can store an event with a time of the past only
   with the `imported` flag, and only after every event that it already holds. That does not
   fit a back-dated write of one row.
+- **`DatedWrite` implements no protocol of AshJsonApi, AshGraphql or AshPhoenix.** A client of
+  these packages does not set `as_of`: the write comes from the application's code, as for
+  `BulkNotSupported`.
 - **The generic actions and the calculations ignore `as_of`.** Ash does not check them for
   temporal safety. The Account calculation gives the balance of now on a read as of another
   time.
