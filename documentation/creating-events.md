@@ -298,6 +298,24 @@ the events it stored for the other records.
 The refusal also covers a code interface called with a list of inputs, and
 `manage_relationship` with its option `bulk?: true`. Use `Ash.create` for each record.
 
+### A background job with AshOban
+
+An AshOban trigger runs an update action in one of two ways. On an atomic update action
+(the default of Ash), it calls `Ash.bulk_update`, and the changes refuse it: the job fails at
+each attempt. On an action with `require_atomic? false`, it calls `Ash.update` for each
+record, and the changes work. So for a trigger that sends events:
+
+* give its update action `require_atomic? false`;
+* give the trigger no `chunks`, which also run as bulk calls;
+* take the ids of the events from attributes of the record, not from an argument default.
+  Oban runs a failed job again. When TigerBeetle stored an event and the database commit
+  failed, the next run sends the same id, TigerBeetle answers `exists`, and the extension
+  counts it as stored. A new id for each run would store a second event.
+
+A trigger on a generic action, and a scheduled action, call `Ash.run_action` once for each
+job, not a bulk call, so the refusal does not apply to them. The recipes in `examples/recipes` have
+a payout that a trigger sends (`Recipes.Payout`), with tests of the three rules.
+
 ## Update actions
 
 The changes also work in update actions, which stay atomic:

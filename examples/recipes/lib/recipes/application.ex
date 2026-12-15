@@ -5,7 +5,13 @@ defmodule Recipes.Application do
   @impl true
   def start(_type, _args) do
     # The client after the Repo, as the AshTigerBeetle.Client docs say.
-    children = [Recipes.Repo, AshTigerBeetle.Client]
+    oban =
+      AshOban.config(
+        Application.fetch_env!(:recipes, :ash_domains),
+        Application.fetch_env!(:recipes, Oban)
+      )
+
+    children = [Recipes.Repo, AshTigerBeetle.Client, {Oban, oban}]
     Supervisor.start_link(children, strategy: :one_for_one, name: Recipes.Supervisor)
   end
 end
