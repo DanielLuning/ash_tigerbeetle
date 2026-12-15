@@ -48,6 +48,32 @@ In every recipe, the shape is the same:
 | [Two-Phase Transfers](https://docs.tigerbeetle.com/coding/two-phase-transfers/) | [`Recipes.Hold`](lib/recipes/hold.ex) | [`hold_test.exs`](test/recipes/hold_test.exs) | A hold: reserve with a pending Transfer, post all of it or a part, void it, or let it expire. The row stores no status; a calculation reads it from TigerBeetle with one lookup. A failed hold is retried with the same ids. |
 | [Linked Events](https://docs.tigerbeetle.com/coding/linked-events/) | [`Recipes.LinkedBatch`](lib/recipes/linked_batch.ex) | [`linked_batch_test.exs`](test/recipes/linked_batch_test.exs) | The page's example in one request: a single event, a chain of three, and another single event. A failure in the chain fails the whole chain and nothing else; an open chain at the end of a request is refused. |
 
+## A background job: AshOban
+
+One more resource is not a page of TigerBeetle: [`Recipes.Payout`](lib/recipes/payout.ex)
+([`payout_test.exs`](test/recipes/payout_test.exs)) sends a payout from an AshOban trigger.
+`:schedule` writes the row, and the trigger runs `:send` on each row that is not sent,
+which sends the Transfer and marks the row. The tests show three rules:
+
+* The trigger's action has `require_atomic? false`. AshOban runs a trigger on an atomic
+  update action with `Ash.bulk_update`, which the changes refuse
+  (`AshTigerBeetle.Error.BulkNotSupported`); a test runs such a trigger and sees its job fail.
+* The trigger has no `chunks`, which are bulk calls too.
+* The Transfer id is stored in the row. When TigerBeetle stored the Transfer and the
+  database commit failed, the next run of the job sends the same id; TigerBeetle answers
+  `exists`, and the row is marked sent with no second Transfer.
+
+The trigger tries each job three times with the same id, so a short network problem does
+not fail the payout. A refusal that depends on the state (for example `exceeds_credits`)
+burns the id, so the later attempts get `id_already_failed`. After the last attempt, the
+trigger's `on_error` action stores the status in `failed_status`, and the trigger skips the
+row. `:retry` sends the payout again: with a new Transfer id after a burned id, because
+TigerBeetle stored nothing for it, and with the same id after any other error, because the
+Transfer may be stored. Tests: a refused payout, funded and retried, is sent with a new id;
+a payout whose reply was lost is retried with the same id and paid once.
+
+This project depends on `ash_oban` for this recipe only. The library does not.
+
 ## Find a feature
 
 | To see | Read |
@@ -65,7 +91,8 @@ In every recipe, the shape is the same:
 | State read back from TigerBeetle | [`Hold`](lib/recipes/hold.ex) (the `status` calculation) |
 | Account references as `belongs_to` with a foreign key | every recipe with a row |
 | `default_accept` | [`CurrencyExchange`](lib/recipes/currency_exchange.ex), [`AccountClosing`](lib/recipes/account_closing.ex), [`ConditionalPayment`](lib/recipes/conditional_payment.ex), [`CheckedTransfer`](lib/recipes/checked_transfer.ex), [`BoundedPayment`](lib/recipes/bounded_payment.ex) |
-| Retries with the same ids | [`CurrencyExchange`](lib/recipes/currency_exchange.ex) (after the row was saved), [`Hold`](lib/recipes/hold.ex) (after the row rolled back) |
+| Retries with the same ids | [`CurrencyExchange`](lib/recipes/currency_exchange.ex) (after the row was saved), [`Hold`](lib/recipes/hold.ex) (after the row rolled back), [`Payout`](lib/recipes/payout.ex) (an Oban job that runs again) |
+| A background job (AshOban trigger) | [`Payout`](lib/recipes/payout.ex) |
 
 [`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex)
 have no data layer, because a request writes no row. A resource whose actions save no row

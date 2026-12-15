@@ -57,6 +57,10 @@ defmodule Recipes do
       define :linked_transfers, action: :create_transfers, args: [:transfers]
     end
 
+    resource Recipes.Payout do
+      define :schedule_payout, action: :schedule
+    end
+
     resource Recipes.Order do
       define :place_order, action: :place
       define :correct_order, action: :correct

@@ -14,4 +14,7 @@ config :recipes, Recipes.Repo,
   pool: Ecto.Adapters.SQL.Sandbox,
   pool_size: 20
 
+# The tests run the jobs themselves (AshOban.Test.schedule_and_run_triggers/2).
+config :recipes, Oban, testing: :manual
+
 config :logger, level: :warning
