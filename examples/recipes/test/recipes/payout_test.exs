@@ -1,6 +1,7 @@
 defmodule Recipes.PayoutTest do
   # A payout that an AshOban trigger sends from a background job. The trigger runs a
-  # non-atomic update action; an atomic one is refused; a retry with the stored id is safe.
+  # non-atomic update action; an atomic one is refused; a retry with the stored id is safe;
+  # a transient refusal marks the row failed, and :retry sends it with a new id.
   use Recipes.DataCase, async: false
 
   @amount 50
@@ -22,14 +23,14 @@ defmodule Recipes.PayoutTest do
   end
 
   test "scheduling sends nothing; the trigger sends the Transfer and marks the row", ctx do
-    refute_transfer(ctx.payout.id)
+    refute_transfer(ctx.payout.transfer_id)
 
     # One job for the scheduler and one for the payout.
     assert %{success: 2, failure: 0} =
              AshOban.Test.schedule_and_run_triggers({Recipes.Payout, :send})
 
     assert Ash.reload!(ctx.payout).sent
-    assert_transfer(ctx.payout.id, amount: @amount)
+    assert_transfer(ctx.payout.transfer_id, amount: @amount)
     assert_account(ctx.payer, debits_posted: @amount)
     assert_account(ctx.payee, credits_posted: @amount)
   end
@@ -46,7 +47,7 @@ defmodule Recipes.PayoutTest do
     # row is still not sent. The same Transfer, with the stored id, stands for that run.
     AshTigerBeetle.Test.create_transfers!([
       [
-        id: ctx.payout.id,
+        id: ctx.payout.transfer_id,
         debit_account_id: ctx.payer,
         credit_account_id: ctx.payee,
         amount: @amount,
@@ -71,6 +72,62 @@ defmodule Recipes.PayoutTest do
              )
 
     refute Ash.reload!(ctx.payout).sent
-    refute_transfer(ctx.payout.id)
+    refute_transfer(ctx.payout.transfer_id)
+  end
+
+  describe "a failed payout" do
+    setup ctx do
+      # A payer that may not go below zero, with no money yet.
+      payer = open!(ctx.ledger, [:debits_must_not_exceed_credits])
+
+      payout =
+        Recipes.schedule_payout!(%{
+          payer_account_id: payer,
+          payee_account_id: ctx.payee,
+          ledger: ctx.ledger,
+          amount: @amount
+        })
+
+      %{poor_payer: payer, poor_payout: payout}
+    end
+
+    test "a transient refusal marks the row failed; :retry sends it with a new id", ctx do
+      run = fn ->
+        AshOban.Test.schedule_and_run_triggers({Recipes.Payout, :send}, with_safety: true)
+      end
+
+      run.()
+      failed = Ash.reload!(ctx.poor_payout)
+      refute failed.sent
+      assert failed.failed_status == "exceeds_credits"
+
+      # The id is burned: the same id can never succeed. The trigger skips the row now.
+      bank = open!(ctx.ledger)
+      fund!(bank, ctx.poor_payer, ctx.ledger, 100)
+      run.()
+      refute Ash.reload!(ctx.poor_payout).sent
+
+      retried = failed |> Ash.Changeset.for_update(:retry) |> Ash.update!()
+      assert retried.transfer_id != failed.transfer_id
+      assert retried.failed_status == nil
+
+      run.()
+      assert Ash.reload!(ctx.poor_payout).sent
+      assert_transfer(retried.transfer_id, amount: @amount)
+      refute_transfer(failed.transfer_id)
+    end
+
+    test ":retry refuses a row whose error was not a transient refusal", ctx do
+      # Any other error, for example a lost reply: the Transfer may be stored.
+      failed =
+        ctx.poor_payout
+        |> Ash.Changeset.for_update(:mark_failed, %{error: %RuntimeError{message: "lost"}})
+        |> Ash.update!()
+
+      assert failed.failed_status == "not_refused"
+
+      assert {:error, %Ash.Error.Invalid{}} =
+               failed |> Ash.Changeset.for_update(:retry) |> Ash.update()
+    end
   end
 end

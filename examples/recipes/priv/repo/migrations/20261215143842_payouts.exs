@@ -10,9 +10,11 @@ defmodule Recipes.Repo.Migrations.Payouts do
   def up do
     create table(:payouts, primary_key: false) do
       add(:id, :uuid, null: false, primary_key: true)
+      add(:transfer_id, :uuid, null: false)
       add(:ledger, :bigint, null: false)
       add(:amount, :decimal, null: false)
       add(:sent, :boolean, null: false, default: false)
+      add(:failed_status, :text)
 
       add(
         :payer_account_id,

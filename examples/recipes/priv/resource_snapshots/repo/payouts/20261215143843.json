@@ -21,6 +21,18 @@
       "references": null,
       "scale": null,
       "size": null,
+      "source": "transfer_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
       "source": "ledger",
       "type": "bigint"
     },
@@ -47,6 +59,18 @@
       "size": null,
       "source": "sent",
       "type": "boolean"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "failed_status",
+      "type": "text"
     },
     {
       "allow_nil?": false,
@@ -121,7 +145,7 @@
   "custom_indexes": [],
   "custom_statements": [],
   "has_create_action": true,
-  "hash": "A02F6D23C857AD697931D57087ECA63375FE31F6D65E564D4A292B1656A8780B",
+  "hash": "710F98B90DAEA54EBA89749932B4D4DA8C4A61F7F7545925F7AC0C2B50A750DC",
   "identities": [],
   "multitenancy": {
     "attribute": null,

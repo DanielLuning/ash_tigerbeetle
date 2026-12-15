@@ -310,7 +310,11 @@ record, and the changes work. So for a trigger that sends events:
 * take the ids of the events from attributes of the record, not from an argument default.
   Oban runs a failed job again. When TigerBeetle stored an event and the database commit
   failed, the next run sends the same id, TigerBeetle answers `exists`, and the extension
-  counts it as stored. A new id for each run would store a second event.
+  counts it as stored. A new id for each run would store a second event;
+* stop the job after a refusal that depends on the state (a transient status, such as
+  `exceeds_credits`). It burns the id: each later run gets `id_already_failed`. Give the
+  trigger an `on_error` action that marks the record, and send again with a new id only
+  after such a refusal, when TigerBeetle stored nothing for the old id.
 
 A trigger on a generic action, and a scheduled action, call `Ash.run_action` once for each
 job, not a bulk call, so the refusal does not apply to them. The recipes in `examples/recipes` have

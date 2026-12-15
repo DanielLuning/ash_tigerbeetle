@@ -63,6 +63,12 @@ which sends the Transfer and marks the row. The tests show three rules:
   database commit failed, the next run of the job sends the same id; TigerBeetle answers
   `exists`, and the row is marked sent with no second Transfer.
 
+A refusal that depends on the state (for example `exceeds_credits`) burns the id, so a job
+that runs again with it can never succeed. After the last attempt, the trigger's `on_error`
+action stores the status in `failed_status`, and the trigger skips the row. `:retry` gives a
+new Transfer id, only after such a refusal: TigerBeetle stored nothing for the old id. A test
+refuses a payout, funds the payer, retries, and sees the Transfer with the new id.
+
 This project depends on `ash_oban` for this recipe only. The library does not.
 
 ## Find a feature
