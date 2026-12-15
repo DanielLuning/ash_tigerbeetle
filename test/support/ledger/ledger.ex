@@ -33,6 +33,7 @@ defmodule AshTigerBeetle.Test.Ledger do
     end
 
     resource AshTigerBeetle.Test.Ledger.TemporalWallet
+    resource AshTigerBeetle.Test.Ledger.ReactorPayment
     resource AshTigerBeetle.Test.Ledger.AuditedGroup
     resource AshTigerBeetle.Test.Ledger.AuditedHolder
     resource AshTigerBeetle.Test.Ledger.AuditedWallet
