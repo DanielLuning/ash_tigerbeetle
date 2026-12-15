@@ -52,9 +52,10 @@ defmodule AshTigerBeetle.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      # 3.40.1 fixes four advisories (read policies skipped in aggregates and atomic bulk
-      # updates, authorize? true calculations, transaction hooks of generic actions).
-      {:ash, ">= 3.40.1 and < 4.0.0"},
+      # 3.42.1 fixes the advisories that `mix hex.audit` reports for 3.40.1 (policies and
+      # filter checks without the actor, the tenant or the as_of of the action; read policies
+      # skipped by an atomic bulk destroy and lateral-join loads; hooks before authorization).
+      {:ash, ">= 3.42.1 and < 4.0.0"},
       {:ash_postgres, "~> 2.16"},
       {:spark, "~> 2.7"},
       # Pinned to one version: the extension builds and tests against TigerBeetle 0.17.9.

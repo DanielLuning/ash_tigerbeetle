@@ -190,7 +190,9 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
 
     # The third way that the guide names to read the rows once: the read loads the
     # relationship with the value, and a later load of the declaration with reuse_values?
-    # uses those rows, with no database query and no lookup.
+    # and authorize?: false uses those rows, with no database query and no lookup. With
+    # authorization, Ash reads the rows again so that their policies apply (a security fix
+    # of Ash 3.42).
     test "with reuse_values? a declaration uses the loaded rows: no query and no lookup" do
       holders = read!(holders!(), wallets: [:credits_posted])
       me = self()
@@ -208,8 +210,17 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
       assert_received {:query, _}
       flush_queries()
 
+      assert_tigerbeetle_calls([lookup_accounts: 1], fn ->
+        Ash.load!(holders, :tb_sum, reuse_values?: true)
+      end)
+
+      assert_received {:query, _}
+      flush_queries()
+
       loaded =
-        assert_tigerbeetle_calls([], fn -> Ash.load!(holders, :tb_sum, reuse_values?: true) end)
+        assert_tigerbeetle_calls([], fn ->
+          Ash.load!(holders, :tb_sum, reuse_values?: true, authorize?: false)
+        end)
 
       :telemetry.detach(handler)
 
