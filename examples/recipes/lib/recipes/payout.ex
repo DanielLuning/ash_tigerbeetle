@@ -30,15 +30,22 @@ defmodule Recipes.Payout do
   can never succeed, and TigerBeetle answers each later send with `id_already_failed`. So a
   failed job must not simply run again with the same id.
 
-  After the last attempt of a job, AshOban runs the trigger's `on_error` action,
-  `:mark_failed`. It stores the status of the refusal in `failed_status` (or
-  `"not_refused"` for any other error), and the trigger skips the row from then on.
+  The trigger tries a job three times, with the same Transfer id. After the last attempt,
+  AshOban runs the trigger's `on_error` action, `:mark_failed`. It stores the status of the
+  refusal in `failed_status` (or `"not_refused"` for any other error, such as a network
+  problem), and the trigger skips the row from then on. A transient refusal on the first
+  attempt gives `id_already_failed` on the next ones, so that is the status that the row
+  usually stores.
 
-  `:retry` sends the payout again with a new Transfer id. It accepts only a row whose
-  status is transient: TigerBeetle stored nothing for that id, so a new id cannot pay twice.
-  After any other error, the Transfer may be stored (a lost reply), and a new id could pay
-  twice; look the stored `transfer_id` up first. Nothing calls `:retry` by itself: a person
-  or the application decides, for example after the payer got the money.
+  `:retry` clears `failed_status`, and the trigger sends the payout at its next run:
+
+    * after a burned id (a transient status, or `id_already_failed`), with a new Transfer
+      id. TigerBeetle stored nothing for the old id, so the new id cannot pay twice;
+    * after any other error, with the same Transfer id. The Transfer may be stored (a lost
+      reply): TigerBeetle then answers `exists`, and the payout is not paid twice.
+
+  Nothing calls `:retry` by itself: a person or the application decides, for example after
+  the payer got the money.
 
   A trigger on a generic action, and a scheduled action, call `Ash.run_action` once for
   each job, not a bulk call, so the refusal of bulk calls does not apply to them.
@@ -59,6 +66,9 @@ defmodule Recipes.Payout do
         action :send
         where expr(sent == false and is_nil(failed_status))
         on_error :mark_failed
+        # A short network problem should not fail the payout: Oban runs the job again,
+        # with the same Transfer id. AshOban's default is one attempt.
+        max_attempts 3
         worker_module_name Recipes.Payout.AshOban.Worker.Send
         scheduler_module_name Recipes.Payout.AshOban.Scheduler.Send
       end
@@ -99,12 +109,6 @@ defmodule Recipes.Payout do
       allow_nil?: false
   end
 
-  # The transient statuses of a Transfer: a refusal that depends on the state of TigerBeetle
-  # at that moment. TigerBeetle stores nothing for the id, and the id cannot succeed later.
-  @transient ~w(debit_account_not_found credit_account_not_found pending_transfer_not_found
-                exceeds_credits exceeds_debits debit_account_already_closed
-                credit_account_already_closed)
-
   @transfer [
     id: {:attribute, :transfer_id},
     debit_account_id: {:attribute, :payer_account_id},
@@ -141,12 +145,8 @@ defmodule Recipes.Payout do
 
     update :retry do
       require_atomic? false
-
-      validate attribute_in(:failed_status, @transient),
-        message: "only a payout refused with a transient status gets a new Transfer id"
-
-      change set_attribute(:failed_status, nil)
-      change Recipes.Payout.NewTransferId
+      validate present(:failed_status), message: "the payout has not failed"
+      change Recipes.Payout.Retry
     end
   end
 end
@@ -172,12 +172,27 @@ defmodule Recipes.Payout.MarkFailed do
   defp pick(_statuses), do: "not_refused"
 end
 
-defmodule Recipes.Payout.NewTransferId do
-  @moduledoc "Gives the payout a new Transfer id."
+defmodule Recipes.Payout.Retry do
+  @moduledoc """
+  Clears `failed_status`. Gives a new Transfer id only when the old one is burned.
+  """
   use Ash.Resource.Change
 
+  # A refusal that depends on the state of TigerBeetle at that moment (a transient status),
+  # and the answer to each later send of that id. TigerBeetle stored nothing for the id,
+  # and the id can never succeed.
+  @burned ~w(debit_account_not_found credit_account_not_found pending_transfer_not_found
+             exceeds_credits exceeds_debits debit_account_already_closed
+             credit_account_already_closed id_already_failed)
+
   @impl true
-  def change(changeset, _opts, _context),
-    do:
+  def change(changeset, _opts, _context) do
+    changeset = Ash.Changeset.force_change_attribute(changeset, :failed_status, nil)
+
+    if changeset.data.failed_status in @burned do
       Ash.Changeset.force_change_attribute(changeset, :transfer_id, AshTigerBeetle.ID.generate())
+    else
+      changeset
+    end
+  end
 end

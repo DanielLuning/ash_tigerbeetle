@@ -92,14 +92,22 @@ defmodule Recipes.PayoutTest do
     end
 
     test "a transient refusal marks the row failed; :retry sends it with a new id", ctx do
+      # with_scheduled and with_recursion: Oban runs the later attempts of a job now, not
+      # after their backoff.
       run = fn ->
-        AshOban.Test.schedule_and_run_triggers({Recipes.Payout, :send}, with_safety: true)
+        AshOban.Test.schedule_and_run_triggers({Recipes.Payout, :send},
+          with_safety: true,
+          with_scheduled: true,
+          with_recursion: true
+        )
       end
 
       run.()
       failed = Ash.reload!(ctx.poor_payout)
       refute failed.sent
-      assert failed.failed_status == "exceeds_credits"
+      # The first attempt got exceeds_credits; the later ones, with the same id, got
+      # id_already_failed.
+      assert failed.failed_status == "id_already_failed"
 
       # The id is burned: the same id can never succeed. The trigger skips the row now.
       bank = open!(ctx.ledger)
@@ -117,8 +125,24 @@ defmodule Recipes.PayoutTest do
       refute_transfer(failed.transfer_id)
     end
 
-    test ":retry refuses a row whose error was not a transient refusal", ctx do
-      # Any other error, for example a lost reply: the Transfer may be stored.
+    test "after another error, :retry keeps the Transfer id: a stored Transfer is not paid twice",
+         ctx do
+      # A network problem on the last attempt, after TigerBeetle stored the Transfer: the
+      # reply was lost, and the row was marked failed.
+      bank = open!(ctx.ledger)
+      fund!(bank, ctx.poor_payer, ctx.ledger, 100)
+
+      AshTigerBeetle.Test.create_transfers!([
+        [
+          id: ctx.poor_payout.transfer_id,
+          debit_account_id: ctx.poor_payer,
+          credit_account_id: ctx.payee,
+          amount: @amount,
+          ledger: ctx.ledger,
+          code: 1
+        ]
+      ])
+
       failed =
         ctx.poor_payout
         |> Ash.Changeset.for_update(:mark_failed, %{error: %RuntimeError{message: "lost"}})
@@ -126,8 +150,18 @@ defmodule Recipes.PayoutTest do
 
       assert failed.failed_status == "not_refused"
 
+      retried = failed |> Ash.Changeset.for_update(:retry) |> Ash.update!()
+      assert retried.transfer_id == failed.transfer_id
+
+      AshOban.Test.schedule_and_run_triggers({Recipes.Payout, :send}, with_safety: true)
+      assert Ash.reload!(ctx.poor_payout).sent
+      # The payer of this payout paid once.
+      assert_account(ctx.poor_payer, debits_posted: @amount)
+    end
+
+    test ":retry refuses a payout that has not failed", ctx do
       assert {:error, %Ash.Error.Invalid{}} =
-               failed |> Ash.Changeset.for_update(:retry) |> Ash.update()
+               ctx.poor_payout |> Ash.Changeset.for_update(:retry) |> Ash.update()
     end
   end
 end
