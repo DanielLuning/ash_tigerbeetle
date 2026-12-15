@@ -323,6 +323,26 @@ A trigger on a generic action, and a scheduled action, call `Ash.run_action` onc
 job, not a bulk call, so the refusal does not apply to them. The recipes in `examples/recipes` have
 a payout that a trigger sends (`Recipes.Payout`), with tests of the three rules.
 
+### Reactor
+
+`Ash.Reactor` runs the actions of the extension in its steps:
+
+* A `create`, `update` or `action` step calls `Ash.create`, `Ash.update` or
+  `Ash.run_action` once, and the changes run as in any other call.
+* A `bulk_create` or `bulk_update` step is a bulk call, and the changes refuse it.
+* A stored event cannot be deleted, so the undo of a step adds events. Name an update
+  action as the step's `undo_action`; it sends the reversing Transfer (debit and credit
+  swapped). Take the id of the reversing Transfer from an attribute that the row stored
+  when it was created, so that a retried undo sends the same id. Ash passes the changeset
+  of the step as the argument `changeset`, so the action declares it.
+* A `transaction` block rolls back the rows of its steps when a later step fails, but not
+  the events that TigerBeetle stored: each Transfer of an earlier step stays, with no row.
+  The `undo` option `:outside_transaction` runs no undo inside the block, on the reason
+  that the rollback undoes the work; for an event it does not. Inside a `transaction` block,
+  use `undo :always`: Reactor runs the undo before the rollback, so the reversing Transfer
+  is stored, and the two Transfers cancel out. Or put the events in one action as a linked
+  chain, which TigerBeetle stores or refuses as a whole.
+
 ## Update actions
 
 The changes also work in update actions, which stay atomic:
