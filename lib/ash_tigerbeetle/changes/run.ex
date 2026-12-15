@@ -29,11 +29,17 @@ defmodule AshTigerBeetle.Changes.Run do
   `AshTigerBeetle.Error.DatedWrite`). TigerBeetle stores an event at the time of its
   cluster, so only a write at now keeps the row and its events at one time.
 
-  Ash gives a write with no `as_of` the time of now, and keeps that instant in the private
-  context as `temporal_recorded_at`; a write with an `as_of` of its own has none, or a
-  different one when the caller set the `as_of` after Ash built the changeset. Ash has no
-  public way to tell the two apart, so this reads the private context. A test of each path
-  fails when an Ash release changes it.
+  A write is at now in two cases:
+
+    * Ash gave it the time of now. Ash then keeps that instant in the private context as
+      `temporal_recorded_at`, and the `as_of` is the same instant. Ash has no public way to
+      tell this write from a write with its own `as_of`, so this reads the private context;
+      a test fails when an Ash release changes it.
+    * Its `as_of` is an instant at most 5 seconds before now, and not after now. A
+      write nested in an action at now gets the instant of that action as its `as_of`, with
+      no `temporal_recorded_at`: it is a few milliseconds old. A deliberate back-dated write
+      is days or months old. A write in the window that was back-dated on purpose gives a
+      row and events at most that window apart.
 
   The change calls it twice: when it builds the changeset, so a refused write does not
   write the row (an `as_of` that is still nil passes here, because Ash may not have set it
@@ -48,12 +54,29 @@ defmodule AshTigerBeetle.Changes.Run do
     end
   end
 
+  @now_window_ms 5_000
+
+  @doc "The window of a write at now, in milliseconds (see `check_write_time/3`)."
+  def now_window_ms, do: @now_window_ms
+
   defp at_now?(nil, _context, :early), do: true
 
-  defp at_now?(%DateTime{} = as_of, %{private: %{temporal_recorded_at: %DateTime{} = now}}, _),
-    do: DateTime.compare(as_of, now) == :eq
+  defp at_now?(%DateTime{} = as_of, context, _phase) do
+    case context do
+      %{private: %{temporal_recorded_at: %DateTime{} = pinned}} ->
+        DateTime.compare(as_of, pinned) == :eq or in_now_window?(as_of)
+
+      _context ->
+        in_now_window?(as_of)
+    end
+  end
 
   defp at_now?(_as_of, _context, _phase), do: false
+
+  defp in_now_window?(as_of) do
+    age = DateTime.diff(DateTime.utc_now(), as_of, :millisecond)
+    age >= 0 and age <= @now_window_ms
+  end
 
   @doc """
   The atomic/3 of both changes (update actions). In a bulk

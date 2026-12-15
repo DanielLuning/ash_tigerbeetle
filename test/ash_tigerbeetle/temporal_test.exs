@@ -5,6 +5,7 @@ defmodule AshTigerBeetle.TemporalTest do
   # time of its cluster.
   use AshTigerBeetle.Test.DataCase, async: true
 
+  alias AshTigerBeetle.Changes.Run
   alias AshTigerBeetle.Error.DatedWrite
   alias AshTigerBeetle.Test.Ledger.TemporalWallet
 
@@ -74,6 +75,45 @@ defmodule AshTigerBeetle.TemporalTest do
     end
   end
 
+  describe "a write at now, through other calls" do
+    test "Ash.create and Ash.update with params, not a changeset", %{
+      ledger: ledger,
+      source: source
+    } do
+      input = %{ledger: ledger, from_account_id: source, amount: 5}
+      assert {:ok, wallet} = Ash.create(TemporalWallet, input, action: :open)
+      assert lookup(:transfer, wallet.id).amount == 5
+
+      transfer_id = AshTigerBeetle.ID.generate()
+      input = %{transfer_id: transfer_id, to_account_id: source, amount: 2}
+      assert {:ok, _} = Ash.update(wallet, input, action: :pay_atomic)
+      assert lookup(:transfer, transfer_id).amount == 2
+    end
+
+    # A write nested in an action at now gets the instant of that action as its as_of, and
+    # Ash does not mark it as now: the window of a few seconds lets it through.
+    test "an explicit :now, and an as_of a moment ago, are writes at now", %{
+      ledger: ledger,
+      source: source
+    } do
+      moment_ago = DateTime.add(DateTime.utc_now(), -1, :second)
+
+      for as_of <- [:now, moment_ago] do
+        assert {:ok, wallet} = ledger |> open(source, as_of: as_of) |> Ash.create()
+        assert lookup(:transfer, wallet.id).amount == 5
+      end
+    end
+
+    test "a nested create in the hook of a create at now", %{ledger: ledger, source: source} do
+      input = %{ledger: ledger, from_account_id: source, amount: 5}
+      result = Ash.create(TemporalWallet, input, action: :open_twin)
+
+      assert {:ok, wallet} = result
+      twin = wallet.__metadata__.twin
+      assert lookup(:transfer, twin.id).amount == 5
+    end
+  end
+
   describe "a write with an as_of of its own is refused" do
     test "a back-dated create: no row and no events", %{ledger: ledger, source: source} do
       changeset = open(ledger, source, as_of: @past)
@@ -91,13 +131,15 @@ defmodule AshTigerBeetle.TemporalTest do
       refute lookup(:transfer, Ash.Changeset.get_attribute(changeset, :id))
     end
 
-    test "a future-dated create, a period, and an explicit :now", %{
+    test "a future-dated create, a period, and an instant just outside the window", %{
       ledger: ledger,
       source: source
     } do
       period = %Ash.Range{lower: @past, upper: @future, bounds: :"[)"}
+      soon = DateTime.add(DateTime.utc_now(), 2, :second)
+      outside = DateTime.add(DateTime.utc_now(), -(Run.now_window_ms() + 1_000), :millisecond)
 
-      for as_of <- [@future, period, :now] do
+      for as_of <- [@future, period, soon, outside] do
         ledger |> open(source, as_of: as_of) |> Ash.create() |> dated_writes!()
       end
     end

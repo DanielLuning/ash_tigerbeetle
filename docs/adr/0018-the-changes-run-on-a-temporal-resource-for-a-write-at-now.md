@@ -15,10 +15,16 @@ time of its cluster, when the request arrives. Decided on 2026-12-15.
 - **Two checks.** The change checks when it builds the changeset, so a refused write does not
   write the row, and again in its `after_action` hook, where the `as_of` is final: a caller
   can set it after Ash built the changeset.
-- **The check reads the private context of Ash.** Ash pins a write with no `as_of` to now and
-  keeps the instant as `temporal_recorded_at`; a write with its own `as_of` has none, or a
-  different one. Ash has no public way to tell the two apart. The tests of the temporal
-  resource fail when an Ash release changes this. An explicit `as_of: :now` is refused too.
+- **A write at now: pinned by Ash, or at most 5 seconds old.** Ash pins a write with no
+  `as_of` to now and keeps the instant as `temporal_recorded_at` in its private context; Ash
+  has no public way to tell that write from a write with its own `as_of`, so the check reads
+  it, and the tests of the temporal resource fail when an Ash release changes this. A write
+  nested in an action at now gets the instant of that action as its `as_of`, with no pinned
+  instant, so the private value alone refused it. The check therefore also accepts an `as_of`
+  at most 5 seconds before now, and `as_of: :now`. A deliberate back-dated write is days or
+  months old; one back-dated on purpose by less than 5 seconds gives a row and events at most
+  5 seconds apart, which changes no amount and no balance. The alternative was the strict
+  check, which refuses a nested write at now.
 - **No import of earlier events.** TigerBeetle can store an event with a time of the past only
   with the `imported` flag, and only after every event that it already holds. That does not
   fit a back-dated write of one row.

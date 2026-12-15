@@ -33,6 +33,15 @@ defmodule AshTigerBeetle.Test.Ledger.TemporalWallet do
   actions do
     defaults [:read]
 
+    # A nested write: the change opens a second wallet with Ash.create, in the after_action
+    # hook of this create, with the context of this action (and so its as_of).
+    create :open_twin do
+      accept [:ledger]
+      argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
+      argument :amount, :integer, allow_nil?: false
+      change __MODULE__.OpenTwin
+    end
+
     create :open do
       accept [:ledger]
       argument :from_account_id, AshTigerBeetle.Type.ID, allow_nil?: false
@@ -100,5 +109,31 @@ defmodule AshTigerBeetle.Test.Ledger.TemporalWallet do
                ]
              )
     end
+  end
+end
+
+defmodule AshTigerBeetle.Test.Ledger.TemporalWallet.OpenTwin do
+  @moduledoc false
+  use Ash.Resource.Change
+
+  @impl true
+  def temporal_safe?(_opts), do: true
+
+  @impl true
+  def change(changeset, _opts, context) do
+    Ash.Changeset.after_action(changeset, fn changeset, record ->
+      input = %{
+        ledger: record.ledger,
+        from_account_id: Ash.Changeset.get_argument(changeset, :from_account_id),
+        amount: Ash.Changeset.get_argument(changeset, :amount)
+      }
+
+      opts = Ash.Context.to_opts(context, action: :open)
+
+      case Ash.create(AshTigerBeetle.Test.Ledger.TemporalWallet, input, opts) do
+        {:ok, twin} -> {:ok, Ash.Resource.put_metadata(record, :twin, twin)}
+        {:error, error} -> {:error, error}
+      end
+    end)
   end
 end

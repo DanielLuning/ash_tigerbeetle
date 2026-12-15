@@ -128,7 +128,7 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
 
   # Safe on a temporal resource for a write at now, the only write that it lets through:
   # it refuses a write with an `as_of` of its own (AshTigerBeetle.Error.DatedWrite), because
-  # TigerBeetle stores an event at the time of its cluster. Without this callback, Ash
+  # TigerBeetle stores an event at the time of its cluster (Changes.Run.check_write_time/3). Without this callback, Ash
   # refuses every action with the change on a temporal resource.
   @impl true
   def temporal_safe?(_opts), do: true
