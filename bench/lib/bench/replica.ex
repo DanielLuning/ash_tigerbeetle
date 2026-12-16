@@ -8,7 +8,7 @@ defmodule Bench.Replica do
 
   alias Bench.Podman
 
-  @version "0.17.9"
+  @version "0.18.1"
   @lock Path.expand("../../bench.lock", __DIR__)
 
   defstruct [:run_id, :name, :volume, :port, :version, :batch_size, :preflight]

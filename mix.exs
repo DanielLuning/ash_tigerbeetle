@@ -58,8 +58,8 @@ defmodule AshTigerBeetle.MixProject do
       {:ash, ">= 3.42.1 and < 4.0.0"},
       {:ash_postgres, "~> 2.16"},
       {:spark, "~> 2.7"},
-      # Pinned to one version: the extension builds and tests against TigerBeetle 0.17.9.
-      {:tigerbeetlex, "== 0.17.9"},
+      # Pinned to one version: the extension builds and tests against TigerBeetle 0.18.1.
+      {:tigerbeetlex, "== 0.18.1"},
       {:nimble_options, "~> 1.2"},
       # Optional: AshTigerBeetle.Amount (Money and amounts) compiles only when it is present.
       {:ex_money, "~> 6.3", optional: true},

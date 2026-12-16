@@ -4,14 +4,14 @@ defmodule AshTigerBeetle.DevCluster do
   # `mix ash_tigerbeetle.start`, `mix ash_tigerbeetle.stop` and `mix ash_tigerbeetle.reset`
   # Only the `:native` runner exists so far.
 
-  @version "0.17.9"
+  @version "0.18.1"
 
   # TigerBeetle publishes no checksums or signatures for a release, so the extension pins
-  # its own. These values were taken from the 0.17.9 release assets on 2026-11-27.
+  # its own. These values were taken from the 0.18.1 release assets on 2026-12-16.
   @assets %{
-    "x86_64-linux" => "af71f2c0057e3b409bf79940fa94894b738187b0d4f1e711097bca15df5d8cd4",
-    "aarch64-linux" => "413994920fe48b04f5aa86895b7a1d9d98d14803b29d4e91d2a6d0098fff4ef2",
-    "universal-macos" => "4e085eaffc66c2ed82e7f94a8137c468256d2fb0b35152ccf903cc6676c22940"
+    "x86_64-linux" => "9e8f2cd6e0e4b80a846caf73ec3e881cc3dae92f1196e136caab358124d29a49",
+    "aarch64-linux" => "3144d2257a5e7abf4d73c8a16e5c0a5a90e50e3078b7cc7f0ae2c599c8ffa147",
+    "universal-macos" => "eae7af624c44cd6423a140a3959e0ad22a145de845f855a34e6850b31534114f"
   }
 
   @port_env %{dev: "TIGERBEETLE_DEV_PORT", test: "TIGERBEETLE_TEST_PORT"}

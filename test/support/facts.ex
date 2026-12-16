@@ -8,7 +8,7 @@ defmodule AshTigerBeetle.Test.Facts do
   alias TigerBeetlex.Connection
 
   @doc "The TigerBeetle version every fact was last checked on."
-  def version, do: "0.17.9"
+  def version, do: "0.18.1"
 
   def cluster_id,
     do: TigerBeetlex.ID.from_int(Application.fetch_env!(:ash_tigerbeetle, :cluster_id))
