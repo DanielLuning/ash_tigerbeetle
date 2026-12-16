@@ -21,12 +21,12 @@ defmodule AshTigerBeetle.ClientEvictionTest do
 
     account = %Account{id: ID.generate(), ledger: 1, code: 1}
 
-    # :client_evicted, or :client_closed when the client's own ping learned of the eviction
-    # first (see test/tigerbeetle_facts/eviction_test.exs). The client restarts on both.
+    # :client_evicted, also when the client's own ping learned of the eviction first (see
+    # test/tigerbeetle_facts/eviction_test.exs). The client restarts on it.
     assert {:error, %Error.Client{operation: :create_accounts, reason: reason}} =
              Client.create_accounts([account], name: name)
 
-    assert reason in [:client_evicted, :client_closed]
+    assert reason == :client_evicted
 
     new = await_new_connection(name, old)
     assert new != old

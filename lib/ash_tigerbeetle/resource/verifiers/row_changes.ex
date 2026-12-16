@@ -17,7 +17,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.RowChanges do
   alias AshTigerBeetle.Plan.Fields
   alias Spark.Dsl.Verifier
 
-  # TigerBeetle 0.17.9: create_transfers flags_are_mutually_exclusive and
+  # TigerBeetle 0.18.1: create_transfers flags_are_mutually_exclusive and
   # closing_transfer_must_be_pending; create_accounts flags_are_mutually_exclusive.
   @post_or_void [:post_pending_transfer, :void_pending_transfer]
   @excluded_by_post_or_void [

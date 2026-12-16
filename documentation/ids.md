@@ -151,7 +151,7 @@ gives an error and changes nothing.
   action that splits its list into several requests may have stored an earlier request, so
   retry it with the same ids.
 * `AshTigerBeetle.Error.Client` with `:connection_stopped`, `:client_evicted`,
-  `:client_closed`, `:client_shutdown` or `:out_of_memory`: the request may be stored. Retry
+  `:client_closed` or `:out_of_memory`: the request may be stored. Retry
   with the same ids.
 * A refusal that depends on the state (for example `exceeds_credits` or
   `debit_account_not_found`) burns the event's id: a retry with the same id gets

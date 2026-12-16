@@ -10,7 +10,7 @@ library does not depend on it. Report only, run by hand; no gate.
 * Podman with a running machine on macOS (`podman machine start`), or Podman on Linux.
 * Postgres, as for the library tests.
 
-Each run starts its own TigerBeetle 0.17.9 replica in a container labelled
+Each run starts its own TigerBeetle 0.18.1 replica in a container labelled
 `ash-tb-bench=<run id>`, on a new volume, **without `--development`**, so one request takes
 8189 events (a `--development` replica takes 253). The container runs with
 `--security-opt seccomp=unconfined` (TigerBeetle needs io_uring) and
@@ -24,7 +24,6 @@ stops them.
 
     cd bench
     mix deps.get
-    DEVELOPER_DIR=/nonexistent mix deps.compile tigerbeetlex   # macOS only, once
     mix bench.replica    # start a replica, measure its batch size, remove it
     mix bench.cleanup    # remove what a crashed run left (label ash-tb-bench only)
     mix bench.run --smoke   # one smoke case through the whole pipeline

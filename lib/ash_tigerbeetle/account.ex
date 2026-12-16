@@ -32,7 +32,7 @@ defmodule AshTigerBeetle.Account do
   Account again (for example as a retry), set `timestamp` to `nil`: TigerBeetle refuses a
   create with a timestamp (`timestamp_must_be_zero`), unless the Account is `imported`.
   The read balances can stay: TigerBeetle finds the stored Account before it checks them
-  (TigerBeetle 0.17.9).
+  (TigerBeetle 0.18.1).
   """
 
   use Ash.TypedStruct

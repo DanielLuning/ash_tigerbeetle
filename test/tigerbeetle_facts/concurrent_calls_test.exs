@@ -3,7 +3,7 @@ defmodule AshTigerBeetle.Facts.ConcurrentCallsTest do
   # operation, and each caller still gets the results of its own events only, in its own
   # order, with its own linked chain kept apart. The extension relies on this instead of a
   # batcher of its own, which would add wait time inside the Postgres transaction. Last
-  # checked on 0.17.9.
+  # checked on 0.18.1.
   #
   # The merge is visible in the timestamps: TigerBeetle gives the events of one request
   # consecutive timestamps (a gap of 1 ns), while two requests get wall-clock timestamps
@@ -14,7 +14,7 @@ defmodule AshTigerBeetle.Facts.ConcurrentCallsTest do
   alias AshTigerBeetle.Test.Facts
   alias TigerBeetlex.{Connection, ID, Transfer, TransferFlags}
 
-  @moduletag tigerbeetle_version: "0.17.9"
+  @moduletag tigerbeetle_version: "0.18.1"
 
   test "each concurrent caller gets its own results and its own chain outcome" do
     conn = Facts.connection!()

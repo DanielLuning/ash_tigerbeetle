@@ -1,12 +1,12 @@
 defmodule AshTigerBeetle.Exists do
   @moduledoc false
-  # TigerBeetle's `exists` rules at 0.17.9, copied for the lookup of a chain whose cause is
-  # `exists` (see AshTigerBeetle.Changes.Results). Source: src/state_machine.zig at tag 0.17.9,
-  # create_account_exists (line 3691), create_transfer_exists (line 3988) and
-  # post_or_void_pending_transfer_exists (line 4301). The order of the checks is
+  # TigerBeetle's `exists` rules at 0.18.1, copied for the lookup of a chain whose cause is
+  # `exists` (see AshTigerBeetle.Changes.Results). Source: src/state_machine.zig at tag 0.18.1,
+  # create_account_exists (line 3671), create_transfer_exists (line 3977) and
+  # post_or_void_pending_transfer_exists (line 4302). The order of the checks is
   # TigerBeetle's, so the first difference gives the same status.
   #
-  # Before these rules, TigerBeetle checks each event in the batch loop (line 3030 to 3083):
+  # Before these rules, TigerBeetle checks each event in the batch loop (line 3010 to 3063):
   # linked_event_chain_open, linked_event_failed, imported_event_expected/not_expected,
   # the imported timestamp range, and timestamp_must_be_zero. The chain lookup compares
   # events TigerBeetle never checked, so the per-event one (timestamp_must_be_zero) is

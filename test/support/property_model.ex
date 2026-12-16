@@ -81,7 +81,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # A --development replica takes at most 253 events in one request.
   @lookup_chunk 200
 
-  # TigerBeetle 0.17.9: a later transfer with the same id gets id_already_failed.
+  # TigerBeetle 0.18.1: a later transfer with the same id gets id_already_failed.
   @transient [
     :debit_account_not_found,
     :credit_account_not_found,

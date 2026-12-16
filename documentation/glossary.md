@@ -22,7 +22,7 @@ on the same `ledger`.
 **AccountBalance**:
 A record of an Account's four balance fields at the timestamp of the Transfer that changed
 them. TigerBeetle keeps it only for Accounts with `flags.history`.
-[TigerBeetle docs: AccountBalance (0.17.9)](https://github.com/tigerbeetle/tigerbeetle/blob/0.17.9/docs/reference/account-balance.md)
+[TigerBeetle docs: AccountBalance (0.18.1)](https://github.com/tigerbeetle/tigerbeetle/blob/0.18.1/docs/reference/account-balance.md)
 
 **id**:
 A u128 that the client supplies. It identifies an Account or a Transfer and is its
@@ -81,7 +81,7 @@ migration.
 **timestamp**:
 A u64 count of nanoseconds of cluster time. TigerBeetle sets it, unless the event is
 `imported`.
-[TigerBeetle docs: time (0.17.9)](https://github.com/tigerbeetle/tigerbeetle/blob/0.17.9/docs/coding/time.md)
+[TigerBeetle docs: time (0.18.1)](https://github.com/tigerbeetle/tigerbeetle/blob/0.18.1/docs/coding/time.md)
 
 **event**:
 One Account or Transfer inside a request.

@@ -5,8 +5,8 @@ defmodule AshTigerBeetle.Test.Replica do
 
   alias AshTigerBeetle.DevCluster
 
-  # TigerBeetle 0.16.77: the cluster release below the client release tigerbeetlex 0.17.9
-  # reports (0.16.78), so its replica answers client_release_too_high. Hashes taken from
+  # TigerBeetle 0.16.77: a cluster release below the client release tigerbeetlex reports
+  # (0.18.1), so its replica answers client_release_too_high. Hashes taken from
   # the release assets on 2026-11-27.
   @releases %{
     "0.16.77" => %{

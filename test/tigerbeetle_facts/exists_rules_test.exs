@@ -1,5 +1,5 @@
 defmodule AshTigerBeetle.Facts.ExistsRulesTest do
-  # Fact: TigerBeetle's exists rules at 0.17.9 (src/state_machine.zig, create_account_exists,
+  # Fact: TigerBeetle's exists rules at 0.18.1 (src/state_machine.zig, create_account_exists,
   # create_transfer_exists, post_or_void_pending_transfer_exists), which the lookup of a
   # chain answered `exists` copies. Each case stores an event, sends a changed retry as a
   # single event, and checks that TigerBeetle's status is the expected one AND that
@@ -10,7 +10,7 @@ defmodule AshTigerBeetle.Facts.ExistsRulesTest do
   alias AshTigerBeetle.Test.Facts
   alias TigerBeetlex.{Account, AccountFlags, Connection, ID, Transfer, TransferFlags}
 
-  @moduletag tigerbeetle_version: "0.17.9"
+  @moduletag tigerbeetle_version: "0.18.1"
   @amount_max Bitwise.bsl(1, 128) - 1
 
   setup do

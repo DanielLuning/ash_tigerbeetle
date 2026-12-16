@@ -67,7 +67,7 @@ of a chain is never reported. For a single event, TigerBeetle reports an id reus
   Transfer gives `exists_with_different_flags`. The first attempt at this library had a
   defect in this comparison. The rule for this one: read the full rule set in TigerBeetle's
   source before the comparison is written.
-- The copied rules belong to one TigerBeetle version (0.17.9). They are tests in the
+- The copied rules belong to one TigerBeetle version (0.18.1). They are tests in the
   TigerBeetle facts suite (`test/tigerbeetle_facts/`). Each change of the TigerBeetle
   version runs that suite first, reads the rules again and runs the tests that compare
   the lookup's answer with TigerBeetle's own answer. Without that check, a changed rule

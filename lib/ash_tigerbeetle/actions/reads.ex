@@ -24,7 +24,7 @@ defmodule AshTigerBeetle.Actions.Reads do
   alias AshTigerBeetle.Type.ID
   alias Ash.Error.Changes.InvalidArgument
 
-  # The most results one reply holds: TigerBeetle 0.17.9 with its default message size,
+  # The most results one reply holds: TigerBeetle 0.18.1 with its default message size,
   # the size the tigerbeetlex client is built with (a replica in its default and in its
   # development configuration answers 8189; a limit of 8190 gets too_much_data).
   @reply_max 8189
@@ -33,11 +33,11 @@ defmodule AshTigerBeetle.Actions.Reads do
   @u32 Bitwise.bsl(1, 32) - 1
   @u64 Bitwise.bsl(1, 64) - 1
 
-  # The largest timestamp bound for which TigerBeetle 0.17.9 can return a record: its
+  # The largest timestamp bound for which TigerBeetle 0.18.1 can return a record: its
   # timestamps are below 2^63, and a bound above that makes the filter always empty.
   @timestamp_max Bitwise.bsl(1, 63) - 1
 
-  # The two ids that no Account can have: TigerBeetle 0.17.9 answers a create with
+  # The two ids that no Account can have: TigerBeetle 0.18.1 answers a create with
   # id_must_not_be_zero and id_must_not_be_int_max, and a read with either id is empty.
   @id_zero <<0::128>>
   @id_max <<Bitwise.bsl(1, 128) - 1::128>>

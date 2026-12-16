@@ -2,8 +2,8 @@ defmodule AshTigerBeetle.Client.Gate do
   @moduledoc false
   # The release gate of a client: a cluster of another TigerBeetle release refuses the
   # client. A release mismatch is not an
-  # eviction: a refused client answers the release status once and `client_closed` after it,
-  # so a restart would loop. The gate blocks the client, stops the connection, and polls the
+  # eviction: a refused client answers the release status on every request, and a new
+  # client gets the same refusal, so a restart would loop. The gate blocks the client, stops the connection, and polls the
   # cluster with a new bare client until a poll gets an answer.
 
   use GenServer

@@ -62,30 +62,6 @@ Then do these steps:
 The dependency `tigerbeetlex` builds the TigerBeetle client as a native library at the
 first compile. It downloads its own Zig compiler for that, so you do not install Zig.
 
-### macOS: the first compile fails
-
-On macOS 26 with Xcode 26.4 or later, the compile of `tigerbeetlex` fails. Its Zig version
-(0.14.1) cannot link against the libraries of these Xcode versions. The error is a list of
-undefined symbols:
-
-    error: undefined symbol: __availability_version_check
-    error: undefined symbol: _abort
-    ...
-    ** (Mix) Could not compile with .../zig-aarch64-macos-0.14.1/zig (exit status: 2).
-
-After the failed compile, compile the dependency one time for each Mix environment with
-`DEVELOPER_DIR` set to a folder that does not exist:
-
-    DEVELOPER_DIR=/nonexistent mix deps.compile tigerbeetlex
-    DEVELOPER_DIR=/nonexistent MIX_ENV=test mix deps.compile tigerbeetlex
-
-After that, `mix compile` and `mix test` need no variable. Do it again when the `_build`
-folder is new or the dependency compiles again. The failure and the workaround are
-measured with Xcode 27.1 on macOS 26.7, in this sequence: `mix compile` fails, the
-command above passes, `mix compile` passes. The cause is in Zig and in tigerbeetlex, not
-in this package: see
-[tigerbeetlex issue 155](https://github.com/rbino/tigerbeetlex/issues/155).
-
 ## A resource
 
 ```elixir

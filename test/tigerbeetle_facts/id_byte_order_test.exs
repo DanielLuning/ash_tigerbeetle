@@ -1,12 +1,12 @@
 defmodule AshTigerBeetle.Facts.IdByteOrderTest do
   # Fact: the id type reverses the bytes of the u128 for tigerbeetlex, which takes
-  # little-endian 16-byte binaries. Last checked on 0.17.9.
+  # little-endian 16-byte binaries. Last checked on 0.18.1.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Test.Facts
   alias TigerBeetlex.{Account, Connection, ID}
 
-  @moduletag tigerbeetle_version: "0.17.9"
+  @moduletag tigerbeetle_version: "0.18.1"
 
   test "a tigerbeetlex id is the u128 in little-endian bytes, as TigerBeetle reads it" do
     conn = Facts.connection!()

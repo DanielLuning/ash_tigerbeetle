@@ -53,7 +53,7 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
       `id`, `amount`, `flags`, `pending_id`, `timeout` and `timestamp` cannot have a
       default (a compile error): each spec names its own. Defaults also go into a post or
       void spec, so their `ledger`, `code` and account ids must equal the pending
-      Transfer's; TigerBeetle 0.17.9 accepts equal values. A list argument takes
+      Transfer's; TigerBeetle 0.18.1 accepts equal values. A list argument takes
       no defaults (a compile error); `defaults: []` is no defaults.
 
           change create_transfers(

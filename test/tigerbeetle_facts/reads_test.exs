@@ -1,5 +1,5 @@
 defmodule AshTigerBeetle.Facts.ReadsTest do
-  # Facts about the read operations. Last checked on 0.17.9.
+  # Facts about the read operations. Last checked on 0.18.1.
   #
   #   * A read never fails because nothing matched: it answers an empty list. This is also
   #     the answer for an Account that does not exist, for an Account without the `history`
@@ -36,7 +36,7 @@ defmodule AshTigerBeetle.Facts.ReadsTest do
   alias TigerBeetlex.{Account, AccountFilter, AccountFilterFlags, AccountFlags, Connection}
   alias TigerBeetlex.{ID, QueryFilter, Transfer}
 
-  @moduletag tigerbeetle_version: "0.17.9"
+  @moduletag tigerbeetle_version: "0.18.1"
 
   @both %AccountFilterFlags{debits: true, credits: true}
 

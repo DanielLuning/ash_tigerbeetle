@@ -1,5 +1,5 @@
 defmodule AshTigerBeetle.Facts.RequestLimitTest do
-  # Facts about the size of one request. Last checked on 0.17.9.
+  # Facts about the size of one request. Last checked on 0.18.1.
   #
   #   * The limit applies to one request from the application. A request with more events
   #     gets `too_much_data` from the client, and nothing is sent. The client does not
@@ -17,7 +17,7 @@ defmodule AshTigerBeetle.Facts.RequestLimitTest do
   alias AshTigerBeetle.Test.Facts
   alias TigerBeetlex.{Account, Connection, ID, Transfer}
 
-  @moduletag tigerbeetle_version: "0.17.9"
+  @moduletag tigerbeetle_version: "0.18.1"
 
   @limit Facts.request_limit()
 

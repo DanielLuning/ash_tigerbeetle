@@ -51,8 +51,9 @@ Start the replica before `mix test`, in the same job:
 ```
 
 The task downloads the pinned TigerBeetle release for the runner, checks its SHA-256 and
-returns when the replica accepts connections. On Linux, TigerBeetle 0.17.9 uses io_uring;
-GitHub's hosted runners allow it, the default Docker seccomp profile does not.
+returns when the replica accepts connections. On Linux, the TigerBeetle 0.18.1 replica
+uses io_uring (the client uses epoll); GitHub's hosted runners allow it, the default Docker
+seccomp profile does not.
 
 ## Fresh ids, no cleanup
 
