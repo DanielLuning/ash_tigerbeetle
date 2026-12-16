@@ -223,7 +223,7 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
   end
 
   # The test replica runs with --development, which shrinks the batch size: 253 events of
-  # 128 bytes fit in one request (probe, TigerBeetle 0.17.9), not 8189.
+  # 128 bytes fit in one request (probe, TigerBeetle 0.18.1), not 8189.
   # The test config sets request_events_max to 253, the limit of the test replica.
   test "253 events go in one request; 254 go in two" do
     ledger = fresh_ledger()

@@ -13,7 +13,8 @@ defmodule AshTigerBeetle.ID do
   It wraps `TigerBeetlex.ID.generate/0`. Ids are unique and ordered by millisecond. Under
   concurrency they are not strictly increasing inside one millisecond, not even for one
   process (measured with tigerbeetlex 0.17.9 on 2026-11-26: 68 to 121 inversions in
-  3,200,000 ids with 16 processes, and none with one process).
+  3,200,000 ids with 16 processes, and none with one process; the id code of tigerbeetlex
+  0.18.1 is the same).
   """
   def generate, do: AshTigerBeetle.Type.ID.from_wire(TigerBeetlex.ID.generate())
 end
