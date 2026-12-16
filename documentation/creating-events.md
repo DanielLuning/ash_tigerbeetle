@@ -529,7 +529,7 @@ application. So you set it in the app config:
 config :ash_tigerbeetle, request_events_max: 8189
 ```
 
-Two limits are measured with TigerBeetle 0.17.9:
+Two limits are measured with TigerBeetle 0.18.1:
 
 * A replica in the default configuration takes 8189 Accounts or Transfers in one request.
   8190 get `:too_much_data`. This is the default of `request_events_max`.

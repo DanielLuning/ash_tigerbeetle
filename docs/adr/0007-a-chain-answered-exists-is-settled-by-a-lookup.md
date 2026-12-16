@@ -15,7 +15,8 @@ all or nothing.
 
 TigerBeetle checks a chain in order and stops at the first event that fails. A probe
 against 0.17.9 on 2026-11-27 showed that after the chain `[10L, 11]` is stored, these
-three requests get the same reply, `[exists, linked_event_failed]`:
+three requests get the same reply, `[exists, linked_event_failed]` (the same on 0.18.1,
+checked on 2026-12-16):
 
 | Request | What is true |
 |---|---|
