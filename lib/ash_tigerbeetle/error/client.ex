@@ -11,7 +11,8 @@ defmodule AshTigerBeetle.Error.Client do
       * a packet status from TigerBeetle: `:too_much_data`, `:client_evicted`,
         `:client_release_too_low`, `:client_release_too_high`,
         `:invalid_operation`, `:invalid_data_size`;
-      * a request error from tigerbeetlex: `:client_closed`, `:out_of_memory`;
+      * a request error from tigerbeetlex: `:client_closed` (also the answer of a request
+        that was pending when the client closed), `:out_of_memory`;
       * `:not_running` - no client was running under the name, so nothing was sent;
       * `:connection_stopped` - the client stopped while the request was pending, so the
         request may have been committed. A retry with the same ids is safe.
