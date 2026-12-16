@@ -3,6 +3,7 @@ defmodule AshTigerBeetle.DevClusterTest do
 
   alias AshTigerBeetle.DevCluster
   alias AshTigerBeetle.Test.Facts
+  alias AshTigerBeetle.Test.Replica
 
   describe "parse_address/1" do
     test "reads a bare port, a host and port, and an integer" do
@@ -165,6 +166,26 @@ defmodule AshTigerBeetle.DevClusterTest do
       assert DevCluster.status(settings) == :stopped
       assert DevCluster.stop!(settings) == :not_running
     end
+  end
+
+  # After a version change, the replica that the earlier version started still runs the
+  # binary of the earlier TigerBeetle version.
+  @tag :dev_cluster
+  @tag timeout: 120_000
+  test "stop and reset see a replica that another TigerBeetle version runs" do
+    old = Replica.start!(version: "0.16.77")
+    on_exit(fn -> Replica.stop!(old) end)
+
+    pinned = DevCluster.settings(env: :replica, data_dir: old.data_dir, addresses: [old.port])
+    refute pinned.binary == old.binary
+
+    assert {:running, _pid} = DevCluster.status(pinned)
+    assert_raise Mix.Error, ~r/Stop it first/, fn -> DevCluster.reset!(pinned) end
+    assert File.exists?(DevCluster.data_file(pinned))
+
+    assert DevCluster.stop!(pinned) == :stopped
+    assert DevCluster.status(old) == :stopped
+    refute DevCluster.port_open?(old)
   end
 
   defp free_port do

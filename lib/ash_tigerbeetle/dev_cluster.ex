@@ -471,12 +471,22 @@ defmodule AshTigerBeetle.DevCluster do
       {command, 0} ->
         command = String.trim(command)
 
-        String.starts_with?(command, settings.binary) and
-          String.ends_with?(command, data_file(settings))
+        our_binary?(settings, command) and String.ends_with?(command, data_file(settings))
 
       _ ->
         false
     end
+  end
+
+  # A replica that an earlier version of the extension started runs the binary of its own
+  # TigerBeetle version, next to ours in the same folder. After a version change it is
+  # still ours: stop must stop it, and reset must not delete its data file under it.
+  defp our_binary?(settings, command) do
+    other_versions =
+      ~r/\A#{Regex.escape(Path.dirname(settings.binary))}\/tigerbeetle-[^\s\/]+-#{Regex.escape(target!())}\s/
+
+    String.starts_with?(command, settings.binary <> " ") or
+      Regex.match?(other_versions, command)
   end
 
   defp refuse_if_running!(settings) do
