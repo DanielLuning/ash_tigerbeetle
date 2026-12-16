@@ -67,7 +67,7 @@ defmodule AshTigerBeetle.DevClusterTest do
     assert settings.cluster_id == 0
     assert settings.port_env == "TIGERBEETLE_TEST_PORT"
     assert settings.data_dir =~ ~r{_build/tigerbeetle/test\z}
-    assert settings.binary =~ ~r{_build/tigerbeetle-0\.17\.9-}
+    assert settings.binary =~ ~r{_build/tigerbeetle-0\.18\.1-}
 
     assert DevCluster.start_args(settings) ==
              [

@@ -1,11 +1,11 @@
 defmodule AshTigerBeetle.Facts.ChainsTest do
-  # Facts about linked chains and about amount 0 and AMOUNT_MAX. Last checked on 0.17.9.
+  # Facts about linked chains and about amount 0 and AMOUNT_MAX. Last checked on 0.18.1.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Test.Facts
   alias TigerBeetlex.{Account, AccountFlags, Connection, ID, Transfer, TransferFlags}
 
-  @moduletag tigerbeetle_version: "0.17.9"
+  @moduletag tigerbeetle_version: "0.18.1"
 
   setup do
     conn = Facts.connection!()

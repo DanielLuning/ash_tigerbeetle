@@ -9,7 +9,7 @@ defmodule AshTigerBeetle.Error.Client do
       for a read with a filter, it is 1.
     * `:reason` - why it failed:
       * a packet status from TigerBeetle: `:too_much_data`, `:client_evicted`,
-        `:client_release_too_low`, `:client_release_too_high`, `:client_shutdown`,
+        `:client_release_too_low`, `:client_release_too_high`,
         `:invalid_operation`, `:invalid_data_size`;
       * a request error from tigerbeetlex: `:client_closed`, `:out_of_memory`;
       * `:not_running` - no client was running under the name, so nothing was sent;

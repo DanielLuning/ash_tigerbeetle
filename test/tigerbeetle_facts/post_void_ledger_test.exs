@@ -1,5 +1,5 @@
 defmodule AshTigerBeetle.Facts.PostVoidLedgerTest do
-  # Fact: what TigerBeetle 0.17.9 does with the ledger and the code of a post or a void
+  # Fact: what TigerBeetle 0.18.1 does with the ledger and the code of a post or a void
   # Transfer. The tenant check of a resource (AshTigerBeetle.TenantCheck) rests on it:
   #
   #   * a post or void with ledger 0, code 0 and account ids 0 is created, and it takes
@@ -20,7 +20,7 @@ defmodule AshTigerBeetle.Facts.PostVoidLedgerTest do
   alias AshTigerBeetle.Test.Facts
   alias TigerBeetlex.{Connection, ID, Transfer, TransferFlags}
 
-  @moduletag tigerbeetle_version: "0.17.9"
+  @moduletag tigerbeetle_version: "0.18.1"
 
   @code 7
 

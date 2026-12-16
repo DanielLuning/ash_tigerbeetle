@@ -1,12 +1,12 @@
 defmodule AshTigerBeetle.Facts.NoReplyTest do
   # Fact: a request waits with no error and
-  # no end when no replica listens or the cluster id is wrong. Last checked on 0.17.9.
+  # no end when no replica listens or the cluster id is wrong. Last checked on 0.18.1.
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.Test.Facts
   alias TigerBeetlex.{Connection, ID}
 
-  @moduletag tigerbeetle_version: "0.17.9"
+  @moduletag tigerbeetle_version: "0.18.1"
 
   test "start_link succeeds and a request does not answer when no replica listens" do
     {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
