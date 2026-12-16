@@ -96,10 +96,12 @@ defmodule AshTigerBeetle.TemporalTest do
       ledger: ledger,
       source: source
     } do
-      moment_ago = DateTime.add(DateTime.utc_now(), -1, :second)
+      # Each as_of is taken just before its create: on a loaded machine the first create can
+      # take seconds, and a moment taken before it would fall out of the window.
+      moment_ago = fn -> DateTime.add(DateTime.utc_now(), -1, :second) end
 
-      for as_of <- [:now, moment_ago] do
-        assert {:ok, wallet} = ledger |> open(source, as_of: as_of) |> Ash.create()
+      for as_of <- [fn -> :now end, moment_ago] do
+        assert {:ok, wallet} = ledger |> open(source, as_of: as_of.()) |> Ash.create()
         assert lookup(:transfer, wallet.id).amount == 5
       end
     end
