@@ -9,7 +9,8 @@ they write no row), with the public API only.
 Read them. Each recipe is one resource in [`lib/recipes/`](lib/recipes/), short enough
 to read in one sitting, and one test file in [`test/recipes/`](test/recipes/) whose test
 names state what the recipe does. The tests check the balances, the stored amounts and
-the failing index of each chain that TigerBeetle's page states for TigerBeetle 0.17.9.
+the failing index of each chain that TigerBeetle's page states (checked on TigerBeetle
+0.18.1).
 Together they show that the extension can build every example of TigerBeetle's Coding
 section.
 
@@ -107,15 +108,9 @@ CI runs it in its own job.
 ```sh
 cd examples/recipes
 mix deps.get
-DEVELOPER_DIR=/nonexistent MIX_ENV=test mix deps.compile tigerbeetlex   # macOS only, once
 MIX_ENV=test mix ash_tigerbeetle.start --detach   # skip when a test replica already runs on :3001
 mix test
 ```
 
 The tests use the same replica port as the library tests (`TIGERBEETLE_TEST_PORT`,
 default 3001), so one running test replica serves both.
-
-On macOS, the first tigerbeetlex compile in this project failed once, also with
-`DEVELOPER_DIR=/nonexistent` (the cause is not known). After `_build/test/zig-cache` and
-`_build/test/lib/tigerbeetlex` were deleted, the same command passed. Try that when the
-compile fails.

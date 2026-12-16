@@ -187,7 +187,7 @@ about a field from `defaults` names each spec that receives it (`transfers[0]`,
   `timeout` and `timestamp` stay on each spec: a default for one of them is a compile
   error.
 * A post or void spec takes the defaults too. Its `ledger`, `code` and account ids must
-  then equal those of the pending Transfer. TigerBeetle 0.17.9 accepts equal values, also
+  then equal those of the pending Transfer. TigerBeetle 0.18.1 accepts equal values, also
   in one linked chain with the pending Transfer.
 * A list argument (`transfers: {:argument, name}`) takes no defaults: a compile error. Set
   the fields on each element. `defaults: []` is the same as no defaults.

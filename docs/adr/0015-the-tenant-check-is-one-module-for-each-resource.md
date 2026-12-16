@@ -30,7 +30,7 @@ the implementer one hook, and the hook decides. Decided on 2026-12-10.
 - **A post or a void with ledger 0 or code 0 is refused before the function runs.**
   TigerBeetle takes both from the pending Transfer, and the caller names it by id, so an event
   with 0 can post or void a pending Transfer of another tenant, and the function would see
-  ledger 0. TigerBeetle 0.17.9 accepts such an event, and rejects a post or void with a
+  ledger 0. TigerBeetle 0.18.1 accepts such an event, and rejects a post or void with a
   different non-zero ledger or code, so the refusal closes the hole when tenants share no
   ledger. The error is an input error, and its message says to write the ledger and the code of
   the pending Transfer.

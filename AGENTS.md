@@ -41,21 +41,16 @@ commit here names its ticket id. There are no GitHub issues before the first rel
 
 ## Pinned versions
 
-TigerBeetle and tigerbeetlex are pinned to 0.17.9 (design.md section 2, item 4). Do not
+TigerBeetle and tigerbeetlex are pinned to 0.18.1 (design.md section 2, item 4). Do not
 change the pin outside the move ticket (U1); a version change runs the TigerBeetle facts
 suite first.
 
 ## Building on macOS
 
-tigerbeetlex builds its NIF with Zig 0.14.1, which `build_dot_zig` downloads into
-`_build/`. On macOS 26 with Xcode 26.4 or later the link fails with undefined symbols
-(tigerbeetlex issue #155; still the case with Xcode 27.1). Each `MIX_ENV` has its own
-`_build/<env>`, so compile the dependency once for each environment:
-
-```sh
-DEVELOPER_DIR=/nonexistent mix deps.compile tigerbeetlex
-DEVELOPER_DIR=/nonexistent MIX_ENV=test mix deps.compile tigerbeetlex
-```
+tigerbeetlex 0.18.1 builds its NIF with Zig 0.16.0, which `build_dot_zig` downloads into
+`_build/`. It builds on macOS 26 with Xcode 27.1 with no workaround (checked 2026-12-16).
+The `DEVELOPER_DIR=/nonexistent` workaround of tigerbeetlex issue #155 was for Zig 0.14.1
+(tigerbeetlex 0.17.9); a branch that still pins 0.17.9 needs it.
 
 ## PostgreSQL
 
