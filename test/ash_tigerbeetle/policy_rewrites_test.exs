@@ -8,8 +8,6 @@ defmodule AshTigerBeetle.PolicyRewritesTest do
   # a check that it can decide before the write.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   alias AshTigerBeetle.Test.Ledger.{Organization, Payment}
 
   setup do

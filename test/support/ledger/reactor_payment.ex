@@ -83,6 +83,14 @@ defmodule AshTigerBeetle.Test.Ledger.Reactors do
     def run(_arguments, _context, _options), do: {:ok, :done}
   end
 
+  defmodule PaymentInputs do
+    @moduledoc false
+    # The inputs of the step :pay in each reactor: every field of the input `payment`.
+    @fields [:id, :reversal_id, :from_account_id, :to_account_id, :ledger, :amount]
+
+    def template, do: Map.new(@fields, &{&1, Reactor.Dsl.Argument.input(:payment, [&1])})
+  end
+
   defmodule Undo do
     @moduledoc false
     # A payment step with an undo that sends the reversing Transfer, then a step that fails.
@@ -95,14 +103,7 @@ defmodule AshTigerBeetle.Test.Ledger.Reactors do
     end
 
     create :pay, AshTigerBeetle.Test.Ledger.ReactorPayment, :pay do
-      inputs %{
-        id: input(:payment, [:id]),
-        reversal_id: input(:payment, [:reversal_id]),
-        from_account_id: input(:payment, [:from_account_id]),
-        to_account_id: input(:payment, [:to_account_id]),
-        ledger: input(:payment, [:ledger]),
-        amount: input(:payment, [:amount])
-      }
+      inputs AshTigerBeetle.Test.Ledger.Reactors.PaymentInputs.template()
 
       undo :always
       undo_action :reverse
@@ -116,44 +117,10 @@ defmodule AshTigerBeetle.Test.Ledger.Reactors do
     return :pay
   end
 
-  defmodule InTransaction do
-    @moduledoc false
-    # The same steps in a transaction block, with no undo.
-    use Ash.Reactor
-    input(:payment)
-    input(:fail?)
-
-    ash do
-      default_domain AshTigerBeetle.Test.Ledger
-    end
-
-    transaction :both, [AshTigerBeetle.Test.Ledger.ReactorPayment] do
-      create :pay, AshTigerBeetle.Test.Ledger.ReactorPayment, :pay do
-        inputs %{
-          id: input(:payment, [:id]),
-          reversal_id: input(:payment, [:reversal_id]),
-          from_account_id: input(:payment, [:from_account_id]),
-          to_account_id: input(:payment, [:to_account_id]),
-          ledger: input(:payment, [:ledger]),
-          amount: input(:payment, [:amount])
-        }
-      end
-
-      step :later, AshTigerBeetle.Test.Ledger.Reactors.Fail do
-        argument :fail?, input(:fail?)
-        wait_for :pay
-      end
-
-      return :pay
-    end
-
-    return :both
-  end
-
   defmodule InTransactionUndo do
     @moduledoc false
-    # The same transaction block, with an undo. `undo` is an argument of the module:
-    # `:always` or `:outside_transaction`.
+    # The same steps in a transaction block. `undo` is an argument of the module: `:never`
+    # (no undo, the default of Reactor), `:always` or `:outside_transaction`.
     defmacro __using__(undo) do
       quote do
         use Ash.Reactor
@@ -166,14 +133,7 @@ defmodule AshTigerBeetle.Test.Ledger.Reactors do
 
         transaction :both, [AshTigerBeetle.Test.Ledger.ReactorPayment] do
           create :pay, AshTigerBeetle.Test.Ledger.ReactorPayment, :pay do
-            inputs %{
-              id: input(:payment, [:id]),
-              reversal_id: input(:payment, [:reversal_id]),
-              from_account_id: input(:payment, [:from_account_id]),
-              to_account_id: input(:payment, [:to_account_id]),
-              ledger: input(:payment, [:ledger]),
-              amount: input(:payment, [:amount])
-            }
+            inputs AshTigerBeetle.Test.Ledger.Reactors.PaymentInputs.template()
 
             undo unquote(undo)
             undo_action :reverse
@@ -190,6 +150,11 @@ defmodule AshTigerBeetle.Test.Ledger.Reactors do
         return :both
       end
     end
+  end
+
+  defmodule InTransaction do
+    @moduledoc false
+    use AshTigerBeetle.Test.Ledger.Reactors.InTransactionUndo, :never
   end
 
   defmodule InTransactionUndoAlways do

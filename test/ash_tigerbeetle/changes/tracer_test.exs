@@ -3,8 +3,6 @@ defmodule AshTigerBeetle.Changes.TracerTest do
   # Transfer, through every layer once.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
   alias AshTigerBeetle.Test.Ledger.{Organization, Payment, Wallet}

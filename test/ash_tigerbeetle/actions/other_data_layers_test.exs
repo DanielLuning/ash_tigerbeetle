@@ -4,8 +4,6 @@ defmodule AshTigerBeetle.Actions.OtherDataLayersTest do
   # the ETS data layer reads its Account through the Account calculation.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   alias AshTigerBeetle.{Account, CreateAccountResult, CreateTransferResult, ID}
   alias AshTigerBeetle.Test.Ledger.{Bare, Cached}
 

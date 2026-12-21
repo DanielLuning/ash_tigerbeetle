@@ -6,7 +6,7 @@ name: CI
 #     retirement (mix hex.audit in each job): a notice that appears when no pull request is
 #     open shows in the nightly run;
 #   * the code passes the quality gate of `mix ci` (job quality): for now Dialyzer, with no
-#     warning and no ignore entry;
+#     warning and no ignore entry, and ExDNA, with no duplicated code in lib/ and test/;
 #   * the library compiles with no optional dependency (job no-optional-deps);
 #   * the newest versions of all dependencies still pass the suite (job latest-deps, each
 #     night), so a break by an upstream release shows before a user finds it. Dependabot
@@ -126,6 +126,7 @@ jobs:
       - run: mix deps.get --check-locked
       - run: mix compile --warnings-as-errors
       - run: mix dialyzer
+      - run: mix ex_dna --max-clones 0
 
   recipes:
     # The recipe demos (examples/recipes): a separate project on the public API, with

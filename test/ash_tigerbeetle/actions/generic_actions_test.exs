@@ -3,31 +3,16 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
   # list of typed structs in one request, writes no row, and returns one result for each event.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test,
-    only: [assert_tigerbeetle_calls: 2, refute_transfer: 1, assert_account: 2]
-
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   defp run(action, args) do
     Wallet |> Ash.ActionInput.for_action(action, args) |> Ash.run_action()
   end
 
-  defp transfer(ledger, from, to, amount, extra \\ []) do
-    Map.merge(
-      %{
-        id: ID.generate(),
-        debit_account_id: from,
-        credit_account_id: to,
-        amount: amount,
-        ledger: ledger,
-        code: 1
-      },
-      Map.new(extra)
-    )
-  end
+  defp transfer(ledger, from, to, amount, extra \\ []),
+    do: transfer_input(ledger, from, to, [amount: amount] ++ extra)
 
   test "creates the Transfers in one request, returns the entries, writes no row" do
     ledger = fresh_ledger()

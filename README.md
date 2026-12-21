@@ -166,5 +166,6 @@ After a change to the property suite, or to the lookup and `exists` rules, run
 that the suite fails for each; it restores the files afterwards. It is not part of CI.
 
 Before a pull request, run `mix ci`: it compiles with no warning, checks the format, runs the
-suite and runs Dialyzer, as CI does. A finding of a quality tool is fixed in the code; the
-tools have no ignore entry.
+suite, runs Dialyzer and checks for duplicated code (ExDNA), as CI does. A finding of a
+quality tool is fixed in the code. A check is narrowed only with its reason in the tool's
+configuration file (`.ex_dna.exs` leaves out the DSL sections of test resources).

@@ -6,13 +6,9 @@ defmodule AshTigerBeetle.Changes.RetryTest do
   # changes nothing.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test,
-    only: [assert_tigerbeetle_calls: 2, assert_account: 2, assert_transfer: 2]
-
   require Ash.Expr
 
   alias AshTigerBeetle.Error
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.RetryRow
 
   defp create(action, input, opts \\ []) do
@@ -154,18 +150,8 @@ defmodule AshTigerBeetle.Changes.RetryTest do
     end
 
     test "with upsert_fields [] and the comparison: as on the action", ctx do
-      # The same condition as :open_retry: every stored input, nil-safe for owner_id.
-      condition =
-        Ash.Expr.expr(
-          id == upsert_conflict(:id) and
-            account_id == upsert_conflict(:account_id) and
-            ref == upsert_conflict(:ref) and
-            ledger == upsert_conflict(:ledger) and
-            amount == upsert_conflict(:amount) and
-            note == upsert_conflict(:note) and
-            ((is_nil(owner_id) and is_nil(upsert_conflict(:owner_id))) or
-               owner_id == upsert_conflict(:owner_id))
-        )
+      # The condition of :open_retry: every stored input, nil-safe for owner_id.
+      condition = Ash.Resource.Info.action(RetryRow, :open_retry).upsert_condition
 
       opts = [upsert?: true, upsert_fields: [], upsert_condition: condition]
 

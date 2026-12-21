@@ -4,11 +4,8 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
   # content. Through the generic actions, which share the mapping with the changes.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2, refute_transfer: 1]
-
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   @amount_max Bitwise.bsl(1, 128) - 1

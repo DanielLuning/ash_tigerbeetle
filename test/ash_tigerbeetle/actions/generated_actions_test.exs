@@ -3,8 +3,6 @@ defmodule AshTigerBeetle.Actions.GeneratedActionsTest do
   # the replica: each sends its TigerBeetle operation, and a needed argument is required.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   alias AshTigerBeetle.{Account, AccountBalance, CreateAccountResult, CreateTransferResult}
   alias AshTigerBeetle.{ID, Transfer}
   alias AshTigerBeetle.Test.Ledger.Generated

@@ -1,7 +1,22 @@
 defmodule AshTigerBeetle.Type.Unsigned do
   @moduledoc false
-  # The part that `AshTigerBeetle.Type.Unsigned64` and `AshTigerBeetle.Type.Unsigned32` share: the check of
-  # a string before Ash converts it, and the two JSON schemas.
+  # The part that `AshTigerBeetle.Type.Unsigned64` and `AshTigerBeetle.Type.Unsigned32` share: the cast,
+  # the check of a string before Ash converts it, and the two JSON schemas. The amount and the
+  # name types use its check of decimal digits.
+
+  @doc """
+  The `cast_input/2` of an unsigned integer type. `cast` is the conversion of the new type
+  (its `super`); a string is checked before it and every value after it.
+  """
+  def cast_input(value, max_digits, max, cast) when is_binary(value) do
+    with :ok <- check_string(value, max_digits),
+         {:ok, value} <- cast.(value),
+         do: check_range(value, max)
+  end
+
+  def cast_input(value, _max_digits, max, cast) do
+    with {:ok, value} <- cast.(value), do: check_range(value, max)
+  end
 
   @doc """
   Checks a string from a client: decimal digits only, and no more than `max_digits`. The
@@ -44,8 +59,11 @@ defmodule AshTigerBeetle.Type.Unsigned do
     }
   end
 
-  # One pass over the binary, with no list of its bytes.
-  defp digits?(<<char, rest::binary>>) when char in ?0..?9, do: digits?(rest)
-  defp digits?(<<>>), do: true
-  defp digits?(_other), do: false
+  @doc """
+  True when the binary has only decimal digits (an empty binary is true: the callers refuse
+  it first). One pass over the binary, with no list of its bytes.
+  """
+  def digits?(<<char, rest::binary>>) when char in ?0..?9, do: digits?(rest)
+  def digits?(<<>>), do: true
+  def digits?(_other), do: false
 end

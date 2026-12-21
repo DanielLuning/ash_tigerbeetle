@@ -6,7 +6,6 @@ defmodule AshTigerBeetle.Changes.ImportedTest do
   use AshTigerBeetle.Test.DataCase, async: false
 
   alias AshTigerBeetle.Error
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   defp run(action, args),

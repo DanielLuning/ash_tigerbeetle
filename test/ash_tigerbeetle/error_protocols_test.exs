@@ -5,7 +5,6 @@ defmodule AshTigerBeetle.ErrorProtocolsTest do
   use AshTigerBeetle.Test.DataCase, async: true
 
   alias AshTigerBeetle.Error
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.{WireCheck, WirePayment, WireWallet}
   alias AshTigerBeetle.Test.{WireRouter, WireSchema}
 

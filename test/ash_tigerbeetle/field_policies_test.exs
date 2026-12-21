@@ -7,8 +7,6 @@ defmodule AshTigerBeetle.FieldPoliciesTest do
   # reads.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   require Ash.Query
 
   alias AshTigerBeetle.Test.Ledger.{AuditedGroup, AuditedHolder, AuditedWallet}
@@ -17,24 +15,10 @@ defmodule AshTigerBeetle.FieldPoliciesTest do
   @clerk %{role: :clerk}
   @partial %{role: :partial}
 
-  defp transfer!(debit, credit, ledger, amount) do
-    {:ok, [%{status: :created}]} =
-      AshTigerBeetle.Client.create_transfers([
-        %TigerBeetlex.Transfer{
-          id: AshTigerBeetle.Type.ID.to_wire(AshTigerBeetle.ID.generate()),
-          debit_account_id: AshTigerBeetle.Type.ID.to_wire(debit),
-          credit_account_id: AshTigerBeetle.Type.ID.to_wire(credit),
-          amount: amount,
-          ledger: ledger,
-          code: 1
-        }
-      ])
-  end
-
   # A wallet row with its own Account that has `credits` credited.
   defp wallet!(holder, ledger, funding, credits, opts \\ []) do
     account = account!(ledger)
-    transfer!(funding, account, ledger, credits)
+    transfer_between!(funding, account, ledger, credits)
 
     Ash.Seed.seed!(AuditedWallet, %{
       id: AshTigerBeetle.ID.generate(),

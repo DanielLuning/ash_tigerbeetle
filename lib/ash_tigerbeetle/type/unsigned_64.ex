@@ -41,15 +41,8 @@ defmodule AshTigerBeetle.Type.Unsigned64 do
                  "client reads a JSON number above 9007199254740991 with a rounding error."
 
   @impl true
-  def cast_input(value, constraints) when is_binary(value) do
-    with :ok <- Unsigned.check_string(value, @max_digits),
-         {:ok, value} <- super(value, constraints),
-         do: Unsigned.check_range(value, @max)
-  end
-
-  def cast_input(value, constraints) do
-    with {:ok, value} <- super(value, constraints), do: Unsigned.check_range(value, @max)
-  end
+  def cast_input(value, constraints),
+    do: Unsigned.cast_input(value, @max_digits, @max, &super(&1, constraints))
 
   # AshJsonApi calls these for the OpenAPI document and for the check of a request body.
   def json_schema(_constraints), do: Unsigned.read_schema(@description)

@@ -4,8 +4,6 @@ defmodule AshTigerBeetle.Actions.ReadActionsTest do
   # balance history, and the filter check before the send.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   alias AshTigerBeetle.{Account, AccountBalance, ID, Transfer, Type}
   alias AshTigerBeetle.Error.AccountNotFound
   alias AshTigerBeetle.Test.Ledger.Wallet

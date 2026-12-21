@@ -45,6 +45,8 @@ defmodule AshTigerBeetle.Type.Amount do
 
   use Ash.Type
 
+  alias AshTigerBeetle.Type.Unsigned
+
   require Ash.Expr
 
   @max Bitwise.bsl(1, 128) - 1
@@ -86,7 +88,7 @@ defmodule AshTigerBeetle.Type.Amount do
   # raises SystemLimitError for some millions of digits.
   def cast_input(value, _) when is_binary(value) do
     cond do
-      value == "" or not digits?(value) ->
+      value == "" or not Unsigned.digits?(value) ->
         {:error, message: "expected a string of decimal digits"}
 
       byte_size(value) > @max_digits ->
@@ -188,9 +190,4 @@ defmodule AshTigerBeetle.Type.Amount do
 
   defp check(int) when is_integer(int) and int >= 0 and int <= @max, do: {:ok, int}
   defp check(_), do: {:error, message: @range_message}
-
-  # One pass over the binary, with no list of its bytes.
-  defp digits?(<<char, rest::binary>>) when char in ?0..?9, do: digits?(rest)
-  defp digits?(<<>>), do: true
-  defp digits?(_other), do: false
 end
