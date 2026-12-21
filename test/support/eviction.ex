@@ -1,47 +1,55 @@
 defmodule AshTigerBeetle.Test.Facts.Eviction do
   @moduledoc false
-  # Registers `n` new client sessions, one after another, each with one request. With more
-  # than 64 (TigerBeetle's clients_max), the least recently used older sessions are evicted.
+  # Registers `n` new client sessions, each with one request. With more than 64
+  # (TigerBeetle's clients_max), the least recently used older sessions are evicted. The
+  # first request of a session takes about 0.7 s (its registration), so the sessions of one
+  # batch register at the same time: every one of them is newer than the victim.
   #
   # The shared default client of test_helper.exs is idle while the sync eviction tests run,
   # so a plain run would evict it too, and the next sync test that uses it (ImportedTest)
   # would fail. The helper therefore calls the shared client before the run and after every
-  # 10 new sessions: TigerBeetle evicts the session with the oldest reply, so the shared
-  # client stays among the newest 64. The victim of each eviction test is still evicted,
+  # batch of 35 new sessions: TigerBeetle evicts the session with the oldest reply, so the
+  # shared client stays among the newest 64. The victim of each eviction test is still evicted,
   # because it is older than the 70 new sessions and the shared client together.
 
   alias AshTigerBeetle.Test.Facts
   alias TigerBeetlex.{Connection, ID}
 
-  @keep_alive_every 10
+  @batch 35
 
   def register_sessions(n) do
     keep_shared_client_alive!()
 
-    for i <- 1..n do
-      name = :"facts_evict_#{System.unique_integer([:positive])}"
+    1..n
+    |> Enum.chunk_every(@batch)
+    |> Enum.each(fn batch ->
+      batch
+      |> Task.async_stream(&register_session/1, max_concurrency: @batch, timeout: 20_000)
+      |> Stream.run()
 
-      {:ok, sup} =
-        Connection.start_link(
-          name: name,
-          cluster_id: Facts.cluster_id(),
-          addresses: Facts.addresses()
-        )
+      keep_shared_client_alive!()
+    end)
+  end
 
-      Process.unlink(sup)
+  defp register_session(i) do
+    name = :"facts_evict_#{System.unique_integer([:positive])}"
 
-      reply =
-        Facts.reply_within(fn -> Connection.lookup_accounts(name, [ID.generate()]) end, 10_000)
+    {:ok, sup} =
+      Connection.start_link(
+        name: name,
+        cluster_id: Facts.cluster_id(),
+        addresses: Facts.addresses()
+      )
 
-      Supervisor.stop(sup)
+    Process.unlink(sup)
 
-      unless match?({:reply, {:ok, _}}, reply),
-        do: raise("session #{i} of the eviction got no reply: #{inspect(reply)}")
+    reply =
+      Facts.reply_within(fn -> Connection.lookup_accounts(name, [ID.generate()]) end, 10_000)
 
-      if rem(i, @keep_alive_every) == 0, do: keep_shared_client_alive!()
-    end
+    Supervisor.stop(sup)
 
-    :ok
+    unless match?({:reply, {:ok, _}}, reply),
+      do: raise("session #{i} of the eviction got no reply: #{inspect(reply)}")
   end
 
   defp keep_shared_client_alive! do

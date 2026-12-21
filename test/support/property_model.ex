@@ -78,6 +78,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   @zero <<0::128>>
   # A --development replica takes at most 253 events in one request.
   @lookup_chunk 200
+  @lookups {__MODULE__, :lookups}
 
   # TigerBeetle 0.18.1: a later transfer with the same id gets id_already_failed.
   @transient [
@@ -1599,7 +1600,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     {result, calls} = count_calls(fun)
 
     stored_now =
-      for e <- events, not MapSet.member?(before, e.id), raw_lookup(kind, e.id) != nil, do: e.id
+      with_lookups([{kind, events}], fn ->
+        for e <- events, not MapSet.member?(before, e.id), raw_lookup(kind, e.id) != nil, do: e.id
+      end)
 
     refused? = match?({:error, _}, result) and calls == %{} and stored_now == []
 
@@ -1808,10 +1811,12 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       end)
 
     stored_now =
-      for e <- events,
-          not stored?(:transfer, e.id),
-          raw_lookup(:transfer, e.id) != nil,
-          do: e.id
+      with_lookups([{:transfer, events}], fn ->
+        for e <- events,
+            not stored?(:transfer, e.id),
+            raw_lookup(:transfer, e.id) != nil,
+            do: e.id
+      end)
 
     cond do
       not match?({:error, %Ash.Error.Forbidden{}}, result) ->
@@ -1976,7 +1981,13 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   defp count_text(kind, events, got), do: "#{kind}: #{length(events)} events, #{got}"
 
-  defp check_each_result(kind, source, events, results, before) do
+  defp check_each_result(kind, source, events, results, before),
+    do:
+      with_lookups([{kind, events}], fn ->
+        check_results_of(kind, source, events, results, before)
+      end)
+
+  defp check_results_of(kind, source, events, results, before) do
     indexed = Enum.with_index(events)
 
     for {{e, i}, r} <- Enum.zip(indexed, results) do
@@ -2186,7 +2197,10 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       else: problem(count_text(kind, events, "entries #{inspect(entries)}"))
   end
 
-  defp check_each_entry(kind, events, entries, before) do
+  defp check_each_entry(kind, events, entries, before),
+    do: with_lookups([{kind, events}], fn -> check_entries_of(kind, events, entries, before) end)
+
+  defp check_entries_of(kind, events, entries, before) do
     for {e, entry} <- Enum.zip(events, entries) do
       if entry.id != e.id,
         do: problem("entry #{inspect(entry)} for event #{inspect(e.id)}"),
@@ -2230,14 +2244,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     failed_at = failed_request(failed_kinds, requests)
 
-    for {{kind, events}, r} <- Enum.with_index(requests) do
-      covered = if r == failed_at, do: covered_indexes(tb), else: MapSet.new()
-
-      for {e, i} <- Enum.with_index(events) do
-        refused? = failed_at == -1 or r > failed_at or MapSet.member?(covered, i)
-        after_error(shape, kind, e, MapSet.member?(before, {kind, e.id}), refused?)
-      end
-    end
+    with_lookups(requests, fn -> after_request_errors(shape, requests, tb, failed_at, before) end)
 
     remember_failures(tb, requests)
   end
@@ -2260,6 +2267,21 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       kind = error_kind(err)
       if e = at(by_kind[kind], err.index), do: remember_failure(kind, e, err.status)
     end
+  end
+
+  # Each event of each request of a failed action: refused when its request came after the
+  # failed one, or when an error covers it.
+  defp after_request_errors(shape, requests, tb, failed_at, before) do
+    for {{kind, events}, r} <- Enum.with_index(requests) do
+      covered = if r == failed_at, do: covered_indexes(tb), else: MapSet.new()
+      refused? = fn i -> failed_at == -1 or r > failed_at or MapSet.member?(covered, i) end
+      after_errors(shape, kind, events, before, refused?)
+    end
+  end
+
+  defp after_errors(shape, kind, events, before, refused?) do
+    for {e, i} <- Enum.with_index(events),
+        do: after_error(shape, kind, e, MapSet.member?(before, {kind, e.id}), refused?.(i))
   end
 
   # One event of an action that failed: stored before, part of a rolled-back row, refused
@@ -2605,11 +2627,15 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     not stored?(:transfer, e.id) and e[:debit_account_id] in s.plain and
       e[:credit_account_id] in s.plain and
-      e.debit_account_id != e.credit_account_id and e.amount > 0 and flags(e) -- [:linked] == [] and
-      e[:ledger] == s.ledger
+      e.debit_account_id != e.credit_account_id and e[:ledger] == s.ledger and plain_fields?(e)
   end
 
   defp new_valid_plain?(:account, _e), do: false
+
+  # TigerBeetle refuses a plain Transfer with a timeout on its own (a retry that changes the
+  # timeout of its first event makes one).
+  defp plain_fields?(e),
+    do: e.amount > 0 and flags(e) -- [:linked] == [] and (e[:timeout] || 0) == 0
 
   defp stored_timestamp(kind, id), do: run_state().stored[{kind, ID.to_wire(id)}].timestamp
 
@@ -2992,18 +3018,60 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   defp stored?(kind, id), do: Map.has_key?(run_state().stored, {kind, ID.to_wire(id)})
 
   defp raw_lookup(kind, id) do
-    conn = run_state().conn
+    key = {kind, ID.to_wire(id)}
 
-    reply =
-      case kind do
-        :transfer -> Connection.lookup_transfers(conn, [ID.to_wire(id)])
-        :account -> Connection.lookup_accounts(conn, [ID.to_wire(id)])
-      end
-
-    case reply do
-      {:ok, [record]} -> record
-      {:ok, []} -> nil
+    case Process.get(@lookups, %{}) do
+      %{^key => record} -> record
+      _ -> key |> elem(1) |> List.wrap() |> fetch_records(kind) |> Map.get(key)
     end
+  end
+
+  # One request for each kind, before a check: a TigerBeetle round trip costs more than the
+  # rest of a command, and nothing writes to TigerBeetle while a check runs, so raw_lookup/2
+  # answers from these records until `fun` returns. `pairs` is `[{kind, events}]`.
+  defp with_lookups(pairs, fun) do
+    outer = Process.get(@lookups)
+    known = outer || %{}
+
+    fetched =
+      pairs
+      |> Enum.map(fn {kind, events} -> {kind, new_wires(events, kind, known)} end)
+      |> Enum.reject(&match?({_kind, []}, &1))
+      |> Enum.reduce(%{}, fn {kind, wires}, acc -> Map.merge(acc, fetch_records(wires, kind)) end)
+
+    Process.put(@lookups, Map.merge(known, fetched))
+
+    try do
+      fun.()
+    after
+      if outer, do: Process.put(@lookups, outer), else: Process.delete(@lookups)
+    end
+  end
+
+  defp new_wires(events, kind, known) do
+    for e <- events, wire = ID.to_wire(e.id), not Map.has_key?(known, {kind, wire}), do: wire
+  end
+
+  # `%{{kind, wire_id} => record or nil}` for each wire id.
+  defp fetch_records(wires, kind) do
+    conn = run_state().conn
+    wires = Enum.uniq(wires)
+
+    found =
+      wires
+      |> Enum.chunk_every(@lookup_chunk)
+      |> Enum.flat_map(fn chunk ->
+        {:ok, records} =
+          case kind do
+            :transfer -> Connection.lookup_transfers(conn, chunk)
+            :account -> Connection.lookup_accounts(conn, chunk)
+          end
+
+        records
+      end)
+      |> Map.new(&{&1.id, &1})
+
+    Map.new(wires, &{{kind, &1}, found[&1]})
   end
 
   defp flags(e), do: e[:flags] || []

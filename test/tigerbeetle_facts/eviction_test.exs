@@ -15,26 +15,50 @@ defmodule AshTigerBeetle.Facts.EvictionTest do
   # default client alive (test/support/eviction.ex), so it evicts no session in use.
   use ExUnit.Case, async: false
 
-  alias AshTigerBeetle.Test.Facts
+  alias AshTigerBeetle.Test.{Facts, StderrPeer}
   alias AshTigerBeetle.Test.Facts.Eviction
   alias TigerBeetlex.{Account, Connection, ID}
 
   @moduletag tigerbeetle_version: "0.18.1"
   @moduletag timeout: 120_000
 
-  test "an evicted client answers :client_evicted for good" do
-    victim = Facts.connection!()
-    assert {:ok, []} = Connection.lookup_accounts(victim, [ID.generate()])
+  # The victim runs in a peer BEAM: its client writes the eviction to standard error, and
+  # the peer puts that line in a file.
+  @tag :tmp_dir
+  test "an evicted client answers :client_evicted for good", %{tmp_dir: dir} do
+    log = Path.join(dir, "stderr.log")
+    peer = StderrPeer.start!(log)
+    victim = :facts_eviction_victim
+
+    StderrPeer.start_process(peer, Connection, :start_link, [
+      [name: victim, cluster_id: Facts.cluster_id(), addresses: Facts.addresses()]
+    ])
+
+    lookup = fn ->
+      StderrPeer.call(peer, Connection, :lookup_accounts, [victim, [ID.generate()]])
+    end
+
+    assert {:ok, []} = lookup.()
 
     :ok = Eviction.register_sessions(70)
 
     # The same answer whether the eviction arrives with this request or with the victim's
     # own ping before it.
-    assert Connection.lookup_accounts(victim, [ID.generate()]) == {:error, :client_evicted}
-    assert Connection.lookup_accounts(victim, [ID.generate()]) == {:error, :client_evicted}
+    assert lookup.() == {:error, :client_evicted}
+    assert lookup.() == {:error, :client_evicted}
 
-    assert Connection.create_accounts(victim, [%Account{id: ID.generate(), ledger: 1, code: 1}]) ==
+    account = %Account{id: ID.generate(), ledger: 1, code: 1}
+
+    assert StderrPeer.call(peer, Connection, :create_accounts, [victim, [account]]) ==
              {:error, :client_evicted}
+
+    # The client writes the eviction once, with the reason the replica gave.
+    lines = StderrPeer.stop_and_read!(peer, log)
+
+    assert [line] = lines, "standard error of the victim:\n" <> Enum.join(lines, "\n")
+
+    assert line =~
+             ~r/^error\(client\): \d+: session evicted: reason=no_session \(cluster_release=0\.18\.1, client_release=0\.18\.1\)$/
 
     # A new client gets a new session and works.
     fresh = Facts.connection!()
