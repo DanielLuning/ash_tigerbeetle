@@ -225,7 +225,7 @@ defmodule AshTigerBeetle.TenantCheckReadsTest do
       assert {:error, %Ash.Error.Forbidden{errors: [%TenantCheck{}]}} = result
     end
 
-    test "a missing Account is not found with no read, and the function is not called", ctx do
+    test "a missing Account is not found with no read, and the function is not called" do
       args = %{account_id: ID.generate(), limit: 10, flags: [:debits, :credits]}
 
       assert {:error, %Ash.Error.Invalid{errors: [%AccountNotFound{}]}} =

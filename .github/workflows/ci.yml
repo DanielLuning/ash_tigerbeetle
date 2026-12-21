@@ -1,7 +1,8 @@
 name: CI
 
 # What this file keeps true:
-#   * the code compiles with no warnings, is formatted, and passes the suite (job test);
+#   * the code and the tests compile with no warnings, the code is formatted, and it passes
+#     the suite (job test); the benchmark and the recipes too (jobs bench-compile, recipes);
 #   * the lock files match mix.exs and list no package with a security advisory or a
 #     retirement (mix hex.audit in each job): a notice that appears when no pull request is
 #     open shows in the nightly run;
@@ -49,7 +50,7 @@ jobs:
       - run: mix hex.audit
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
-      - run: mix test
+      - run: mix test --warnings-as-errors
 
   test:
     runs-on: ubuntu-24.04
@@ -95,7 +96,7 @@ jobs:
 
       # The property suite (test/property): 50 runs on each push; 500 runs with the
       # coverage check each night (the rarest outcomes occur in about 9 to 12 of 100 runs).
-      - run: mix test
+      - run: mix test --warnings-as-errors
         env:
           PROPERTY_RUNS: ${{ github.event_name == 'schedule' && '500' || '50' }}
           PROPERTY_COVERAGE: ${{ github.event_name == 'schedule' && '1' || '0' }}
@@ -170,7 +171,7 @@ jobs:
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
       - run: mix ash_tigerbeetle.start --detach
-      - run: mix test
+      - run: mix test --warnings-as-errors
       - name: TigerBeetle log on failure
         if: failure()
         run: cat _build/tigerbeetle/test/tigerbeetle.log || true
@@ -228,7 +229,7 @@ jobs:
       - run: mix hex.audit
       - run: mix compile --warnings-as-errors
       - run: mix ash_tigerbeetle.start --detach
-      - run: mix test
+      - run: mix test --warnings-as-errors
       - name: TigerBeetle log on failure
         if: failure()
         run: cat _build/tigerbeetle/test/tigerbeetle.log || true
