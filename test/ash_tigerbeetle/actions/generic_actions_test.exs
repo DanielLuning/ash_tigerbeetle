@@ -3,8 +3,9 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
   # list of typed structs in one request, writes no row, and returns one result for each event.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  alias AshTigerBeetle.Error
+  alias AshTigerBeetle.Changes.Run
   alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
+  alias AshTigerBeetle.Error
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   defp run(action, args) do
@@ -149,7 +150,7 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
 
     result =
       assert_tigerbeetle_calls([], fn ->
-        AshTigerBeetle.Changes.Run.generic(
+        Run.generic(
           :transfer,
           # A raw map. The compile check of the argument type prevents it; the run step
           # still checks each element.
@@ -168,7 +169,7 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     input = Ash.ActionInput.for_action(Wallet, :create_payouts, %{})
 
     assert_raise ArgumentError, ~r/has no argument :transfers/, fn ->
-      AshTigerBeetle.Changes.Run.generic(:transfer, input, [])
+      Run.generic(:transfer, input, [])
     end
   end
 
@@ -190,7 +191,7 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     input = Ash.ActionInput.for_action(Wallet, :create_transfers, %{})
 
     assert {:error, [%Ash.Error.Changes.InvalidAttribute{field: :amount, path: [:transfers, 0]}]} =
-             AshTigerBeetle.Changes.Run.generic(
+             Run.generic(
                :transfer,
                %{input | arguments: %{transfers: [s]}},
                []
@@ -203,7 +204,7 @@ defmodule AshTigerBeetle.Actions.GenericActionsTest do
     input = Ash.ActionInput.for_action(Wallet, :create_transfers, %{})
 
     assert_raise ArgumentError, ~r/unknown options \[:nope\]/, fn ->
-      AshTigerBeetle.Changes.Run.generic(:transfer, input, nope: 1)
+      Run.generic(:transfer, input, nope: 1)
     end
   end
 

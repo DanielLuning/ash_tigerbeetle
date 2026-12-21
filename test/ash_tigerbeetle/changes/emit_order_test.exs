@@ -33,6 +33,8 @@ defmodule AshTigerBeetle.Changes.EmitOrderTest do
     @moduledoc false
     use Ash.Resource, domain: Domain, validate_domain_inclusion?: false
 
+    alias AshTigerBeetle.Test.DataCase
+
     signals_in do
       from Signals do
         on :paid, :seen
@@ -47,7 +49,7 @@ defmodule AshTigerBeetle.Changes.EmitOrderTest do
 
         run fn input, _context ->
           id = input.arguments.signal.id
-          send(self(), {:listener, id, AshTigerBeetle.Test.DataCase.lookup(:transfer, id)})
+          send(self(), {:listener, id, DataCase.lookup(:transfer, id)})
           if Process.get(:fail_listener), do: {:error, "listener failed"}, else: :ok
         end
       end

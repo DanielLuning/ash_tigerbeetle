@@ -42,7 +42,9 @@ defmodule AshTigerBeetle.Actions.LookupAccounts do
 
   use Ash.Resource.Actions.Implementation
 
+  alias AshTigerBeetle.Actions.Reads
+
   @impl true
   def run(input, opts, context),
-    do: AshTigerBeetle.Actions.Reads.run(:lookup_accounts, input, opts, context.tracer)
+    do: Reads.run(:lookup_accounts, input, opts, context.tracer)
 end

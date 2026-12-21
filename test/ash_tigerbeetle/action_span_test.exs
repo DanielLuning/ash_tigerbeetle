@@ -7,10 +7,11 @@ defmodule AshTigerBeetle.ActionSpanTest do
   # One test changes the app config, so the module is not async.
   use AshTigerBeetle.Test.DataCase, async: false
 
+  alias Ash.Tracer.Simple.Span
   alias AshTigerBeetle.{Client, ID}
   alias AshTigerBeetle.Test.Ledger.{Group, Holder, Wallet}
+  alias AshTigerBeetle.Test.TelemetryForward
   alias AshTigerBeetle.Type.ID, as: IDType
-  alias Ash.Tracer.Simple.Span
 
   @action [:ash_tigerbeetle, :action]
   @request [:ash_tigerbeetle, :client, :request]
@@ -28,7 +29,7 @@ defmodule AshTigerBeetle.ActionSpanTest do
     me = self()
 
     ref =
-      AshTigerBeetle.Test.TelemetryForward.attach(
+      TelemetryForward.attach(
         [@action ++ [:start], @action ++ [:stop], @request ++ [:start]],
         fn _metadata -> self() == me end
       )

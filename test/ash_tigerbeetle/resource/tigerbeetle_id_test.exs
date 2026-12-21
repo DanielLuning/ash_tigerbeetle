@@ -2,6 +2,8 @@ defmodule AshTigerBeetle.Resource.TigerBeetleIdTest do
   # The tigerbeetle_id helper in the attributes section. Compile only.
   use ExUnit.Case, async: true
 
+  alias Ash.Resource.Info
+
   defp compile(attributes, actions \\ nil) do
     name = Module.concat(__MODULE__, "R#{System.unique_integer([:positive])}")
 
@@ -38,7 +40,7 @@ defmodule AshTigerBeetle.Resource.TigerBeetleIdTest do
     name
   end
 
-  defp attribute(resource, name), do: Ash.Resource.Info.attribute(resource, name)
+  defp attribute(resource, name), do: Info.attribute(resource, name)
 
   defp without_metadata(attribute), do: %{attribute | __spark_metadata__: nil}
 
@@ -60,7 +62,7 @@ defmodule AshTigerBeetle.Resource.TigerBeetleIdTest do
     assert account_id.primary_key? == false
 
     assert attribute(resource, :id).primary_key? == true
-    assert Ash.Resource.Info.primary_key(resource) == [:id]
+    assert Info.primary_key(resource) == [:id]
   end
 
   test "the helper gives the same attribute as the hand-written form" do
@@ -183,6 +185,6 @@ defmodule AshTigerBeetle.Resource.TigerBeetleIdTest do
         end
       )
 
-    assert Ash.Resource.Info.action(resource, :open)
+    assert Info.action(resource, :open)
   end
 end

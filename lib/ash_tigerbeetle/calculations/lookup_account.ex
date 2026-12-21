@@ -107,7 +107,12 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
   @impl true
   def calculate(records, opts, context) do
     # The calculation context has no resource (nil, probe Ash 3.38.1): the records name it.
-    resource = with [%{__struct__: struct} | _] <- records, do: struct, else: (_ -> nil)
+    resource =
+      case records do
+        [%{__struct__: struct} | _] -> struct
+        _other -> nil
+      end
+
     if resource, do: Required.check!(resource, "the calculation #{inspect(__MODULE__)}")
 
     meta = %{resource: resource, action: nil, kind: :calculation, change: nil}

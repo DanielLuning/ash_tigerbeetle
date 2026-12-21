@@ -3,8 +3,8 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
   # events of a change. List order is send order, and an error names the element path.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  alias AshTigerBeetle.Error
   alias AshTigerBeetle.CreateTransferResult
+  alias AshTigerBeetle.Error
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   defp fund_many(ledger, transfers) do

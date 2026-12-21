@@ -66,7 +66,9 @@ defmodule AshTigerBeetle.Actions.QueryAccounts do
 
   use Ash.Resource.Actions.Implementation
 
+  alias AshTigerBeetle.Actions.Reads
+
   @impl true
   def run(input, opts, context),
-    do: AshTigerBeetle.Actions.Reads.run(:query_accounts, input, opts, context.tracer)
+    do: Reads.run(:query_accounts, input, opts, context.tracer)
 end

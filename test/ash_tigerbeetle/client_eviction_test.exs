@@ -7,6 +7,7 @@ defmodule AshTigerBeetle.ClientEvictionTest do
 
   alias AshTigerBeetle.Client
   alias AshTigerBeetle.Error
+  alias AshTigerBeetle.Test.Facts.Eviction
   alias TigerBeetlex.{Account, ID}
 
   @moduletag timeout: 120_000
@@ -17,7 +18,7 @@ defmodule AshTigerBeetle.ClientEvictionTest do
     assert {:ok, _} = Client.lookup_accounts([ID.generate()], name: name)
     old = GenServer.whereis(name)
 
-    :ok = AshTigerBeetle.Test.Facts.Eviction.register_sessions(70)
+    :ok = Eviction.register_sessions(70)
 
     account = %Account{id: ID.generate(), ledger: 1, code: 1}
 

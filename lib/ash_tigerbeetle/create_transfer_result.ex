@@ -1,6 +1,6 @@
 defmodule AshTigerBeetle.CreateTransferResult do
   @moduledoc """
-  The result of one stored Transfer, as an Ash typed struct, with TigerBeetle's field names
+  A result of one stored Transfer, as an Ash typed struct, with TigerBeetle's field names
   (TigerBeetle's `CreateTransferResult`, plus the event's id).
 
     * `id`: the Transfer's id, as an `AshTigerBeetle.Type.ID` value.

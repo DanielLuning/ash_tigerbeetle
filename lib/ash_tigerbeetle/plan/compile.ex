@@ -147,6 +147,20 @@ defmodule AshTigerBeetle.Plan.Compile do
 
   defp name_type_error(_kind, _field, _ash_type), do: nil
 
+  # `{:error, message}` when the attribute's type cannot supply the field, else nil.
+  defp attribute_type_error(_kind, field, :id, name, ash_type) when ash_type != Type.ID do
+    {:error,
+     "attribute #{inspect(name)} must have the type AshTigerBeetle.Type.ID " <>
+       "to supply #{field}, got: #{inspect(ash_type)}"}
+  end
+
+  defp attribute_type_error(kind, field, _type, name, ash_type) do
+    case name_type_error(kind, field, ash_type) do
+      nil -> nil
+      message -> {:error, "attribute #{inspect(name)} #{message}"}
+    end
+  end
+
   defp code_kind(:account), do: :account_code
   defp code_kind(:transfer), do: :transfer_code
 
@@ -156,6 +170,13 @@ defmodule AshTigerBeetle.Plan.Compile do
   defp compile_event(kind, spec, lookup) do
     known = fields(kind)
 
+    with :ok <- check_spec(kind, spec, known),
+         do: compile_fields(kind, spec, known, lookup)
+  end
+
+  # `:ok`, or `{:error, message}` for a spec that is not a keyword list of known fields with
+  # the sources that every event needs.
+  defp check_spec(kind, spec, known) do
     cond do
       match?({:argument, _}, spec) ->
         {:error,
@@ -180,17 +201,22 @@ defmodule AshTigerBeetle.Plan.Compile do
         {:error, "the amount field needs a source; write amount: 0 to send an amount of 0"}
 
       true ->
-        Enum.reduce_while(spec, {:ok, []}, fn {field, value}, {:ok, acc} ->
-          case compile_source(kind, field, known[field], value, lookup) do
-            {:ok, source} -> {:cont, {:ok, [{field, source} | acc]}}
-            {:error, message} -> {:halt, {:error, "#{field}: #{message}"}}
-          end
-        end)
-        |> case do
-          {:ok, event} -> {:ok, Enum.reverse(event)}
-          error -> error
-        end
+        :ok
     end
+  end
+
+  defp compile_fields(kind, spec, known, lookup) do
+    spec
+    |> Enum.reduce_while({:ok, []}, fn {field, value}, {:ok, acc} ->
+      case compile_source(kind, field, known[field], value, lookup) do
+        {:ok, source} -> {:cont, {:ok, [{field, source} | acc]}}
+        {:error, message} -> {:halt, {:error, "#{field}: #{message}"}}
+      end
+    end)
+    |> then(fn
+      {:ok, event} -> {:ok, Enum.reverse(event)}
+      error -> error
+    end)
   end
 
   defp compile_source(kind, field, type, {:attribute, name} = source, lookup)
@@ -200,18 +226,7 @@ defmodule AshTigerBeetle.Plan.Compile do
         {:error, "the resource has no attribute #{inspect(name)}"}
 
       {:ok, ash_type} ->
-        cond do
-          type == :id and ash_type != Type.ID ->
-            {:error,
-             "attribute #{inspect(name)} must have the type AshTigerBeetle.Type.ID " <>
-               "to supply #{field}, got: #{inspect(ash_type)}"}
-
-          (message = name_type_error(kind, field, ash_type)) != nil ->
-            {:error, "attribute #{inspect(name)} #{message}"}
-
-          true ->
-            {:ok, source}
-        end
+        attribute_type_error(kind, field, type, name, ash_type) || {:ok, source}
     end
   end
 

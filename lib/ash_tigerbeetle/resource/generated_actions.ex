@@ -14,12 +14,15 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
   # sets its own type or default; the other arguments of the do block come after. The
   # compile-time check of the long form then checks the result.
 
+  alias Ash.Resource.Actions.Action
+  alias Ash.Resource.Builder
+  alias Ash.Resource.Dsl
   alias AshTigerBeetle.Actions
   alias AshTigerBeetle.Actions.Reads
   alias AshTigerBeetle.Plan.Fields
 
   [ash_action] =
-    for section <- Ash.Resource.Dsl.sections(),
+    for section <- Dsl.sections(),
         section.name == :actions,
         entity <- section.entities,
         entity.name == :action,
@@ -114,7 +117,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
 
           :error ->
             {:ok, argument} =
-              Ash.Resource.Builder.build_action_argument(name, type, allow_nil?: allow_nil?)
+              Builder.build_action_argument(name, type, allow_nil?: allow_nil?)
 
             argument
         end
@@ -132,7 +135,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
           action
       end
 
-    Ash.Resource.Actions.Action.transform(%{action | arguments: generated ++ others})
+    Action.transform(%{action | arguments: generated ++ others})
   end
 
   # {name, type, allow_nil?} for each argument of an operation.

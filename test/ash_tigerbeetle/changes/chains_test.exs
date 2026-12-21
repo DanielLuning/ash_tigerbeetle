@@ -4,8 +4,8 @@ defmodule AshTigerBeetle.Changes.ChainsTest do
   # content. Through the generic actions, which share the mapping with the changes.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  alias AshTigerBeetle.Error
   alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
+  alias AshTigerBeetle.Error
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   @amount_max Bitwise.bsl(1, 128) - 1

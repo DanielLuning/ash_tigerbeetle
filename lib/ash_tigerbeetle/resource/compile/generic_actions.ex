@@ -10,8 +10,9 @@ defmodule AshTigerBeetle.Resource.Compile.GenericActions do
   # The transformer `Transformers.Compile` calls it, and the verifier of the same name warns
   # about an argument of a read that looks like a field with a typo.
 
-  alias AshTigerBeetle.{Changes, Plan}
+  alias Ash.Type.NewType
   alias AshTigerBeetle.Actions.Reads
+  alias AshTigerBeetle.{Changes, Plan}
   alias AshTigerBeetle.Resource.DslState
 
   @actions %{
@@ -79,41 +80,52 @@ defmodule AshTigerBeetle.Resource.Compile.GenericActions do
     {allowed, required} = Reads.arguments(op)
     names = Enum.map(action.arguments, & &1.name)
 
+    with :ok <- check_read_options(op, opts) do
+      cond do
+        action.returns == nil ->
+          {:error, "the action must declare a return type, for example #{example(op)}"}
+
+        (missing = required -- names) != [] ->
+          {:error,
+           "the action needs the arguments #{inspect(missing)}: without them TigerBeetle " <>
+             "returns nothing"}
+
+        true ->
+          Enum.find_value(action.arguments, :ok, &argument_type_error(&1, allowed))
+      end
+    end
+  end
+
+  defp check_read_options(op, opts) do
     cond do
       (unknown = Keyword.keys(opts) -- Reads.options(op)) != [] ->
-        {:error,
-         "unknown options #{inspect(unknown)}; " <>
-           case Reads.options(op) do
-             [] -> "the action takes no options"
-             options -> "the options are #{inspect(options)}"
-           end}
+        {:error, "unknown options #{inspect(unknown)}; " <> options_text(Reads.options(op))}
 
       Keyword.has_key?(opts, :check_empty) and not is_boolean(opts[:check_empty]) ->
         {:error, "the option :check_empty must be true or false"}
 
-      action.returns == nil ->
-        {:error, "the action must declare a return type, for example #{example(op)}"}
-
-      (missing = required -- names) != [] ->
-        {:error,
-         "the action needs the arguments #{inspect(missing)}: without them TigerBeetle " <>
-           "returns nothing"}
-
       true ->
-        Enum.find_value(action.arguments, :ok, fn argument ->
-          expected = Keyword.get(allowed, argument.name)
-
-          if expected != nil and not fits?(argument.type, expected),
-            do:
-              {:error,
-               "the argument #{inspect(argument.name)} has the type #{inspect(argument.type)}; " <>
-                 "it needs #{inspect(expected)}, an Ash.Type.NewType of it" <>
-                 if(expected == {:array, Ash.Type.Atom},
-                   do: ", or an array of an Ash.Type.Enum",
-                   else: ""
-                 )}
-        end)
+        :ok
     end
+  end
+
+  defp options_text([]), do: "the action takes no options"
+  defp options_text(options), do: "the options are #{inspect(options)}"
+
+  # `{:error, message}` when an argument with the name of a field has a type that does not
+  # fit the field, else nil.
+  defp argument_type_error(argument, allowed) do
+    expected = Keyword.get(allowed, argument.name)
+
+    if expected != nil and not fits?(argument.type, expected),
+      do:
+        {:error,
+         "the argument #{inspect(argument.name)} has the type #{inspect(argument.type)}; " <>
+           "it needs #{inspect(expected)}, an Ash.Type.NewType of it" <>
+           if(expected == {:array, Ash.Type.Atom},
+             do: ", or an array of an Ash.Type.Enum",
+             else: ""
+           )}
   end
 
   # The argument type is the field's type, a NewType of it (a typed code, for example), or
@@ -126,8 +138,8 @@ defmodule AshTigerBeetle.Resource.Compile.GenericActions do
     case Code.ensure_compiled(type) do
       {:module, type} ->
         cond do
-          Ash.Type.NewType.new_type?(type) ->
-            type |> Ash.Type.NewType.subtype_of() |> Ash.Type.get_type() |> fits?(expected)
+          NewType.new_type?(type) ->
+            type |> NewType.subtype_of() |> Ash.Type.get_type() |> fits?(expected)
 
           expected == Ash.Type.Atom ->
             Spark.implements_behaviour?(type, Ash.Type.Enum)

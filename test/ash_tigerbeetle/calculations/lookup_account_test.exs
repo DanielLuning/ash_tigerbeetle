@@ -7,6 +7,7 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
 
   require Ash.Query
 
+  alias Ash.Resource.Info
   alias AshTigerBeetle.{Account, ID}
   alias AshTigerBeetle.Calculations.LookupAccount
   alias AshTigerBeetle.Error.AccountNotFound
@@ -256,7 +257,7 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
       end)
     end
 
-    defp calculation(resource, name), do: Ash.Resource.Info.calculation(resource, name)
+    defp calculation(resource, name), do: Info.calculation(resource, name)
 
     test "the builtin gives the same calculation as the module form" do
       by_builtin =

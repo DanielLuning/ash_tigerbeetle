@@ -19,10 +19,11 @@ defmodule AshTigerBeetle.Actions.Reads do
   #     result, so with a check it looks the Account up first, checks it, and reads only if
   #     the check allows. A resource with no check sends the same requests as before.
 
+  alias Ash.Error.Changes.InvalidArgument
   alias AshTigerBeetle.{Client, Read, Tenant}
+  alias AshTigerBeetle.Error.AccountNotFound
   alias AshTigerBeetle.Resource.Required
   alias AshTigerBeetle.Type.ID
-  alias Ash.Error.Changes.InvalidArgument
 
   # The most results one reply holds: TigerBeetle 0.18.1 with its default message size,
   # the size the tigerbeetlex client is built with (a replica in its default and in its
@@ -188,21 +189,22 @@ defmodule AshTigerBeetle.Actions.Reads do
       {:ok, [account]} ->
         with :ok <- Tenant.check_records(input.resource, input.tenant, :account, [account]),
              {:ok, raw} <- fetch(:get_account_balances, filter) do
-          case Enum.map(raw, &Read.account_balance/1) do
-            [] ->
-              if Keyword.get(opts, :check_empty, true),
-                do: classify(account, account_id),
-                else: {:ok, []}
-
-            balances ->
-              {:ok, balances}
-          end
+          balances_of(account, account_id, Enum.map(raw, &Read.account_balance/1), opts)
         end
 
       error ->
         error
     end
   end
+
+  # The Account is known here, so an empty list is classified without a second lookup.
+  defp balances_of(account, account_id, [], opts) do
+    if Keyword.get(opts, :check_empty, true),
+      do: classify(account, account_id),
+      else: {:ok, []}
+  end
+
+  defp balances_of(_account, _account_id, balances, _opts), do: {:ok, balances}
 
   defp kind(op) when op in [:lookup_accounts, :query_accounts], do: :account
   defp kind(_op), do: :transfer
@@ -242,7 +244,7 @@ defmodule AshTigerBeetle.Actions.Reads do
   end
 
   defp account_not_found(account_id),
-    do: AshTigerBeetle.Error.AccountNotFound.exception(account_id: account_id, field: :account_id)
+    do: AccountNotFound.exception(account_id: account_id, field: :account_id)
 
   # An empty reply for an Account that exists: no history flag is an error, because the
   # Account has no balances to give; otherwise the history is empty.
@@ -322,48 +324,65 @@ defmodule AshTigerBeetle.Actions.Reads do
   defp value({:flags, names}, other),
     do: {:error, "must be a list of the flags #{inspect(names)}, got: #{inspect(other)}"}
 
-  defp check(filter, values) do
-    cond do
-      filter == :account and values.account_id == nil ->
-        {:error,
-         invalid(:account_id, "is required: TigerBeetle returns nothing for Account id 0", nil)}
+  # A filter that TigerBeetle would answer with nothing is refused before the request.
+  defp check(:account, values) do
+    with :ok <- check_account_id(values.account_id),
+         :ok <- check_account_flags(values.flags),
+         do: check_timestamps(values)
+  end
 
-      filter == :account and ID.to_wire(values.account_id) == @id_zero ->
+  defp check(_filter, values), do: check_timestamps(values)
+
+  defp check_account_id(nil),
+    do:
+      {:error,
+       invalid(:account_id, "is required: TigerBeetle returns nothing for Account id 0", nil)}
+
+  defp check_account_id(account_id) do
+    case ID.to_wire(account_id) do
+      @id_zero ->
         {:error,
          invalid(
            :account_id,
            "is the id 0: no Account can have it, so TigerBeetle returns nothing",
-           values.account_id
+           account_id
          )}
 
-      filter == :account and ID.to_wire(values.account_id) == @id_max ->
+      @id_max ->
         {:error,
          invalid(
            :account_id,
            "is the largest id, 2^128 - 1: no Account can have it, so TigerBeetle returns nothing",
-           values.account_id
+           account_id
          )}
 
-      filter == :account and not Enum.any?([:debits, :credits], &(&1 in values.flags)) ->
+      _other ->
+        :ok
+    end
+  end
+
+  defp check_account_flags(flags) do
+    if Enum.any?([:debits, :credits], &(&1 in flags)),
+      do: :ok,
+      else:
         {:error,
          invalid(
            :flags,
            "must hold :debits, :credits or both: TigerBeetle returns nothing without them",
-           values.flags
+           flags
          )}
-
-      values.timestamp_max != 0 and values.timestamp_min > values.timestamp_max ->
-        {:error,
-         invalid(
-           :timestamp_min,
-           "is after timestamp_max (#{values.timestamp_max}): TigerBeetle returns nothing",
-           values.timestamp_min
-         )}
-
-      true ->
-        :ok
-    end
   end
+
+  defp check_timestamps(%{timestamp_min: min, timestamp_max: max}) when max != 0 and min > max,
+    do:
+      {:error,
+       invalid(
+         :timestamp_min,
+         "is after timestamp_max (#{max}): TigerBeetle returns nothing",
+         min
+       )}
+
+  defp check_timestamps(_values), do: :ok
 
   defp invalid(field, message, value),
     do: InvalidArgument.exception(field: field, message: message, value: value)

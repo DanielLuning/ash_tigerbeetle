@@ -2,6 +2,8 @@ defmodule AshTigerBeetle.Test.DataCase do
   @moduledoc false
   use ExUnit.CaseTemplate
 
+  alias Ecto.Adapters.SQL.Sandbox
+
   using do
     quote do
       import AshTigerBeetle.Test.DataCase
@@ -22,9 +24,9 @@ defmodule AshTigerBeetle.Test.DataCase do
 
   setup tags do
     pid =
-      Ecto.Adapters.SQL.Sandbox.start_owner!(AshTigerBeetle.Test.Repo, shared: not tags[:async])
+      Sandbox.start_owner!(AshTigerBeetle.Test.Repo, shared: not tags[:async])
 
-    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
+    on_exit(fn -> Sandbox.stop_owner(pid) end)
     :ok
   end
 

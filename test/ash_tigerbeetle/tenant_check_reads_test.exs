@@ -180,7 +180,7 @@ defmodule AshTigerBeetle.TenantCheckReadsTest do
   describe "query_accounts" do
     test "gives the Accounts of the tenant and refuses a ledger outside it", ctx do
       assert {:ok, accounts} = run(:query_accounts, %{ledger: ctx.ledger, limit: 10}, "acme")
-      assert length(accounts) == 2
+      assert [_, _] = accounts
 
       ledger = ctx.ledger
       assert_received {:tenant_check, "acme", [{:account, ^ledger, _code}]}
@@ -318,7 +318,7 @@ defmodule AshTigerBeetle.TenantCheckReadsTest do
         end)
 
       assert {:ok, rows} = result
-      assert length(rows) == 2
+      assert [_, _] = rows
       assert Enum.all?(rows, &(&1.credits_posted == 5 and &1.account.ledger == ctx.ledger))
 
       # Two rows on one ledger: one call, one pair.

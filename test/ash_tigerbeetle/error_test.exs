@@ -3,6 +3,10 @@ defmodule AshTigerBeetle.ErrorTest do
 
   import AshTigerBeetle.Error, only: [fields_for_status: 2]
 
+  alias AshTigerBeetle.Error.CreateAccount
+  alias AshTigerBeetle.Error.CreateTransfer
+  alias AshTigerBeetle.Plan.Fields
+
   @transfer_statuses TigerBeetlex.CreateTransferStatus
   @account_statuses TigerBeetlex.CreateAccountStatus
 
@@ -35,18 +39,18 @@ defmodule AshTigerBeetle.ErrorTest do
 
   describe "the message of a create error" do
     test "names the operation, the index and the status" do
-      error = AshTigerBeetle.Error.CreateTransfer.exception(status: :exceeds_credits, index: 2)
+      error = CreateTransfer.exception(status: :exceeds_credits, index: 2)
       assert Exception.message(error) == "create_transfers[2]: exceeds_credits"
 
       error =
-        AshTigerBeetle.Error.CreateAccount.exception(status: :ledger_must_not_be_zero, index: 0)
+        CreateAccount.exception(status: :ledger_must_not_be_zero, index: 0)
 
       assert Exception.message(error) == "create_accounts[0]: ledger_must_not_be_zero"
     end
 
     test "gives the range of the chain for an event of a linked chain" do
       error =
-        AshTigerBeetle.Error.CreateTransfer.exception(
+        CreateTransfer.exception(
           status: :exceeds_credits,
           index: 1,
           chain: 0..2
@@ -55,7 +59,7 @@ defmodule AshTigerBeetle.ErrorTest do
       assert Exception.message(error) == "create_transfers[1] (chain 0..2): exceeds_credits"
 
       error =
-        AshTigerBeetle.Error.CreateAccount.exception(
+        CreateAccount.exception(
           status: :linked_event_failed,
           index: 0,
           chain: 0..1
@@ -65,7 +69,7 @@ defmodule AshTigerBeetle.ErrorTest do
     end
 
     test "an error built with no index still gives the operation and the status" do
-      error = AshTigerBeetle.Error.CreateTransfer.exception(status: :exceeds_credits)
+      error = CreateTransfer.exception(status: :exceeds_credits)
       assert Exception.message(error) == "create_transfers: exceeds_credits"
     end
   end
@@ -105,7 +109,7 @@ defmodule AshTigerBeetle.ErrorTest do
     for {operation, kind} <- [create_transfers: :transfer, create_accounts: :account],
         status <- statuses(operation) do
       known =
-        Keyword.keys(AshTigerBeetle.Plan.Fields.fields(kind)) ++
+        Keyword.keys(Fields.fields(kind)) ++
           [:debits_pending, :debits_posted, :credits_pending, :credits_posted]
 
       assert fields_for_status(operation, status) -- known == [], inspect({operation, status})

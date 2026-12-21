@@ -2,7 +2,9 @@ defmodule AshTigerBeetle.Type.IDTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias AshTigerBeetle.Test.Repo
   alias AshTigerBeetle.Type.ID
+  alias Ecto.Adapters.SQL.Sandbox
 
   @max Integer.pow(2, 128) - 1
 
@@ -134,7 +136,7 @@ defmodule AshTigerBeetle.Type.IDTest do
 
   describe "with Postgres" do
     setup do
-      :ok = Ecto.Adapters.SQL.Sandbox.checkout(AshTigerBeetle.Test.Repo)
+      :ok = Sandbox.checkout(Repo)
     end
 
     test "the uuid column keeps the value; its text form is the id string" do
@@ -143,7 +145,7 @@ defmodule AshTigerBeetle.Type.IDTest do
         {:ok, bytes} = Ash.Type.dump_to_native(ID, id, [])
 
         %{rows: [[text, back]]} =
-          AshTigerBeetle.Test.Repo.query!("SELECT $1::uuid::text, $1::uuid", [bytes])
+          Repo.query!("SELECT $1::uuid::text, $1::uuid", [bytes])
 
         assert text == id
         assert Ash.Type.cast_stored(ID, back, []) == {:ok, id}
@@ -157,14 +159,14 @@ defmodule AshTigerBeetle.Type.IDTest do
           AshTigerBeetle.ID.generate()
         end
 
-      AshTigerBeetle.Test.Repo.query!("CREATE TEMP TABLE ids (id uuid)")
+      Repo.query!("CREATE TEMP TABLE ids (id uuid)")
 
       for id <- Enum.shuffle(ids) do
         {:ok, bytes} = Ash.Type.dump_to_native(ID, id, [])
-        AshTigerBeetle.Test.Repo.query!("INSERT INTO ids VALUES ($1)", [bytes])
+        Repo.query!("INSERT INTO ids VALUES ($1)", [bytes])
       end
 
-      %{rows: rows} = AshTigerBeetle.Test.Repo.query!("SELECT id::text FROM ids ORDER BY id")
+      %{rows: rows} = Repo.query!("SELECT id::text FROM ids ORDER BY id")
       assert List.flatten(rows) == ids
     end
 

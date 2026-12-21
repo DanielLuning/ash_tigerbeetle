@@ -55,7 +55,8 @@ defmodule AshTigerBeetle.MixProject do
         "format --check-formatted",
         "test",
         "dialyzer",
-        "ex_dna --max-clones 0"
+        "ex_dna --max-clones 0",
+        "credo --strict"
       ]
     ]
   end
@@ -101,7 +102,10 @@ defmodule AshTigerBeetle.MixProject do
       {:burnish, "~> 0.1", only: [:dev, :test], runtime: false},
       # The quality gate of `mix ci` and of the CI job quality.
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
-      {:ex_dna, "~> 1.6", only: [:dev, :test], runtime: false}
+      {:ex_dna, "~> 1.6", only: [:dev, :test], runtime: false},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      # Credo checks for the patterns of generated code.
+      {:ex_slop, "~> 0.4", only: [:dev, :test], runtime: false}
     ]
   end
 end

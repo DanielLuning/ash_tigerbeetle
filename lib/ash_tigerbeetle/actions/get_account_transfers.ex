@@ -72,7 +72,9 @@ defmodule AshTigerBeetle.Actions.GetAccountTransfers do
 
   use Ash.Resource.Actions.Implementation
 
+  alias AshTigerBeetle.Actions.Reads
+
   @impl true
   def run(input, opts, context),
-    do: AshTigerBeetle.Actions.Reads.run(:get_account_transfers, input, opts, context.tracer)
+    do: Reads.run(:get_account_transfers, input, opts, context.tracer)
 end

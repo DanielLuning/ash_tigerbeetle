@@ -5,13 +5,14 @@ defmodule AshTigerBeetle.GateOpenTest do
 
   alias AshTigerBeetle.Client
   alias AshTigerBeetle.Client.Gate
+  alias AshTigerBeetle.Test.TelemetryForward
   alias TigerBeetlex.ID
 
   test "opens a blocked client at once, and the scheduled poll does not open it twice" do
     name = :gate_open_test
 
     ref =
-      AshTigerBeetle.Test.TelemetryForward.attach(
+      TelemetryForward.attach(
         [[:ash_tigerbeetle, :client, :unblocked], [:ash_tigerbeetle, :client, :poll]],
         &(&1.client == name)
       )

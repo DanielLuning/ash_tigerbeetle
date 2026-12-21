@@ -1,6 +1,8 @@
 defmodule AshTigerBeetle.ResourceTest do
   use ExUnit.Case, async: true
 
+  alias Ash.Resource.Info
+
   defp compile(body) do
     name = Module.concat(__MODULE__, "R#{System.unique_integer([:positive])}")
 
@@ -1468,7 +1470,7 @@ defmodule AshTigerBeetle.ResourceTest do
     defp compiled_events(body) do
       {{:module, module, _, _}, _} = compile(body)
 
-      for action <- Ash.Resource.Info.actions(module),
+      for action <- Info.actions(module),
           %Ash.Resource.Change{change: {_, opts}} <- Map.get(action, :changes, []),
           {:ok, plan} <- [AshTigerBeetle.Plan.fetch(opts)],
           into: %{},
@@ -1604,7 +1606,7 @@ defmodule AshTigerBeetle.ResourceTest do
   describe "result metadata on the action" do
     defp metadata(module, action) do
       module
-      |> Ash.Resource.Info.action(action)
+      |> Info.action(action)
       |> Map.fetch!(:metadata)
       |> Map.new(&{&1.name, &1})
     end
@@ -1676,7 +1678,7 @@ defmodule AshTigerBeetle.ResourceTest do
       {{:module, module, _, _}, _} = compile(body)
 
       assert [%{name: :tigerbeetle_transfers, type: {:array, Ash.Type.Map}, description: "mine"}] =
-               Ash.Resource.Info.action(module, :c).metadata
+               Info.action(module, :c).metadata
     end
 
     test "actions without the changes and the generic actions declare nothing" do
@@ -1696,7 +1698,7 @@ defmodule AshTigerBeetle.ResourceTest do
       {{:module, module, _, _}, _} = compile(body)
 
       for action <- [:read, :plain, :g] do
-        assert Map.get(Ash.Resource.Info.action(module, action), :metadata, []) == []
+        assert Map.get(Info.action(module, action), :metadata, []) == []
       end
     end
   end

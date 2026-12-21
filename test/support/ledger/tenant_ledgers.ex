@@ -21,16 +21,17 @@ defmodule AshTigerBeetle.Test.Ledger.TenantLedgers do
         :not_ok
 
       _other ->
-        case Process.get({__MODULE__, tenant}) do
-          nil ->
-            {:error, "the tenant #{inspect(tenant)} has no ledgers"}
+        check_ledgers(Process.get({__MODULE__, tenant}), tenant, pairs)
+    end
+  end
 
-          ledgers ->
-            case Enum.reject(pairs, fn {_kind, ledger, _code} -> ledger in ledgers end) do
-              [] -> :ok
-              outside -> {:error, "not a ledger of the tenant: #{inspect(outside)}"}
-            end
-        end
+  defp check_ledgers(nil, tenant, _pairs),
+    do: {:error, "the tenant #{inspect(tenant)} has no ledgers"}
+
+  defp check_ledgers(ledgers, _tenant, pairs) do
+    case Enum.reject(pairs, fn {_kind, ledger, _code} -> ledger in ledgers end) do
+      [] -> :ok
+      outside -> {:error, "not a ledger of the tenant: #{inspect(outside)}"}
     end
   end
 end

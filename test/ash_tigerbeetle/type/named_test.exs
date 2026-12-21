@@ -5,6 +5,7 @@ defmodule AshTigerBeetle.Type.NamedTest do
 
   alias AshTigerBeetle.Test.Ledger.NamedRow
   alias AshTigerBeetle.Test.Names.{AccountCode, Ledger, TransferCode}
+  alias AshTigerBeetle.Test.Repo
 
   require Ash.Query
 
@@ -224,7 +225,7 @@ defmodule AshTigerBeetle.Type.NamedTest do
 
     defp stored(id) do
       %{rows: [[ledger]]} =
-        AshTigerBeetle.Test.Repo.query!("SELECT ledger FROM named_rows WHERE id = $1", [
+        Repo.query!("SELECT ledger FROM named_rows WHERE id = $1", [
           Ecto.UUID.dump!(id)
         ])
 

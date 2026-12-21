@@ -15,6 +15,7 @@ defmodule AshTigerBeetle.Resource.Compile.RowChanges do
   # The transformer `Transformers.Compile` calls it, and the verifier of the same name
   # warns about the specs that it accepts.
 
+  alias Ash.Resource.Builder
   alias AshTigerBeetle.{Chain, Changes, Plan}
   alias AshTigerBeetle.Resource.DslState
   alias Spark.Dsl.Transformer
@@ -107,44 +108,52 @@ defmodule AshTigerBeetle.Resource.Compile.RowChanges do
   def compile_action(dsl, resource, action) do
     changes = Map.get(action, :changes, [])
 
-    cond do
-      not Enum.any?(changes, &ours?/1) ->
-        {:ok, action}
+    if Enum.any?(changes, &ours?/1) do
+      with :ok <- check_row_action(dsl, action),
+           {:ok, compiled} <- compile_changes(dsl, action, changes) do
+        check_transfer_changes(resource, action, compiled)
+      else
+        {:error, message} -> {:error, DslState.action_error(resource, action, message)}
+      end
+    else
+      {:ok, action}
+    end
+  end
 
+  # `:ok` when the action can hold changes of the extension, else `{:error, message}`.
+  defp check_row_action(dsl, action) do
+    cond do
       # First: the data layer decides whether the action can write a row at all.
       Transformer.get_persisted(dsl, :data_layer) != AshPostgres.DataLayer ->
-        {:error, DslState.action_error(resource, action, data_layer_message(dsl))}
+        {:error, data_layer_message(dsl)}
 
       action.type == :destroy ->
-        {:error, DslState.action_error(resource, action, @destroy_message)}
+        {:error, @destroy_message}
 
       action.type not in [:create, :update] ->
         {:error,
-         DslState.action_error(
-           resource,
-           action,
-           "AshTigerBeetle changes go in create and update actions, not in #{action.type} actions"
-         )}
+         "AshTigerBeetle changes go in create and update actions, not in #{action.type} actions"}
 
       Map.get(action, :transaction?) == false ->
-        {:error, DslState.action_error(resource, action, @no_transaction_message)}
+        {:error, @no_transaction_message}
 
       true ->
-        changes
-        |> Enum.reduce_while({:ok, []}, fn change, {:ok, acc} ->
-          case compile_change(dsl, action, change) do
-            {:ok, change} ->
-              {:cont, {:ok, [change | acc]}}
-
-            {:error, message} ->
-              {:halt, {:error, DslState.action_error(resource, action, message)}}
-          end
-        end)
-        |> case do
-          {:ok, compiled} -> check_transfer_changes(resource, action, Enum.reverse(compiled))
-          error -> error
-        end
+        :ok
     end
+  end
+
+  defp compile_changes(dsl, action, changes) do
+    changes
+    |> Enum.reduce_while({:ok, []}, fn change, {:ok, acc} ->
+      case compile_change(dsl, action, change) do
+        {:ok, change} -> {:cont, {:ok, [change | acc]}}
+        {:error, message} -> {:halt, {:error, message}}
+      end
+    end)
+    |> then(fn
+      {:ok, compiled} -> {:ok, Enum.reverse(compiled)}
+      error -> error
+    end)
   end
 
   # No hidden partial state (AshTigerBeetle.Chain): one Transfer change for each action,
@@ -160,7 +169,7 @@ defmodule AshTigerBeetle.Resource.Compile.RowChanges do
       Enum.count(changes, &match?(%Ash.Resource.Change{change: {Changes.CreateAccounts, _}}, &1))
 
     cond do
-      length(plans) > 1 ->
+      match?([_, _ | _], plans) ->
         {:error,
          DslState.action_error(
            resource,
@@ -270,7 +279,7 @@ defmodule AshTigerBeetle.Resource.Compile.RowChanges do
       for kind <- kinds, Changes.Run.metadata_key(kind) not in declared do
         # Fixed arguments: the build cannot fail.
         {:ok, metadata} =
-          Ash.Resource.Builder.build_action_metadata(
+          Builder.build_action_metadata(
             Changes.Run.metadata_key(kind),
             {:array, @results[kind]},
             description: @metadata_descriptions[kind]

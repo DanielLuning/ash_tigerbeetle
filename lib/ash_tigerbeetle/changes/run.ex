@@ -5,6 +5,10 @@ defmodule AshTigerBeetle.Changes.Run do
   # statuses. It also holds the run step of the two generic create actions, which split
   # their list into requests of the configured size.
 
+  alias Ash.Error.Changes.InvalidArgument
+  alias Ash.Error.Changes.InvalidChanges
+  alias Ash.Resource.Info
+  alias AshTigerBeetle.Changes.Results
   alias AshTigerBeetle.{Client, Error, Plan}
   alias AshTigerBeetle.Resource.Required
 
@@ -46,7 +50,7 @@ defmodule AshTigerBeetle.Changes.Run do
   yet), and in the `after_action` hook, before the request, where the `as_of` is final.
   """
   def check_write_time(changeset, change, phase) do
-    if Ash.Resource.Info.temporal?(changeset.resource) and
+    if Info.temporal?(changeset.resource) and
          not at_now?(changeset.as_of, changeset.context, phase) do
       {:error, Error.DatedWrite.exception(change: change, as_of: changeset.as_of)}
     else
@@ -203,7 +207,7 @@ defmodule AshTigerBeetle.Changes.Run do
          {:ok, chunks} <- chunks(kind, name, events) do
       case request_chunks(kind, chunks) do
         {:ok, results} ->
-          AshTigerBeetle.Changes.Results.per_event(kind, events, results)
+          Results.per_event(kind, events, results)
 
         {:error, error, answered_events, answered_results} ->
           {:error, with_answered(error, kind, answered_events, answered_results)}
@@ -215,7 +219,7 @@ defmodule AshTigerBeetle.Changes.Run do
   # answered before it. A chain never spans two requests, so those results are complete. If
   # their mapping needs a lookup that fails, the error has no results.
   defp with_answered(%Error.Client{} = error, kind, events, results) do
-    case AshTigerBeetle.Changes.Results.per_event(kind, events, results) do
+    case Results.per_event(kind, events, results) do
       {:ok, entries} -> %{error | results: entries}
       {:error, _} -> error
     end
@@ -255,8 +259,8 @@ defmodule AshTigerBeetle.Changes.Run do
 
       {:error,
        if(plan.list,
-         do: Ash.Error.Changes.InvalidArgument.exception(field: plan.list, message: message),
-         else: Ash.Error.Changes.InvalidChanges.exception(message: message)
+         do: InvalidArgument.exception(field: plan.list, message: message),
+         else: InvalidChanges.exception(message: message)
        )}
     end
   end
@@ -270,7 +274,7 @@ defmodule AshTigerBeetle.Changes.Run do
 
       {:error, first..last//1} ->
         {:error,
-         Ash.Error.Changes.InvalidArgument.exception(
+         InvalidArgument.exception(
            field: name,
            message:
              "the linked chain of elements #{first}..#{last} has #{last - first + 1} " <>
@@ -313,7 +317,7 @@ defmodule AshTigerBeetle.Changes.Run do
   # result entries or errors.
   defp send_events(kind, events) do
     with {:ok, results} <- request_unless_empty(kind, Enum.map(events, &elem(&1, 0))) do
-      AshTigerBeetle.Changes.Results.map(kind, events, results)
+      Results.map(kind, events, results)
     end
   end
 

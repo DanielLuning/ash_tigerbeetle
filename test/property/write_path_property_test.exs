@@ -11,6 +11,7 @@ defmodule AshTigerBeetle.Property.WritePathTest do
   import PropCheck.StateM, only: [commands: 1, run_commands: 2, command_names: 1]
 
   alias AshTigerBeetle.Test.{Facts, PropertyModel}
+  alias Ecto.Adapters.SQL.Sandbox
 
   @moduletag :property
   @moduletag timeout: :infinity
@@ -24,7 +25,7 @@ defmodule AshTigerBeetle.Property.WritePathTest do
       forall cmds <- commands(PropertyModel) do
         PropertyModel.reset(conn)
         # checkin is synchronous, so the next run can check out at once.
-        :ok = Ecto.Adapters.SQL.Sandbox.checkout(AshTigerBeetle.Test.Repo)
+        :ok = Sandbox.checkout(AshTigerBeetle.Test.Repo)
 
         {history, result, problems} =
           try do
@@ -37,7 +38,7 @@ defmodule AshTigerBeetle.Property.WritePathTest do
 
             {history, result, problems}
           after
-            Ecto.Adapters.SQL.Sandbox.checkin(AshTigerBeetle.Test.Repo)
+            Sandbox.checkin(AshTigerBeetle.Test.Repo)
           end
 
         outcomes = PropertyModel.run_state().outcomes

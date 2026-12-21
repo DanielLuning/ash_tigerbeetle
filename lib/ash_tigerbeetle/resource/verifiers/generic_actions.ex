@@ -7,6 +7,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.GenericActions do
 
   use Spark.Dsl.Verifier
 
+  alias AshTigerBeetle.Actions.Reads
   alias Spark.Dsl.Verifier
 
   @impl true
@@ -26,9 +27,9 @@ defmodule AshTigerBeetle.Resource.Verifiers.GenericActions do
   # with a typo: the same name when letter case and underscores are ignored. The run step
   # does not read such an argument, so the field stays 0, which is no filter.
   def read_argument_warnings(%{type: :action, run: {module, _opts}, arguments: arguments}) do
-    case Map.fetch(AshTigerBeetle.Actions.Reads.operations(), module) do
+    case Map.fetch(Reads.operations(), module) do
       {:ok, op} ->
-        {allowed, _required} = AshTigerBeetle.Actions.Reads.arguments(op)
+        {allowed, _required} = Reads.arguments(op)
         fields = Keyword.keys(allowed)
 
         for %{name: name} <- arguments,

@@ -15,6 +15,8 @@ defmodule AshTigerBeetle.Type.Named do
   # The table of a type is built once, when the type compiles, and passed to the functions
   # of this module, so the generated code stays small and the logic is in one place.
 
+  # The generated code calls this module by its alias, which the quote expands here.
+  alias __MODULE__
   alias AshTigerBeetle.Type.Unsigned
 
   @kinds %{
@@ -33,7 +35,7 @@ defmodule AshTigerBeetle.Type.Named do
     quote bind_quoted: [opts: opts] do
       use Ash.Type
 
-      @tb_table AshTigerBeetle.Type.Named.table!(__MODULE__, opts)
+      @tb_table Named.table!(__MODULE__, opts)
 
       @doc "The names and integers of this type, as `[name: integer]`, in the declared order."
       def mappings, do: @tb_table.values
@@ -49,7 +51,7 @@ defmodule AshTigerBeetle.Type.Named do
       An unknown name or an integer out of range gives `:error`.
       """
       def fetch_integer(name_or_integer),
-        do: AshTigerBeetle.Type.Named.fetch_integer(name_or_integer, @tb_table)
+        do: Named.fetch_integer(name_or_integer, @tb_table)
 
       @doc """
       The integer of a name, or of an integer in range. Raises `ArgumentError` for an unknown
@@ -60,10 +62,10 @@ defmodule AshTigerBeetle.Type.Named do
           create_accounts(accounts: [[id: {:attribute, :id}, ledger: #{inspect(__MODULE__)}.integer!(:name)]])
       """
       def integer!(name_or_integer),
-        do: AshTigerBeetle.Type.Named.integer!(name_or_integer, __MODULE__, @tb_table)
+        do: Named.integer!(name_or_integer, __MODULE__, @tb_table)
 
       @doc "The name of an integer, or the integer itself when it has no name."
-      def from_integer(integer), do: AshTigerBeetle.Type.Named.from_integer(integer, @tb_table)
+      def from_integer(integer), do: Named.from_integer(integer, @tb_table)
 
       @impl Ash.Type
       def storage_type(_constraints), do: :integer
@@ -73,28 +75,28 @@ defmodule AshTigerBeetle.Type.Named do
       def migration_type(_constraints), do: @tb_table.migration_type
 
       @impl Ash.Type
-      def generator(_constraints), do: AshTigerBeetle.Type.Named.generator(@tb_table)
+      def generator(_constraints), do: Named.generator(@tb_table)
 
       @impl Ash.Type
       def cast_input(value, _constraints),
-        do: AshTigerBeetle.Type.Named.cast_input(value, @tb_table)
+        do: Named.cast_input(value, @tb_table)
 
       @impl Ash.Type
       def cast_stored(value, _constraints),
-        do: AshTigerBeetle.Type.Named.cast_stored(value, @tb_table)
+        do: Named.cast_stored(value, @tb_table)
 
       @impl Ash.Type
       def dump_to_native(value, _constraints),
-        do: AshTigerBeetle.Type.Named.dump_to_native(value, @tb_table)
+        do: Named.dump_to_native(value, @tb_table)
 
       # A literal is cast as usual; an expression passes as it is, for the database.
       @impl Ash.Type
       def cast_atomic(value, _constraints),
-        do: AshTigerBeetle.Type.Named.cast_atomic(value, @tb_table)
+        do: Named.cast_atomic(value, @tb_table)
 
       # AshJsonApi calls this for the OpenAPI schema and for the check of a request body: the
       # names as a string enum, an integer in range, or the string of an integer.
-      def json_schema(_constraints), do: AshTigerBeetle.Type.Named.json_schema(@tb_table)
+      def json_schema(_constraints), do: Named.json_schema(@tb_table)
 
       # The wire form in GraphQL is a string, for a name and for an integer.
       def graphql_type(_constraints), do: :string
@@ -111,41 +113,17 @@ defmodule AshTigerBeetle.Type.Named do
     kind = Keyword.fetch!(opts, :kind)
     {label, max} = Map.fetch!(@kinds, kind)
 
-    case Keyword.keys(opts) -- [:kind, :values] do
-      [] -> :ok
-      unknown -> invalid!(module, "unknown option(s) #{inspect(unknown)}; the option is :values")
-    end
-
+    check_options!(module, opts)
     values = Keyword.get(opts, :values)
-
-    if not (is_list(values) and values != [] and Enum.all?(values, &pair?/1)),
-      do:
-        invalid!(
-          module,
-          "the option :values must be a non-empty list of name: integer pairs, " <>
-            "for example values: [deposit: 1], got: #{inspect(values)}"
-        )
+    check_values!(module, values)
 
     names = Keyword.keys(values)
     integers = Keyword.values(values)
 
     Enum.each(names, &check_name!(module, &1))
-
-    if (twice = names -- Enum.uniq(names)) != [],
-      do: invalid!(module, "the name #{inspect(hd(twice))} is given more than once")
-
-    Enum.each(integers, fn integer ->
-      if integer < 1 or integer > max,
-        do:
-          invalid!(
-            module,
-            "#{integer} is out of range for the #{label}: it must be from 1 to #{max} " <>
-              "(0 is not a value, because TigerBeetle reads 0 as not set)"
-          )
-    end)
-
-    if (twice = integers -- Enum.uniq(integers)) != [],
-      do: invalid!(module, "the integer #{hd(twice)} has more than one name")
+    check_unique!(module, names, &"the name #{inspect(&1)} is given more than once")
+    Enum.each(integers, &check_range!(module, &1, label, max))
+    check_unique!(module, integers, &"the integer #{&1} has more than one name")
 
     %{
       kind: kind,
@@ -187,6 +165,41 @@ defmodule AshTigerBeetle.Type.Named do
 
   defp invalid!(module, message),
     do: raise(ArgumentError, "#{inspect(module)}: " <> message)
+
+  defp check_options!(module, opts) do
+    case Keyword.keys(opts) -- [:kind, :values] do
+      [] -> :ok
+      unknown -> invalid!(module, "unknown option(s) #{inspect(unknown)}; the option is :values")
+    end
+  end
+
+  defp check_values!(module, values) do
+    if not (is_list(values) and values != [] and Enum.all?(values, &pair?/1)),
+      do:
+        invalid!(
+          module,
+          "the option :values must be a non-empty list of name: integer pairs, " <>
+            "for example values: [deposit: 1], got: #{inspect(values)}"
+        )
+  end
+
+  # `message` gets the first value that is in the list more than once.
+  defp check_unique!(module, list, message) do
+    case list -- Enum.uniq(list) do
+      [] -> :ok
+      [twice | _] -> invalid!(module, message.(twice))
+    end
+  end
+
+  defp check_range!(module, integer, label, max) do
+    if integer < 1 or integer > max,
+      do:
+        invalid!(
+          module,
+          "#{integer} is out of range for the #{label}: it must be from 1 to #{max} " <>
+            "(0 is not a value, because TigerBeetle reads 0 as not set)"
+        )
+  end
 
   @doc false
   def fetch_integer(name, table) when is_atom(name), do: Map.fetch(table.by_name, name)

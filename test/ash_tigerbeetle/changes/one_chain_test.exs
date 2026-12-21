@@ -16,6 +16,8 @@ defmodule AshTigerBeetle.Changes.OneChainTest.TemplateWallet do
     data_layer: AshPostgres.DataLayer,
     extensions: [AshTigerBeetle.Resource]
 
+  alias AshTigerBeetle.Test.Ledger.Wallet
+
   postgres do
     table "wallets"
     repo AshTigerBeetle.Test.Repo
@@ -50,7 +52,7 @@ defmodule AshTigerBeetle.Changes.OneChainTest.TemplateWallet do
       change {AshTigerBeetle.Changes.CreateTransfers,
               transfers: [
                 [
-                  id: &AshTigerBeetle.Test.Ledger.Wallet.first_id/2,
+                  id: &Wallet.first_id/2,
                   debit_account_id: {:argument, :from_account_id},
                   credit_account_id: {:argument, :to_account_id},
                   amount: 1,
@@ -59,7 +61,7 @@ defmodule AshTigerBeetle.Changes.OneChainTest.TemplateWallet do
                   flags: context(:first_flags)
                 ],
                 [
-                  id: &AshTigerBeetle.Test.Ledger.Wallet.second_id/2,
+                  id: &Wallet.second_id/2,
                   debit_account_id: {:argument, :from_account_id},
                   credit_account_id: {:argument, :to_account_id},
                   amount: 1,
@@ -138,7 +140,7 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
                  fund_many(ctx.ledger, chain)
                end)
 
-      assert length(wallet.__metadata__.tigerbeetle_transfers) == 2
+      assert [_, _] = wallet.__metadata__.tigerbeetle_transfers
     end
 
     test "a refused event in the chain fails the whole chain: nothing stored, the row rolls back",

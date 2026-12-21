@@ -6,6 +6,7 @@ defmodule AshTigerBeetle.ClientReleaseTest do
   alias AshTigerBeetle.Client
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.Test.Replica
+  alias AshTigerBeetle.Test.TelemetryForward
   alias TigerBeetlex.ID
 
   @moduletag timeout: 180_000
@@ -17,7 +18,7 @@ defmodule AshTigerBeetle.ClientReleaseTest do
     name = :client_release_test
 
     ref =
-      AshTigerBeetle.Test.TelemetryForward.attach(
+      TelemetryForward.attach(
         [[:ash_tigerbeetle, :client, :blocked], [:ash_tigerbeetle, :client, :unblocked]],
         &(&1.client == name)
       )
