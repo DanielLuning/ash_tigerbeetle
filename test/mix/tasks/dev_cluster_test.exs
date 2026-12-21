@@ -76,7 +76,12 @@ defmodule AshTigerBeetle.DevClusterTest do
     assert settings.env == :test
     assert settings.cluster_id == 0
     assert settings.port_env == "TIGERBEETLE_TEST_PORT"
-    assert settings.data_dir =~ ~r{_build/tigerbeetle/test\z}
+    assert settings.data_dir_env == "TIGERBEETLE_TEST_DATA_DIR"
+    build_root = Path.dirname(Mix.Project.build_path())
+
+    assert settings.data_dir ==
+             DevCluster.data_dir(:test, build_root, System.get_env("TIGERBEETLE_TEST_DATA_DIR"))
+
     assert settings.binary =~ ~r{_build/tigerbeetle-0\.18\.1-}
 
     assert DevCluster.start_args(settings) ==
@@ -86,6 +91,16 @@ defmodule AshTigerBeetle.DevClusterTest do
                "--development",
                Path.join(settings.data_dir, "0_0.tigerbeetle")
              ]
+  end
+
+  test "data_dir/3 takes the value of the variable, else a directory in _build" do
+    assert DevCluster.data_dir(:test, "/b", nil) == "/b/tigerbeetle/test"
+    assert DevCluster.data_dir(:test, "/b", "") == "/b/tigerbeetle/test"
+
+    assert DevCluster.data_dir(:test, "/b", "/Volumes/tigerbeetle_test") ==
+             "/Volumes/tigerbeetle_test"
+
+    assert DevCluster.settings(env: :dev).data_dir_env == nil
   end
 
   describe "a replica on its own port and data directory" do

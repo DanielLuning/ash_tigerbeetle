@@ -56,6 +56,9 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
+      # The test replica keeps its data file in memory (tmpfs): a request does not wait
+      # for a disk sync.
+      TIGERBEETLE_TEST_DATA_DIR: /dev/shm/tigerbeetle_test
     services:
       postgres:
         image: postgres:18
@@ -104,7 +107,7 @@ jobs:
 
       - name: TigerBeetle log on failure
         if: failure()
-        run: cat _build/tigerbeetle/test/tigerbeetle.log || true
+        run: cat "$TIGERBEETLE_TEST_DATA_DIR/tigerbeetle.log" || true
 
   quality:
     # The quality gate of `mix ci`, without the suite (the job test runs it): each warning is
@@ -140,6 +143,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
+      TIGERBEETLE_TEST_DATA_DIR: /dev/shm/tigerbeetle_test
     defaults:
       run:
         working-directory: examples/recipes
@@ -174,7 +178,7 @@ jobs:
       - run: mix test --warnings-as-errors
       - name: TigerBeetle log on failure
         if: failure()
-        run: cat _build/tigerbeetle/test/tigerbeetle.log || true
+        run: cat "$TIGERBEETLE_TEST_DATA_DIR/tigerbeetle.log" || true
 
   no-optional-deps:
     # A user who does not list ex_money (or another optional dependency) must still get a
@@ -206,6 +210,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
+      TIGERBEETLE_TEST_DATA_DIR: /dev/shm/tigerbeetle_test
     services:
       postgres:
         image: postgres:18
@@ -232,4 +237,4 @@ jobs:
       - run: mix test --warnings-as-errors
       - name: TigerBeetle log on failure
         if: failure()
-        run: cat _build/tigerbeetle/test/tigerbeetle.log || true
+        run: cat "$TIGERBEETLE_TEST_DATA_DIR/tigerbeetle.log" || true

@@ -15,6 +15,9 @@ defmodule AshTigerBeetle.DevCluster do
   }
 
   @port_env %{dev: "TIGERBEETLE_DEV_PORT", test: "TIGERBEETLE_TEST_PORT"}
+  # Only the test replica: it starts empty at each start, so its data file can live in
+  # memory (a RAM disk), where a request does not wait for a disk sync.
+  @data_dir_env %{test: "TIGERBEETLE_TEST_DATA_DIR"}
   @data_file "0_0.tigerbeetle"
   @ready_timeout_ms 30_000
   @port_release_ms 5_000
@@ -48,9 +51,10 @@ defmodule AshTigerBeetle.DevCluster do
       host: host,
       port: port,
       port_env: Map.get(@port_env, env),
+      data_dir_env: Map.get(@data_dir_env, env),
       data_dir:
         Keyword.get_lazy(opts, :data_dir, fn ->
-          Path.join([build_root, "tigerbeetle", to_string(env)])
+          data_dir(env, build_root, env_value(Map.get(@data_dir_env, env)))
         end),
       binary:
         Keyword.get_lazy(opts, :binary, fn ->
@@ -58,6 +62,18 @@ defmodule AshTigerBeetle.DevCluster do
         end)
     }
   end
+
+  @doc """
+  The data directory of an environment: `value` (the value of its data directory variable,
+  or nil) when it is set, else `_build/tigerbeetle/<env>`.
+  """
+  def data_dir(env, build_root, value) when value in [nil, ""],
+    do: Path.join([build_root, "tigerbeetle", to_string(env)])
+
+  def data_dir(_env, _build_root, value), do: value
+
+  defp env_value(nil), do: nil
+  defp env_value(name), do: System.get_env(name)
 
   defp config!(key) do
     case Application.fetch_env(:ash_tigerbeetle, key) do
@@ -257,7 +273,7 @@ defmodule AshTigerBeetle.DevCluster do
 
   # Test reformats at each start, so each test run starts empty; dev keeps its data.
   defp format!(settings, binary) do
-    File.mkdir_p!(settings.data_dir)
+    make_data_dir!(settings)
     file = data_file(settings)
     if settings.env == :test, do: File.rm(file)
 
@@ -277,6 +293,24 @@ defmodule AshTigerBeetle.DevCluster do
         {_, 0} -> :ok
         {out, code} -> Mix.raise("tigerbeetle format failed (exit #{code}):\n#{out}")
       end
+    end
+  end
+
+  defp make_data_dir!(settings) do
+    case File.mkdir_p(settings.data_dir) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        hint =
+          if settings.data_dir_env && System.get_env(settings.data_dir_env) not in [nil, ""],
+            do: " #{settings.data_dir_env} names it: is its volume (the RAM disk) mounted?",
+            else: ""
+
+        Mix.raise(
+          "Cannot make the data directory #{settings.data_dir} (#{:file.format_error(reason)})." <>
+            hint
+        )
     end
   end
 
