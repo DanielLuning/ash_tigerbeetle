@@ -71,8 +71,8 @@ defmodule Bench.Podman do
 
   @doc "Bytes free for container storage, and bytes of free memory, where containers run."
   def host_resources do
-    mem = "info" |> List.wrap() |> Kernel.++(["--format", "{{.Host.MemFree}}"]) |> cmd!()
-    root = "info" |> List.wrap() |> Kernel.++(["--format", "{{.Store.GraphRoot}}"]) |> cmd!()
+    mem = cmd!(["info", "--format", "{{.Host.MemFree}}"])
+    root = cmd!(["info", "--format", "{{.Store.GraphRoot}}"])
 
     df = ["df", "-B1", "--output=avail", root]
 

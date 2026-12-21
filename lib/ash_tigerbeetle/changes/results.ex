@@ -233,13 +233,16 @@ defmodule AshTigerBeetle.Changes.Results do
         # Not stored: the event was checked by no one and is proved not created.
         :linked_event_failed
 
-      {:ok, record} when kind == :account ->
-        Exists.account(input, record)
-
       {:ok, record} ->
-        pending = if post_or_void?(input), do: Map.get(stored, input.pending_id)
-        Exists.transfer(input, record, pending)
+        compare_stored(kind, input, record, stored)
     end
+  end
+
+  defp compare_stored(:account, input, record, _stored), do: Exists.account(input, record)
+
+  defp compare_stored(:transfer, input, record, stored) do
+    pending = if post_or_void?(input), do: Map.get(stored, input.pending_id)
+    Exists.transfer(input, record, pending)
   end
 
   defp post_or_void?(%TigerBeetlex.Transfer{flags: flags}),

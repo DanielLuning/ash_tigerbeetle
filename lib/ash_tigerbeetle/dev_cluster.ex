@@ -130,6 +130,16 @@ defmodule AshTigerBeetle.DevCluster do
     """)
   end
 
+  @doc "Refuses any option or argument: for the tasks that take none."
+  def no_arguments!(args) do
+    case OptionParser.parse!(args, strict: []) do
+      {[], []} -> :ok
+      {[], extra} -> Mix.raise("unexpected arguments #{inspect(extra)}; the task takes none")
+    end
+  end
+
+  @runner_names %{"native" => :native, "podman" => :podman, "docker" => :docker}
+
   @doc """
   Checks the runner from `--runner` or `config :ash_tigerbeetle, :dev_cluster, runner: ...`.
   Only `:native` exists so far; the `:podman` and `:docker` runners are not built
@@ -143,8 +153,9 @@ defmodule AshTigerBeetle.DevCluster do
           |> Application.get_env(:dev_cluster, [])
           |> Keyword.get(:runner, :native)
 
+        # A name from the command line becomes an atom only when it is a runner.
         text ->
-          String.to_atom(text)
+          Map.get(@runner_names, text, text)
       end
 
     case runner do
@@ -315,13 +326,15 @@ defmodule AshTigerBeetle.DevCluster do
   """
 
   defp start_foreground!(settings, binary) do
+    pid_file = pid_file(settings)
+
     port =
       Port.open({:spawn_executable, System.find_executable("sh")}, [
         :binary,
         :exit_status,
         :stderr_to_stdout,
         args: ["-c", @foreground_wrapper, binary | start_args(settings)],
-        env: [{~c"PID_FILE", String.to_charlist(pid_file(settings))}]
+        env: [{~c"PID_FILE", String.to_charlist(pid_file)}]
       ])
 
     Mix.shell().info(
@@ -332,7 +345,7 @@ defmodule AshTigerBeetle.DevCluster do
     try do
       stream_until_exit(port)
     after
-      File.rm(pid_file(settings))
+      File.rm(pid_file)
     end
   end
 

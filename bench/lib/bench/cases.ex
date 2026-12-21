@@ -78,7 +78,7 @@ defmodule Bench.Cases do
 
   defp single_create(ledger) do
     {a, b} = accounts!(ledger)
-    params = %{amount: 1, ledger: ledger, debit_account_id: a, credit_account_id: b}
+    params = payment_params(ledger, a, b)
 
     %Case{
       name: "single create",
@@ -88,18 +88,15 @@ defmodule Bench.Cases do
         :raw -> raw_structs(1, ledger, a, b)
         _ -> params
       end,
-      variants: %{
-        with: &create(:pay, &1),
-        without: &create(:pay_without, &1),
-        raw: &Client.create_transfers/1
-      },
+      variants:
+        variants(&create(:pay, &1), &create(:pay_without, &1), &Client.create_transfers/1),
       round_teardown: &truncate/0
     }
   end
 
   defp single_update(ledger) do
     {a, b} = accounts!(ledger)
-    params = %{amount: 1, ledger: ledger, debit_account_id: a, credit_account_id: b}
+    params = payment_params(ledger, a, b)
 
     %Case{
       name: "single update",
@@ -113,11 +110,12 @@ defmodule Bench.Cases do
           {:ok, payment} = create(:pay_without, params)
           {payment, %{transfer_id: ID.generate()}}
       end,
-      variants: %{
-        with: fn {payment, args} -> update(payment, :repay, args) end,
-        without: fn {payment, args} -> update(payment, :repay_without, args) end,
-        raw: &Client.create_transfers/1
-      },
+      variants:
+        variants(
+          fn {payment, args} -> update(payment, :repay, args) end,
+          fn {payment, args} -> update(payment, :repay_without, args) end,
+          &Client.create_transfers/1
+        ),
       round_teardown: &truncate/0
     }
   end
@@ -133,11 +131,12 @@ defmodule Bench.Cases do
         :raw -> raw_structs(n, ledger, a, b)
         _ -> %{transfers: transfer_maps(n, ledger, a, b)}
       end,
-      variants: %{
-        with: &run_action(Payment, :create_transfers, &1),
-        without: &run_action(Payment, :create_transfers_without, &1),
-        raw: &Client.create_transfers/1
-      }
+      variants:
+        variants(
+          &run_action(Payment, :create_transfers, &1),
+          &run_action(Payment, :create_transfers_without, &1),
+          &Client.create_transfers/1
+        )
     }
   end
 
@@ -153,18 +152,19 @@ defmodule Bench.Cases do
         :raw -> raw_structs(n, ledger, a, b)
         _ -> %{transfers: transfer_maps(n, ledger, a, b)}
       end,
-      variants: %{
-        with: &run_action(Guarded, :create_transfers, &1, actor: actor),
-        without: &run_action(Guarded, :create_transfers_without, &1, actor: actor),
-        raw: &Client.create_transfers/1
-      }
+      variants:
+        variants(
+          &run_action(Guarded, :create_transfers, &1, actor: actor),
+          &run_action(Guarded, :create_transfers_without, &1, actor: actor),
+          &Client.create_transfers/1
+        )
     }
   end
 
   defp concurrent(c, pool, ledger) do
     {a, b} = accounts!(ledger)
     table = :ets.new(:"bench_ts_#{ledger}", [:public, :bag])
-    params = %{amount: 1, ledger: ledger, debit_account_id: a, credit_account_id: b}
+    params = payment_params(ledger, a, b)
 
     %Case{
       name: "concurrent single creates, C=#{c}, pool=#{pool}",
@@ -212,11 +212,12 @@ defmodule Bench.Cases do
         :raw -> raw_structs(n, ledger, a, b) |> link(chain) |> Enum.chunk_every(per_request)
         _ -> %{transfers: transfer_maps(n, ledger, a, b) |> link(chain)}
       end,
-      variants: %{
-        with: &run_action(Payment, :create_transfers, &1),
-        without: &run_action(Payment, :create_transfers_without, &1),
-        raw: &raw_requests(&1, fn chunk -> Client.create_transfers(chunk) end)
-      },
+      variants:
+        variants(
+          &run_action(Payment, :create_transfers, &1),
+          &run_action(Payment, :create_transfers_without, &1),
+          &raw_requests(&1, fn chunk -> Client.create_transfers(chunk) end)
+        ),
       extra: fn ->
         input = %{transfers: transfer_maps(n, ledger, a, b) |> link(chain)}
         %{requests: requests(fn -> run_action(Payment, :create_transfers, input) end)}
@@ -244,9 +245,13 @@ defmodule Bench.Cases do
   defp raw_requests(chunks, send) do
     Enum.reduce_while(chunks, {:ok, []}, fn chunk, {:ok, acc} ->
       case send.(chunk) do
-        {:ok, results} -> {:cont, {:ok, acc ++ results}}
+        {:ok, results} -> {:cont, {:ok, [results | acc]}}
         error -> {:halt, error}
       end
+    end)
+    |> then(fn
+      {:ok, acc} -> {:ok, acc |> Enum.reverse() |> Enum.concat()}
+      error -> error
     end)
   end
 
@@ -388,11 +393,12 @@ defmodule Bench.Cases do
       n: n,
       notes: ["read; no target"],
       setup: fn _variant -> args end,
-      variants: %{
-        with: fn args -> run_action(Holder, action, args) |> returned!(n) end,
-        without: &run_action(Holder, :"#{action}_without", &1),
-        raw: fn _args -> raw.() |> returned!(n) end
-      },
+      variants:
+        variants(
+          fn args -> run_action(Holder, action, args) |> returned!(n) end,
+          &run_action(Holder, :"#{action}_without", &1),
+          fn _args -> raw.() |> returned!(n) end
+        ),
       extra:
         if(opts[:requests?],
           do: fn -> %{requests: requests(fn -> run_action(Holder, action, args) end)} end
@@ -414,11 +420,12 @@ defmodule Bench.Cases do
       n: n,
       notes: ["read of #{n} rows from the database in each variant but raw; no target"],
       setup: fn _variant -> nil end,
-      variants: %{
-        with: fn _ -> read.(load) |> returned!(n) end,
-        without: fn _ -> read.(fake_load) |> returned!(n) end,
-        raw: fn _ -> Client.lookup_accounts(wires) |> returned!(n) end
-      },
+      variants:
+        variants(
+          fn _ -> read.(load) |> returned!(n) end,
+          fn _ -> read.(fake_load) |> returned!(n) end,
+          fn _ -> Client.lookup_accounts(wires) |> returned!(n) end
+        ),
       extra: fn -> %{requests: requests(fn -> read.(load) end)} end
     }
   end
@@ -488,33 +495,38 @@ defmodule Bench.Cases do
     {a, b}
   end
 
-  defp transfer_maps(n, ledger, a, b) do
-    for _ <- 1..n do
-      %{
-        id: ID.generate(),
-        debit_account_id: a,
-        credit_account_id: b,
-        amount: 1,
-        ledger: ledger,
-        code: 1
-      }
-    end
-  end
+  defp transfer_maps(n, ledger, a, b),
+    do: for(_ <- 1..n, do: transfer_fields(ID.generate(), a, b, ledger))
 
   defp raw_structs(n, ledger, a, b) do
     {wa, wb} = {TypeID.to_wire(a), TypeID.to_wire(b)}
 
-    for _ <- 1..n do
-      %TigerBeetlex.Transfer{
-        id: TypeID.to_wire(ID.generate()),
-        debit_account_id: wa,
-        credit_account_id: wb,
-        amount: 1,
-        ledger: ledger,
-        code: 1
-      }
-    end
+    for _ <- 1..n,
+        do:
+          struct!(
+            TigerBeetlex.Transfer,
+            transfer_fields(TypeID.to_wire(ID.generate()), wa, wb, ledger)
+          )
   end
+
+  # A Transfer of amount 1 and code 1, as a map: the same fields for the extension's input
+  # and for the raw client struct.
+  defp transfer_fields(id, debit, credit, ledger),
+    do: %{
+      id: id,
+      debit_account_id: debit,
+      credit_account_id: credit,
+      amount: 1,
+      ledger: ledger,
+      code: 1
+    }
+
+  # The input of the :pay actions: a Transfer of amount 1.
+  defp payment_params(ledger, a, b),
+    do: %{amount: 1, ledger: ledger, debit_account_id: a, credit_account_id: b}
+
+  # The three ways a case sends its events: with the extension, without it, and raw.
+  defp variants(with, without, raw), do: %{with: with, without: without, raw: raw}
 
   defp truncate, do: Bench.Repo.query!("TRUNCATE payments")
 
@@ -564,11 +576,7 @@ defmodule Bench.Cases do
         n: 1,
         notes: ["smoke case, not a design case"],
         setup: fn _variant -> [id] end,
-        variants: %{
-          with: &Client.lookup_accounts/1,
-          without: fn _ -> :ok end,
-          raw: &Client.lookup_accounts/1
-        }
+        variants: variants(&Client.lookup_accounts/1, fn _ -> :ok end, &Client.lookup_accounts/1)
       }
     ]
   end

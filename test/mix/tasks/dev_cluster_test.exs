@@ -55,6 +55,15 @@ defmodule AshTigerBeetle.DevClusterTest do
     end
   end
 
+  test "no_arguments!/1 refuses an option and an argument" do
+    assert DevCluster.no_arguments!([]) == :ok
+    assert_raise OptionParser.ParseError, fn -> DevCluster.no_arguments!(["--force"]) end
+
+    assert_raise Mix.Error, ~r/unexpected arguments \["now"\]/, fn ->
+      DevCluster.no_arguments!(["now"])
+    end
+  end
+
   test "check_runner!/1 accepts only :native so far" do
     assert DevCluster.check_runner!(nil) == :native
     assert DevCluster.check_runner!("native") == :native

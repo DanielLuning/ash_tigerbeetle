@@ -115,7 +115,7 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
 
     if resource, do: Required.check!(resource, "the calculation #{inspect(__MODULE__)}")
 
-    meta = %{resource: resource, action: nil, kind: :calculation, change: nil}
+    meta = AshTigerBeetle.Telemetry.meta(resource, nil, :calculation)
 
     AshTigerBeetle.Telemetry.action_span(meta, context.tracer, fn ->
       accounts(records, opts, resource, context.tenant)

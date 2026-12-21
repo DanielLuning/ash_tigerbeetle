@@ -29,6 +29,8 @@ defmodule Bench.Preflight do
           not Map.has_key?(c.labels, Podman.label()),
           do: c.name
 
+    names = Enum.join(others, ", ")
+
     problems =
       Enum.reject(
         [
@@ -37,15 +39,15 @@ defmodule Bench.Preflight do
           mem < min_mem &&
             "only #{gib(mem)} GiB free memory where containers run; the bench needs " <>
               "#{gib(min_mem)} GiB",
-          length(others) >= 2 &&
-            "#{length(others)} other TigerBeetle replicas run (#{Enum.join(others, ", ")}); " <>
+          match?([_, _ | _], others) &&
+            "#{length(others)} other TigerBeetle replicas run (#{names}); " <>
               "stop them yourself, the bench does not"
         ],
         &(!&1)
       )
 
     if problems != [] do
-      raise "bench preflight failed:\n  * " <> Enum.join(problems, "\n  * ")
+      raise Enum.join(["bench preflight failed:" | problems], "\n  * ")
     end
 
     notes =

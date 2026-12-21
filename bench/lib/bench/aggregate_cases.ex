@@ -58,12 +58,14 @@ defmodule Bench.AggregateCases do
 
     total = fn {:ok, groups}, field ->
       if length(groups) != count, do: raise("read #{length(groups)} Groups, not #{count}")
-      groups |> Enum.map(&Map.fetch!(&1, field)) |> Enum.sum() |> check!(expected)
+      groups |> Enum.sum_by(&Map.fetch!(&1, field)) |> check!(expected)
     end
 
+    rows = length(wires)
+
     aggregate_case(
-      "tigerbeetle_sum on each of #{count} Groups, #{length(wires)} rows",
-      length(wires),
+      "tigerbeetle_sum on each of #{count} Groups, #{rows} rows",
+      rows,
       fn -> read.(:tb_sum) |> total.(:tb_sum) end,
       fn -> read.(:sql_sum) |> total.(:sql_sum) end,
       wires
@@ -74,9 +76,11 @@ defmodule Bench.AggregateCases do
     %{region: region, expected: expected, wires: wires} = data.path
     read = fn load -> Region |> Ash.Query.filter(id == ^region) |> read_one(load) end
 
+    rows = length(wires)
+
     aggregate_case(
-      "tigerbeetle_sum over a path of two steps, #{length(wires)} rows",
-      length(wires),
+      "tigerbeetle_sum over a path of two steps, #{rows} rows",
+      rows,
       fn -> read.(:tb_sum) |> value!(:tb_sum, expected) end,
       fn -> read.(:sql_sum) |> value!(:sql_sum, expected) end,
       wires
@@ -167,11 +171,8 @@ defmodule Bench.AggregateCases do
     words = Map.values(peaks)
     mb = fn w -> Float.round(w * :erlang.system_info(:wordsize) / 1_048_576, 1) end
 
-    %{
-      largest: mb.(Enum.max(words, fn -> 0 end)),
-      all: mb.(Enum.sum(words)),
-      processes: length(words)
-    }
+    {largest, all} = Enum.reduce(words, {0, 0}, fn w, {top, sum} -> {max(top, w), sum + w} end)
+    %{largest: mb.(largest), all: mb.(all), processes: length(words)}
   end
 
   defp trace_loop(peaks) do
@@ -223,9 +224,10 @@ defmodule Bench.AggregateCases do
       |> Enum.chunk_every(@full)
       |> send_all(&Client.create_accounts/1)
 
+    accounts = Enum.zip(ids, deposits)
+
     {:ok, _} =
-      ids
-      |> Enum.zip(deposits)
+      accounts
       |> Enum.reject(fn {_id, amount} -> amount == 0 end)
       |> Enum.map(fn {id, amount} ->
         %TigerBeetlex.Transfer{
@@ -240,8 +242,6 @@ defmodule Bench.AggregateCases do
       |> Enum.chunk_every(@full)
       |> send_all(&Client.create_transfers/1)
 
-    accounts = Enum.zip(ids, deposits)
-
     groups =
       Map.new([1_000, 10_000, 50_000], fn n ->
         group = insert_group!(nil)
@@ -250,11 +250,8 @@ defmodule Bench.AggregateCases do
         {n, summary(rows) |> Map.put(:id, group)}
       end)
 
-    %{
-      groups: groups,
-      many: region_of!(Enum.take(accounts, 10_000), 1_000),
-      path: region_of!(Enum.take(accounts, 10_000), 100)
-    }
+    region_rows = Enum.take(accounts, 10_000)
+    %{groups: groups, many: region_of!(region_rows, 1_000), path: region_of!(region_rows, 100)}
   end
 
   # A Region with `count` Groups that share the rows evenly.
@@ -271,7 +268,7 @@ defmodule Bench.AggregateCases do
 
   defp summary(rows) do
     %{
-      expected: rows |> Enum.map(&elem(&1, 1)) |> Enum.sum(),
+      expected: Enum.sum_by(rows, &elem(&1, 1)),
       positive: Enum.count(rows, fn {_id, amount} -> amount > 0 end),
       wires: Enum.map(rows, fn {id, _} -> TypeID.to_wire(id) end)
     }

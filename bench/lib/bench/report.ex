@@ -59,7 +59,9 @@ defmodule Bench.Report do
         "* #{a.name}: run 1 #{inspect(a.extra)}; run 2 #{inspect(b.extra)}"
       end
 
-    if lines == [], do: "", else: @extras_head <> Enum.join(lines, "\n")
+    if lines == [],
+      do: "",
+      else: IO.iodata_to_binary([@extras_head | Enum.intersperse(lines, "\n")])
   end
 
   defp order_text(:agree), do: "the two runs agree (cases with overlapping ranges count as tied)"

@@ -78,6 +78,7 @@ defmodule Bench.Env do
       {out, _} -> "unknown (#{String.trim(out)})"
     end
   rescue
-    _ -> "unknown"
+    # System.cmd/3 raises ErlangError (:enoent) when the command is not installed.
+    _ in ErlangError -> "unknown"
   end
 end

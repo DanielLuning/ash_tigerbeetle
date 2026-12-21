@@ -19,7 +19,7 @@ defmodule AshTigerBeetle.Resource.Transformers.Compile do
   alias Spark.Dsl.Transformer
 
   @impl true
-  def after?(module), do: String.starts_with?(inspect(module), "Ash.Resource.Transformers.")
+  def after?(module), do: match?(["Ash", "Resource", "Transformers" | _], Module.split(module))
 
   @impl true
   def transform(dsl) do

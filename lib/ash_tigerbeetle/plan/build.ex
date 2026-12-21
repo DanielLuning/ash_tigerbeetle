@@ -38,10 +38,8 @@ defmodule AshTigerBeetle.Plan.Build do
     # event was measured as garbage at a large count).
     sources = Map.new(known, fn {field, _type} -> {field, field} end)
 
-    {events, errors} =
-      (items || [])
-      |> Enum.with_index()
-      |> Enum.reduce({[], []}, fn {item, index}, {events, errors} ->
+    {events, errors, _count} =
+      Enum.reduce(items || [], {[], [], 0}, fn item, {events, errors, index} ->
         path = [name, index]
 
         {values, errs} =
@@ -50,7 +48,7 @@ defmodule AshTigerBeetle.Plan.Build do
             else: {%{}, [not_a_struct_error(struct_type, item, path)]}
 
         event = {struct!(struct_module(kind), values), sources, path}
-        {[event | events], Enum.reverse(errs) ++ errors}
+        {[event | events], Enum.reverse(errs, errors), index + 1}
       end)
 
     case errors do
@@ -103,7 +101,7 @@ defmodule AshTigerBeetle.Plan.Build do
     {events, errors} =
       Enum.reduce(plan_events, {[], []}, fn event, {events, errors} ->
         {struct, sources, errs} = build_event(kind, known, event, changeset, record)
-        {[{struct, sources, []} | events], errs ++ errors}
+        {[{struct, sources, []} | events], Enum.reverse(errs, errors)}
       end)
 
     case errors do
@@ -112,7 +110,7 @@ defmodule AshTigerBeetle.Plan.Build do
     end
   end
 
-  # One event of a static plan: `{struct, sources, errors}`.
+  # One event of a static plan: `{struct, sources, errors}`, the errors in reverse order.
   defp build_event(kind, known, event, changeset, record) do
     {values, sources, errs} =
       Enum.reduce(event, {%{}, %{}, []}, fn {field, source}, {values, sources, errs} ->
@@ -125,28 +123,31 @@ defmodule AshTigerBeetle.Plan.Build do
         end
       end)
 
-    {struct!(struct_module(kind), values), sources, Enum.reverse(errs)}
+    {struct!(struct_module(kind), values), sources, errs}
   end
 
   # The value of one field of an event, read from its source and converted for TigerBeetle.
   defp event_value(kind, type, field, source, changeset, record) do
-    case value(source, changeset, record, field) do
-      # An amount source that gives nil is an error, not 0: TigerBeetle accepts amount 0.
-      {:ok, nil} when kind == :transfer and field == :amount ->
-        {:error, input_error(source, field, "has no value; give 0 to send an amount of 0")}
+    source
+    |> value(changeset, record, field)
+    |> converted_value(kind, type, field, source, changeset)
+  end
 
-      {:ok, raw} ->
-        with {:ok, raw} <- name_to_integer(raw, field, source, changeset),
-             {:ok, converted} <- convert(kind, type, raw) do
-          {:ok, converted}
-        else
-          {:error, message} -> {:error, input_error(source, field, message)}
-        end
+  # An amount source that gives nil is an error, not 0: TigerBeetle accepts amount 0.
+  defp converted_value({:ok, nil}, :transfer, _type, :amount, source, _changeset),
+    do: {:error, input_error(source, :amount, "has no value; give 0 to send an amount of 0")}
 
-      {:error, error} ->
-        {:error, error}
+  defp converted_value({:ok, raw}, kind, type, field, source, changeset) do
+    with {:ok, raw} <- name_to_integer(raw, field, source, changeset),
+         {:ok, converted} <- convert(kind, type, raw) do
+      {:ok, converted}
+    else
+      {:error, message} -> {:error, input_error(source, field, message)}
     end
   end
+
+  defp converted_value({:error, error}, _kind, _type, _field, _source, _changeset),
+    do: {:error, error}
 
   # An attribute or an argument that has a name type holds a name (`:eur`), and the type gives
   # the integer. This runs only for an atom, so an integer costs nothing. A name from a

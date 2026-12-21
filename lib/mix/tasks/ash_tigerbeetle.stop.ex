@@ -18,7 +18,7 @@ defmodule Mix.Tasks.AshTigerbeetle.Stop do
 
   @impl Mix.Task
   def run(args) do
-    {_opts, _} = OptionParser.parse!(args, strict: [])
+    DevCluster.no_arguments!(args)
     DevCluster.refuse_windows!()
     Mix.Task.run("app.config")
     DevCluster.stop!(DevCluster.settings())

@@ -435,10 +435,12 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
   defp kind_value(kind, rows, opts) when kind in [:avg, :sum, :min, :max] do
     case rows |> values(opts) |> Enum.reject(&is_nil/1) |> uniq(opts) do
       [] -> nil
-      list when kind == :avg -> average(list)
-      list -> fold(kind, list)
+      list -> reduce_values(kind, list)
     end
   end
+
+  defp reduce_values(:avg, list), do: average(list)
+  defp reduce_values(kind, list), do: fold(kind, list)
 
   defp values(rows, opts), do: Enum.map(rows, &field_value(&1, opts[:field]))
 

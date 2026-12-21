@@ -140,7 +140,7 @@ defmodule AshTigerBeetle.Actions.Reads do
   def run(op, input, opts, tracer) do
     Required.check!(input.resource, "the generic action #{inspect(@modules[op])}")
 
-    meta = %{resource: input.resource, action: input.action.name, kind: :read, change: nil}
+    meta = AshTigerBeetle.Telemetry.meta(input.resource, input.action.name, :read)
     AshTigerBeetle.Telemetry.action_span(meta, tracer, fn -> read(op, input, opts) end)
   end
 
