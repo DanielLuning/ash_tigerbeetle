@@ -109,20 +109,25 @@ defmodule AshTigerBeetle.DevCluster do
     end
   end
 
-  def target({:win32, _}, _arch) do
-    Mix.raise("""
-    mix ash_tigerbeetle.start, stop and reset do not run on Windows.
-    Start TigerBeetle by hand; the testing guide gives the commands.
-    """)
-  end
+  def target({:win32, _}, _arch), do: raise_on_windows!()
 
   def target(os, arch),
     do: Mix.raise("no TigerBeetle #{@version} release for #{inspect(os)} #{arch}")
 
   @doc "Refuses on Windows before any other work: the tasks do not support Windows."
   def refuse_windows! do
-    with {:win32, _} <- :os.type(), do: target({:win32, nil}, nil)
-    :ok
+    case :os.type() do
+      {:win32, _} -> raise_on_windows!()
+      _other -> :ok
+    end
+  end
+
+  @spec raise_on_windows!() :: no_return()
+  defp raise_on_windows! do
+    Mix.raise("""
+    mix ash_tigerbeetle.start, stop and reset do not run on Windows.
+    Start TigerBeetle by hand; the testing guide gives the commands.
+    """)
   end
 
   @doc """

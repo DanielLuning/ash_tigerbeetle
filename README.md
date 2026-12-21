@@ -164,3 +164,7 @@ so an application that depends on `ash_tigerbeetle` does not get them.
 After a change to the property suite, or to the lookup and `exists` rules, run
 `test/property/break_check.sh`. It plants known breaks in `lib/` one at a time and checks
 that the suite fails for each; it restores the files afterwards. It is not part of CI.
+
+Before a pull request, run `mix ci`: it compiles with no warning, checks the format, runs the
+suite and runs Dialyzer, as CI does. A finding of a quality tool is fixed in the code; the
+tools have no ignore entry.

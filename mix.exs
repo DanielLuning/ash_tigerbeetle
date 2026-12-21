@@ -10,8 +10,17 @@ defmodule AshTigerBeetle.MixProject do
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
       aliases: aliases(),
-      docs: docs()
+      docs: docs(),
+      # The test environment, as `mix ci` runs: test/support is in the analysis. Mix is in the
+      # PLT because the dev cluster tasks call it. Both PLTs are in _build, so the CI cache
+      # of _build keeps them (a new PLT takes about two minutes).
+      dialyzer: [plt_add_apps: [:ex_unit, :mix], plt_core_path: "_build/#{Mix.env()}"]
     ]
+  end
+
+  # `mix ci` runs every check of the quality gate in the test environment.
+  def cli do
+    [preferred_envs: [ci: :test]]
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
@@ -39,7 +48,10 @@ defmodule AshTigerBeetle.MixProject do
   end
 
   defp aliases do
-    [test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"]]
+    [
+      test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
+      ci: ["compile --warnings-as-errors", "format --check-formatted", "test", "dialyzer"]
+    ]
   end
 
   # Run "mix help compile.app" to learn about applications.
@@ -80,7 +92,9 @@ defmodule AshTigerBeetle.MixProject do
       {:propcheck, "~> 1.5", only: :test},
       {:ex_doc, "~> 0.38", only: :dev, runtime: false},
       # Lean backed formatter
-      {:burnish, "~> 0.1", only: [:dev, :test], runtime: false}
+      {:burnish, "~> 0.1", only: [:dev, :test], runtime: false},
+      # The quality gate of `mix ci` and of the CI job quality.
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
   end
 end
