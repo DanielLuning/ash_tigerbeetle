@@ -393,12 +393,15 @@ defmodule AshTigerBeetle.ResourceTest do
   end
 
   describe "destroy actions" do
-    for change <- [AshTigerBeetle.Changes.CreateTransfers, AshTigerBeetle.Changes.CreateAccounts],
+    for {change, key} <- [
+          {AshTigerBeetle.Changes.CreateTransfers, :transfers},
+          {AshTigerBeetle.Changes.CreateAccounts, :accounts}
+        ],
         soft <- [false, true] do
       test "#{inspect(change)} on a destroy action with soft? #{soft} does not compile" do
         change = unquote(change)
         soft = unquote(soft)
-        key = if change == AshTigerBeetle.Changes.CreateTransfers, do: :transfers, else: :accounts
+        key = unquote(key)
 
         body =
           postgres_resource(
@@ -427,16 +430,17 @@ defmodule AshTigerBeetle.ResourceTest do
   # The changes call TigerBeetle inside the database transaction of the action. With no
   # transaction, a refused event leaves the row with no Transfer or no Account behind it.
   describe "transaction? false" do
-    for change <- [AshTigerBeetle.Changes.CreateTransfers, AshTigerBeetle.Changes.CreateAccounts],
+    for {change, spec} <- [
+          {AshTigerBeetle.Changes.CreateTransfers,
+           [transfers: [[id: {:attribute, :id}, amount: 1]]]},
+          {AshTigerBeetle.Changes.CreateAccounts,
+           [accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]]]}
+        ],
         type <- [:create, :update] do
       test "does not compile on #{type} action with #{inspect(change)}" do
         change = unquote(change)
         type = unquote(type)
-
-        spec =
-          if change == AshTigerBeetle.Changes.CreateTransfers,
-            do: [transfers: [[id: {:attribute, :id}, amount: 1]]],
-            else: [accounts: [[id: {:attribute, :id}, ledger: 1, code: 1]]]
+        spec = unquote(Macro.escape(spec))
 
         body =
           postgres_resource(
@@ -1483,11 +1487,12 @@ defmodule AshTigerBeetle.ResourceTest do
           quote do
             create :c do
               argument :from, AshTigerBeetle.Type.ID
+              argument :second_id, AshTigerBeetle.Type.ID
 
               change create_transfers(
                        transfers: [
                          [id: {:attribute, :id}, amount: 1, flags: [:linked]],
-                         [id: {:attribute, :id}, amount: 2, code: 9, user_data_32: 3]
+                         [id: {:argument, :second_id}, amount: 2, code: 9, user_data_32: 3]
                        ],
                        defaults: [ledger: 7, code: 1, debit_account_id: {:argument, :from}]
                      )
@@ -1508,7 +1513,7 @@ defmodule AshTigerBeetle.ResourceTest do
              ]
 
       assert second == [
-               id: {:attribute, :id},
+               id: {:argument, :second_id},
                amount: {:constant, 2},
                code: {:constant, 9},
                user_data_32: {:constant, 3},
@@ -1522,8 +1527,10 @@ defmodule AshTigerBeetle.ResourceTest do
         postgres_resource(
           quote do
             create :c do
+              argument :second_id, AshTigerBeetle.Type.ID
+
               change create_accounts(
-                       accounts: [[id: {:attribute, :id}], [id: {:attribute, :id}, code: 2]],
+                       accounts: [[id: {:attribute, :id}], [id: {:argument, :second_id}, code: 2]],
                        defaults: [ledger: 1, code: 10, user_data_64: 4]
                      )
             end
@@ -1541,7 +1548,7 @@ defmodule AshTigerBeetle.ResourceTest do
              ]
 
       assert second == [
-               id: {:attribute, :id},
+               id: {:argument, :second_id},
                code: {:constant, 2},
                ledger: {:constant, 1},
                user_data_64: {:constant, 4}

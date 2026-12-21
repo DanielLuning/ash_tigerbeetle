@@ -7,6 +7,9 @@ defmodule AshTigerBeetle.MixProject do
       version: "0.1.0",
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
+      # The tests define resources at run time, and each one implements Inspect: a protocol
+      # that is consolidated before the tests run cannot take a new implementation.
+      consolidate_protocols: Mix.env() != :test,
       elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
       aliases: aliases(),
@@ -53,7 +56,7 @@ defmodule AshTigerBeetle.MixProject do
       ci: [
         "compile --warnings-as-errors",
         "format --check-formatted",
-        "test",
+        "test --warnings-as-errors",
         "dialyzer",
         "ex_dna --max-clones 0",
         "credo --strict",

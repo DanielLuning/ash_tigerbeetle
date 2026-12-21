@@ -445,8 +445,6 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
           path
         end
 
-      # A module compiled in a test also gets a warning that the Inspect protocol is
-      # already consolidated.
       text =
         ExUnit.CaptureIO.capture_io(:stderr, fn ->
           assert {:ok, _modules, %{compile_warnings: compile, runtime_warnings: runtime}} =

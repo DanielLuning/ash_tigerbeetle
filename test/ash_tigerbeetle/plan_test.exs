@@ -21,7 +21,7 @@ defmodule AshTigerBeetle.PlanTest do
       for plan <- [Plan.static(:transfer, @events), Plan.list(:transfer, :transfers)] do
         stored = Plan.to_stored(plan)
         assert is_map(stored)
-        refute is_struct(stored)
+        refute Map.has_key?(stored, :__struct__)
       end
     end
 
