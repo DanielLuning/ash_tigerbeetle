@@ -113,7 +113,7 @@ defmodule AshTigerBeetle.Property.RequestSplitTest do
         for {_, status} <- statuses(split.results), do: :ets.insert(seen, {status})
 
         statuses(split.results) == statuses(whole.results) and
-          Enum.all?(split.sizes, &(&1 <= max)) and length(whole.sizes) == 1 and
+          Enum.all?(split.sizes, &(&1 <= max)) and match?([_], whole.sizes) and
           Enum.sum(split.sizes) == Enum.sum(whole.sizes)
       end
 
@@ -127,6 +127,41 @@ defmodule AshTigerBeetle.Property.RequestSplitTest do
         do: assert(status in statuses, "no #{status} in #{runs()} runs")
   end
 
+  # The events of one generated group, and the pending Transfer that a later :post posts.
+  defp group_events({:plain, size, bad}, pending, {ledger, a, b, _limited}) do
+    events =
+      for i <- 0..(size - 1) do
+        to = if i == bad, do: ID.generate(), else: b
+        event(ledger, a, to, chain_flags(i, size - 1))
+      end
+
+    {events, pending}
+  end
+
+  defp group_events(:pending, _pending, {ledger, a, b, _limited}) do
+    event = event(ledger, a, b, [:pending])
+    {[event], event.id}
+  end
+
+  defp group_events(:post, nil, {ledger, a, b, _limited}), do: {[event(ledger, a, b, [])], nil}
+
+  defp group_events(:post, pending, {ledger, a, b, _limited}),
+    do: {[event(ledger, a, b, [:post_pending_transfer], pending_id: pending)], nil}
+
+  defp group_events(:limited, pending, {ledger, _a, b, limited}),
+    do: {[event(ledger, limited, b, [])], pending}
+
+  # A chain that is already stored: the split sends it again, and each event exists.
+  defp group_events({:retry, size}, pending, {ledger, a, b, _limited}) do
+    chain = for i <- 1..size, do: event(ledger, a, b, chain_flags(i, size))
+    run!(chain, 8189)
+    {chain, pending}
+  end
+
+  # Every event of a chain but the last is linked.
+  defp chain_flags(i, last) when i < last, do: [:linked]
+  defp chain_flags(_i, _last), do: []
+
   # Each run has its own Accounts and ids, so the two runs of one case do not meet.
   defp send_list(groups, max) do
     ledger = fresh_ledger()
@@ -136,35 +171,8 @@ defmodule AshTigerBeetle.Property.RequestSplitTest do
     # credits a case needed three such debits, and about 3 % of the 50-run suites had none.
     run!([event(ledger, b, limited, [], amount: 1)], 8189)
 
-    {list, _pending} =
-      Enum.flat_map_reduce(groups, nil, fn
-        {:plain, size, bad}, pending ->
-          events =
-            for i <- 0..(size - 1) do
-              to = if i == bad, do: ID.generate(), else: b
-              event(ledger, a, to, if(i < size - 1, do: [:linked], else: []))
-            end
-
-          {events, pending}
-
-        :pending, _pending ->
-          event = event(ledger, a, b, [:pending])
-          {[event], event.id}
-
-        :post, nil ->
-          {[event(ledger, a, b, [])], nil}
-
-        :post, pending ->
-          {[event(ledger, a, b, [:post_pending_transfer], pending_id: pending)], nil}
-
-        :limited, pending ->
-          {[event(ledger, limited, b, [])], pending}
-
-        {:retry, size}, pending ->
-          chain = for i <- 1..size, do: event(ledger, a, b, if(i < size, do: [:linked], else: []))
-          run!(chain, 8189)
-          {chain, pending}
-      end)
+    accounts = {ledger, a, b, limited}
+    {list, _pending} = Enum.flat_map_reduce(groups, nil, &group_events(&1, &2, accounts))
 
     Application.put_env(:ash_tigerbeetle, :request_events_max, max)
 

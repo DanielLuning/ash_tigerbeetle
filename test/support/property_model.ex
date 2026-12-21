@@ -408,22 +408,12 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   def open_accounts(specs, linked?) do
     s = run_state()
 
+    last = length(specs) - 1
+
     accounts =
       specs
       |> Enum.with_index()
-      |> Enum.map(fn {spec, i} ->
-        linked = linked? and i < length(specs) - 1
-
-        %{
-          id: AshTigerBeetle.ID.generate(),
-          ledger: s.ledger,
-          code: 1,
-          user_data_64: i,
-          flags:
-            if(spec == :limited, do: [:debits_must_not_exceed_credits], else: []) ++
-              if(linked, do: [:linked], else: [])
-        }
-      end)
+      |> Enum.map(fn {spec, i} -> new_account(spec, i, linked? and i < last, s.ledger) end)
 
     {reply, _calls} =
       send_and_check(:generic, :accounts, [{:account, accounts}], fn ->
@@ -432,10 +422,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     case reply do
       {:ok, _} ->
-        for {spec, a} <- Enum.zip(specs, accounts) do
-          key = if spec == :limited, do: :limited, else: :plain
-          update(&Map.update!(&1, key, fn list -> list ++ [a.id] end))
-        end
+        for {spec, a} <- Enum.zip(specs, accounts), do: add_account(spec, a.id)
 
         update(&%{&1 | account_batches: &1.account_batches ++ [accounts]})
         outcome(:accounts_created)
@@ -448,35 +435,49 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     done()
   end
 
-  def retry_accounts(i, variant) do
-    case pick(run_state().account_batches, i) do
-      nil ->
-        skipped(:retry_accounts)
+  defp add_account(:limited, id), do: update(&%{&1 | limited: &1.limited ++ [id]})
+  defp add_account(_spec, id), do: update(&%{&1 | plain: &1.plain ++ [id]})
 
-      accounts ->
-        changed =
-          if variant == :same,
-            do: accounts,
-            else: List.update_at(accounts, -1, &change_account(&1, variant))
+  defp new_account(spec, i, linked?, ledger) do
+    %{
+      id: AshTigerBeetle.ID.generate(),
+      ledger: ledger,
+      code: 1,
+      user_data_64: i,
+      flags:
+        if(spec == :limited, do: [:debits_must_not_exceed_credits], else: []) ++
+          if(linked?, do: [:linked], else: [])
+    }
+  end
 
-        prediction = predict(:account, changed)
+  def retry_accounts(i, variant),
+    do: retry_accounts_on(pick(run_state().account_batches, i), variant)
 
-        {_reply, confirmed} =
-          retry_send(:generic, :accounts, :account, changed, prediction, fn ->
-            run_generic(:create_accounts, :accounts, changed)
-          end)
+  defp retry_accounts_on(nil, _variant), do: skipped(:retry_accounts)
 
-        # The lookup compares only the events after an `exists` cause in a chain.
-        chain? = many?(accounts)
+  defp retry_accounts_on(accounts, variant) do
+    changed =
+      if variant == :same,
+        do: accounts,
+        else: List.update_at(accounts, -1, &change_account(&1, variant))
 
-        for g <- confirmed, chain?, g.cause_status == :exists do
-          if variant == :same,
-            do: outcome(:account_chain_retry_exists),
-            else: outcome(:account_chain_retry_changed)
-        end
+    prediction = predict(:account, changed)
 
-        done()
+    {_reply, confirmed} =
+      retry_send(:generic, :accounts, :account, changed, prediction, fn ->
+        run_generic(:create_accounts, :accounts, changed)
+      end)
+
+    # The lookup compares only the events after an `exists` cause in a chain.
+    chain? = many?(accounts)
+
+    for g <- confirmed, chain?, g.cause_status == :exists do
+      if variant == :same,
+        do: outcome(:account_chain_retry_exists),
+        else: outcome(:account_chain_retry_changed)
     end
+
+    done()
   end
 
   defp change_account(a, :code), do: %{a | code: 2}
@@ -492,30 +493,29 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   ## Commands: Wallet rows (the changes on create and update actions)
 
-  def open_wallet(from, deposit, missing_from?) do
-    case pick(run_state().plain, from) do
-      nil ->
-        skipped(:open_wallet)
+  def open_wallet(from, deposit, missing_from?),
+    do: open_wallet_on(pick(run_state().plain, from), deposit, missing_from?)
 
-      from_id ->
-        from_id = if missing_from?, do: AshTigerBeetle.ID.generate(), else: from_id
-        input = %{action: :open, from_id: from_id, deposit: deposit, ledger: run_state().ledger}
-        ids = %{id: AshTigerBeetle.ID.generate(), account_id: AshTigerBeetle.ID.generate()}
-        {reply, _calls} = create_wallet(input, ids)
+  defp open_wallet_on(nil, _deposit, _missing_from?), do: skipped(:open_wallet)
 
-        if missing_from? do
-          if refused_by_tigerbeetle?(reply, ids.id, fields: [:from_account_id]),
-            do: outcome(:wallet_open_refused),
-            else:
-              problem(
-                "open with a missing debit Account: expected TigerBeetle's refusal of the Transfer, got #{inspect(reply)}"
-              )
-        else
-          expect_ok(reply, :wallet_opened)
-        end
+  defp open_wallet_on(from_id, deposit, missing_from?) do
+    from_id = if missing_from?, do: AshTigerBeetle.ID.generate(), else: from_id
+    input = %{action: :open, from_id: from_id, deposit: deposit, ledger: run_state().ledger}
+    ids = %{id: AshTigerBeetle.ID.generate(), account_id: AshTigerBeetle.ID.generate()}
+    {reply, _calls} = create_wallet(input, ids)
 
-        done()
+    if missing_from? do
+      if refused_by_tigerbeetle?(reply, ids.id, fields: [:from_account_id]),
+        do: outcome(:wallet_open_refused),
+        else:
+          problem(
+            "open with a missing debit Account: expected TigerBeetle's refusal of the Transfer, got #{inspect(reply)}"
+          )
+    else
+      expect_ok(reply, :wallet_opened)
     end
+
+    done()
   end
 
   def hold_wallet(from, deposit) do
@@ -540,45 +540,43 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # The extension's requirement: TigerBeetle's answer for each resent event is the result.
   # `exists` for both events is a success with the stored timestamps; a different field is
   # an error that names the event, and the row rolls back to its stored values.
-  def retry_row(w, changed?) do
-    case pick_wallet(w, &(&1[:input] != nil)) do
-      nil ->
-        skipped(:retry_row)
+  def retry_row(w, changed?), do: retry_row_on(pick_wallet(w, &(&1[:input] != nil)), changed?)
 
-      wallet ->
-        input =
-          if changed?, do: %{wallet.input | deposit: wallet.input.deposit + 1}, else: wallet.input
+  defp retry_row_on(nil, _changed?), do: skipped(:retry_row)
 
-        ids = %{id: wallet.id, account_id: wallet.account_id}
-        {account, transfer} = wallet_events(input, ids)
-        verdicts = {oracle(:account, account), oracle(:transfer, transfer)}
-        {reply, _calls} = create_wallet(input, ids, retry: true)
+  defp retry_row_on(wallet, changed?) do
+    input =
+      if changed?, do: %{wallet.input | deposit: wallet.input.deposit + 1}, else: wallet.input
 
-        case {verdicts, reply} do
-          {{:exists, :exists}, {:ok, _}} ->
-            # What a successful resend writes to the row is the app's business (here the
-            # default upsert writes the resent input): take the row as it is.
-            [row] = Wallet |> Ash.Query.filter(id == ^wallet.id) |> Ash.read!()
-            update_wallet(wallet.id, &%{&1 | deposit: row.deposit})
-            outcome(:row_retry_exists)
+    ids = %{id: wallet.id, account_id: wallet.account_id}
+    {account, transfer} = wallet_events(input, ids)
+    verdicts = {oracle(:account, account), oracle(:transfer, transfer)}
+    {reply, _calls} = create_wallet(input, ids, retry: true)
 
-          {{:exists, status}, {:error, _}} when status != :exists ->
-            if refused_by_tigerbeetle?(reply, transfer.id, status: status),
-              do: outcome(:row_retry_changed_refused),
-              else:
-                problem(
-                  "a resend of a saved create: expected #{status} on the Transfer, got #{inspect(reply)}"
-                )
+    case {verdicts, reply} do
+      {{:exists, :exists}, {:ok, _}} ->
+        # What a successful resend writes to the row is the app's business (here the
+        # default upsert writes the resent input): take the row as it is.
+        [row] = Wallet |> Ash.Query.filter(id == ^wallet.id) |> Ash.read!()
+        update_wallet(wallet.id, &%{&1 | deposit: row.deposit})
+        outcome(:row_retry_exists)
 
-          {verdicts, reply} ->
+      {{:exists, status}, {:error, _}} when status != :exists ->
+        if refused_by_tigerbeetle?(reply, transfer.id, status: status),
+          do: outcome(:row_retry_changed_refused),
+          else:
             problem(
-              "a resend of a saved create: TigerBeetle answers #{inspect(verdicts)}, the action gave #{inspect(reply)}"
+              "a resend of a saved create: expected #{status} on the Transfer, got #{inspect(reply)}"
             )
-        end
 
-        check_row(wallet.id)
-        done()
+      {verdicts, reply} ->
+        problem(
+          "a resend of a saved create: TigerBeetle answers #{inspect(verdicts)}, the action gave #{inspect(reply)}"
+        )
     end
+
+    check_row(wallet.id)
+    done()
   end
 
   # The Account and the Transfer that the :open or :hold action sends.
@@ -637,30 +635,31 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     {reply, _calls} = result
 
     unless opts[:retry] do
-      if match?({:ok, _}, reply) do
-        wallet = %{
-          id: ids.id,
-          account_id: ids.account_id,
-          deposit: input.deposit,
-          hold: input.action == :hold,
-          hold_amount: input.deposit,
-          resolved: nil,
-          input: input
-        }
-
-        update(fn st ->
-          %{
-            st
-            | wallets: Map.put(st.wallets, ids.id, wallet),
-              wallet_order: st.wallet_order ++ [ids.id]
-          }
-        end)
-      end
-
+      if match?({:ok, _}, reply), do: add_wallet(input, ids)
       check_row(ids.id)
     end
 
     result
+  end
+
+  defp add_wallet(input, ids) do
+    wallet = %{
+      id: ids.id,
+      account_id: ids.account_id,
+      deposit: input.deposit,
+      hold: input.action == :hold,
+      hold_amount: input.deposit,
+      resolved: nil,
+      input: input
+    }
+
+    update(fn st ->
+      %{
+        st
+        | wallets: Map.put(st.wallets, ids.id, wallet),
+          wallet_order: st.wallet_order ++ [ids.id]
+      }
+    end)
   end
 
   # mode :new sends a new top-up. :retry_same and :retry_changed resend the last top-up id
@@ -675,135 +674,136 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     with %{} = wallet <- pick_wallet(w, filter),
          from_id when not is_nil(from_id) <- pick(s.plain, from) do
-      {id, from_id, amount} =
-        case mode do
-          :new ->
-            {AshTigerBeetle.ID.generate(), from_id, amount}
-
-          :retry_same ->
-            {wallet.last_top_up.id, wallet.last_top_up.debit_account_id,
-             wallet.last_top_up.amount}
-
-          :retry_changed ->
-            {wallet.last_top_up.id, wallet.last_top_up.debit_account_id,
-             wallet.last_top_up.amount + 1}
-        end
-
-      event = %{
-        id: id,
-        debit_account_id: from_id,
-        credit_account_id: wallet.account_id,
-        amount: amount,
-        ledger: s.ledger,
-        code: 3,
-        user_data_64: wallet.deposit + amount
-      }
-
-      expected = if mode == :new, do: :created, else: oracle(:transfer, event)
-      record = wallet_record(wallet.id)
-
-      {reply, _calls} =
-        send_and_check(:row, :static, [{:transfer, [event]}], fn ->
-          record
-          |> Ash.Changeset.for_update(:top_up, %{
-            transfer_id: event.id,
-            from_account_id: event.debit_account_id,
-            amount: event.amount
-          })
-          |> Ash.update()
-        end)
-
-      case {expected, reply} do
-        {:created, {:ok, _}} ->
-          update_wallet(
-            wallet.id,
-            &Map.merge(&1, %{deposit: event.user_data_64, last_top_up: event})
-          )
-
-          outcome(:topped_up)
-
-        {:created, {:error, e}} ->
-          problem("a valid top-up was refused: #{inspect(summary(e))}")
-
-        {:exists, {:ok, _}} ->
-          # The row change of a true resend is the app's business: take the row as it is.
-          update_wallet(wallet.id, &%{&1 | deposit: event.user_data_64})
-          outcome(:top_up_retry_exists)
-
-        {:exists, {:error, e}} ->
-          problem(
-            "a top-up resend that TigerBeetle answers exists failed: #{inspect(summary(e))}"
-          )
-
-        {status, {:error, _}} ->
-          if refused_by_tigerbeetle?(reply, event.id, status: status),
-            do: outcome(:top_up_retry_refused),
-            else:
-              problem(
-                "a top-up resend: expected #{status} on the Transfer, got #{inspect(reply)}"
-              )
-
-        {status, {:ok, _}} ->
-          problem("a top-up resend that TigerBeetle answers #{status} succeeded")
-      end
-
-      # On an error the row rolls back to its stored deposit.
-      check_row(wallet.id)
-      done()
+      top_up_on(s, wallet, from_id, amount, mode)
     else
       _ -> skipped(:top_up)
     end
   end
+
+  defp top_up_on(s, wallet, from_id, amount, mode) do
+    {id, from_id, amount} =
+      case mode do
+        :new ->
+          {AshTigerBeetle.ID.generate(), from_id, amount}
+
+        :retry_same ->
+          {wallet.last_top_up.id, wallet.last_top_up.debit_account_id, wallet.last_top_up.amount}
+
+        :retry_changed ->
+          {wallet.last_top_up.id, wallet.last_top_up.debit_account_id,
+           wallet.last_top_up.amount + 1}
+      end
+
+    event = %{
+      id: id,
+      debit_account_id: from_id,
+      credit_account_id: wallet.account_id,
+      amount: amount,
+      ledger: s.ledger,
+      code: 3,
+      user_data_64: wallet.deposit + amount
+    }
+
+    expected = if mode == :new, do: :created, else: oracle(:transfer, event)
+    record = wallet_record(wallet.id)
+
+    {reply, _calls} =
+      send_and_check(:row, :static, [{:transfer, [event]}], fn ->
+        record
+        |> Ash.Changeset.for_update(:top_up, %{
+          transfer_id: event.id,
+          from_account_id: event.debit_account_id,
+          amount: event.amount
+        })
+        |> Ash.update()
+      end)
+
+    top_up_outcome(expected, reply, event, wallet)
+
+    # On an error the row rolls back to its stored deposit.
+    check_row(wallet.id)
+    done()
+  end
+
+  defp top_up_outcome(:created, {:ok, _}, event, wallet) do
+    update_wallet(wallet.id, &Map.merge(&1, %{deposit: event.user_data_64, last_top_up: event}))
+    outcome(:topped_up)
+  end
+
+  defp top_up_outcome(:created, {:error, e}, _event, _wallet),
+    do: problem("a valid top-up was refused: #{inspect(summary(e))}")
+
+  defp top_up_outcome(:exists, {:ok, _}, event, wallet) do
+    # The row change of a true resend is the app's business: take the row as it is.
+    update_wallet(wallet.id, &%{&1 | deposit: event.user_data_64})
+    outcome(:top_up_retry_exists)
+  end
+
+  defp top_up_outcome(:exists, {:error, e}, _event, _wallet),
+    do: problem("a top-up resend that TigerBeetle answers exists failed: #{inspect(summary(e))}")
+
+  defp top_up_outcome(status, {:error, _} = reply, event, _wallet) do
+    if refused_by_tigerbeetle?(reply, event.id, status: status),
+      do: outcome(:top_up_retry_refused),
+      else: problem("a top-up resend: expected #{status} on the Transfer, got #{inspect(reply)}")
+  end
+
+  defp top_up_outcome(status, {:ok, _}, _event, _wallet),
+    do: problem("a top-up resend that TigerBeetle answers #{status} succeeded")
 
   def close(w, to, missing_to?) do
     s = run_state()
 
     with %{} = wallet <- pick_wallet(w, &(not &1.hold)),
          to_id when not is_nil(to_id) <- pick(s.plain, to) do
-      to_id = if missing_to?, do: AshTigerBeetle.ID.generate(), else: to_id
-      transfer_id = AshTigerBeetle.ID.generate()
-
-      transfer = %{
-        id: transfer_id,
-        debit_account_id: wallet.account_id,
-        credit_account_id: to_id,
-        amount: wallet.deposit,
-        ledger: s.ledger,
-        code: 4
-      }
-
-      record = wallet_record(wallet.id)
-
-      {reply, _calls} =
-        send_and_check(:row, :static, [{:transfer, [transfer]}], fn ->
-          record
-          |> Ash.Changeset.for_update(:close, %{transfer_id: transfer_id, to_account_id: to_id})
-          |> Ash.update()
-        end)
-
-      cond do
-        missing_to? and refused_by_tigerbeetle?(reply, transfer_id, fields: [:to_account_id]) ->
-          outcome(:close_refused)
-
-        missing_to? ->
-          problem(
-            "close to a missing Account: expected TigerBeetle's refusal, got #{inspect(reply)}"
-          )
-
-        match?({:ok, _}, reply) ->
-          # A close is an update; the row stays, marked closed.
-          update(fn st -> put_in(st.wallets[wallet.id][:closed], true) end)
-          outcome(:closed)
-
-        true ->
-          problem("a valid close was refused: #{inspect(reply)}")
-      end
-
-      check_row(wallet.id)
-      done()
+      close_on(s, wallet, to_id, missing_to?)
     else
       _ -> skipped(:close)
     end
+  end
+
+  defp close_on(s, wallet, to_id, missing_to?) do
+    to_id = if missing_to?, do: AshTigerBeetle.ID.generate(), else: to_id
+    transfer_id = AshTigerBeetle.ID.generate()
+
+    transfer = %{
+      id: transfer_id,
+      debit_account_id: wallet.account_id,
+      credit_account_id: to_id,
+      amount: wallet.deposit,
+      ledger: s.ledger,
+      code: 4
+    }
+
+    record = wallet_record(wallet.id)
+
+    {reply, _calls} =
+      send_and_check(:row, :static, [{:transfer, [transfer]}], fn ->
+        record
+        |> Ash.Changeset.for_update(:close, %{transfer_id: transfer_id, to_account_id: to_id})
+        |> Ash.update()
+      end)
+
+    cond do
+      missing_to? and refused_by_tigerbeetle?(reply, transfer_id, fields: [:to_account_id]) ->
+        outcome(:close_refused)
+
+      missing_to? ->
+        problem(
+          "close to a missing Account: expected TigerBeetle's refusal, got #{inspect(reply)}"
+        )
+
+      match?({:ok, _}, reply) ->
+        # A close is an update; the row stays, marked closed.
+        update(fn st -> put_in(st.wallets[wallet.id][:closed], true) end)
+        outcome(:closed)
+
+      true ->
+        problem("a valid close was refused: #{inspect(reply)}")
+    end
+
+    check_row(wallet.id)
+    done()
   end
 
   def post_hold(w, amount_kind), do: post_hold_on(pick_wallet(w, & &1.hold), amount_kind)
@@ -814,13 +814,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     # Any stored post or void of this hold, also one from a list command.
     resolved? = hold_resolved?(wallet.id)
 
-    amount =
-      case amount_kind do
-        :max -> @amount_max
-        :exact -> wallet.hold_amount
-        :partial -> max(wallet.hold_amount - 1, 1)
-        :too_much -> wallet.hold_amount + 1
-      end
+    amount = post_amount(amount_kind, wallet.hold_amount)
 
     post = %{
       id: AshTigerBeetle.ID.generate(),
@@ -860,6 +854,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     check_row(wallet.id)
     done()
   end
+
+  defp post_amount(:max, _hold_amount), do: @amount_max
+  defp post_amount(:exact, hold_amount), do: hold_amount
+  defp post_amount(:partial, hold_amount), do: max(hold_amount - 1, 1)
+  defp post_amount(:too_much, hold_amount), do: hold_amount + 1
 
   def void_hold(w), do: void_hold_on(pick_wallet(w, & &1.hold))
 
@@ -912,19 +911,13 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     if s.plain == [] do
       skipped(:transfers)
     else
+      last_group = length(groups) - 1
+
       events =
         groups
         |> Enum.with_index()
         |> Enum.flat_map(fn {group, gi} ->
-          last_group? = gi == length(groups) - 1
-
-          group
-          |> Enum.map(&build_event(&1, s))
-          |> Enum.with_index()
-          |> Enum.map(fn {event, i} ->
-            linked? = i < length(group) - 1 or (open? and last_group?)
-            if linked?, do: add_flag(event, :linked), else: event
-          end)
+          linked_events(group, open? and gi == last_group, s)
         end)
 
       {reply, _calls} = send_transfers(path, events)
@@ -940,43 +933,51 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     end
   end
 
+  # The events of one group: each event but the last is linked, and the last too when the
+  # group leaves its chain open.
+  defp linked_events(group, open_end?, s) do
+    last = length(group) - 1
+
+    group
+    |> Enum.map(&build_event(&1, s))
+    |> Enum.with_index()
+    |> Enum.map(fn {event, i} ->
+      if i < last or open_end?, do: add_flag(event, :linked), else: event
+    end)
+  end
+
   defp count_transfer_outcomes(path, events, reply) do
     groups = groups_of(Enum.with_index(events))
-
-    if path == :fund_many and one_business_transaction?(events) and match?({:ok, _}, reply),
-      do: outcome(:row_chain_stored)
-
-    if Enum.any?(groups, &many?/1) and match?({:ok, _}, reply),
-      do: outcome(:chain_stored)
-
-    case reply do
-      {:error, errors} ->
-        if Enum.any?(errors, &(&1.status == :linked_event_chain_open)), do: outcome(:chain_open)
-
-        if Enum.any?(errors, &(&1.chain != nil and &1.status not in [:linked_event_chain_open])),
-          do: outcome(:chain_failed)
-
-      _ ->
-        :ok
-    end
-
+    if match?({:ok, _}, reply), do: stored_chain_outcomes(path, events, groups)
+    chain_error_outcomes(reply)
     singles = for [{e, _}] <- groups, do: e
+    if path == :generic and many?(singles), do: list_outcomes(singles, reply)
+    if Enum.any?(events, &plain_zero_stored?/1), do: outcome(:amount_zero_stored)
+  end
 
-    if path == :generic and many?(singles) do
-      case reply do
-        {:ok, _} ->
-          outcome(:list_stored)
+  defp stored_chain_outcomes(path, events, groups) do
+    if path == :fund_many and one_business_transaction?(events), do: outcome(:row_chain_stored)
+    if Enum.any?(groups, &many?/1), do: outcome(:chain_stored)
+  end
 
-        {:error, _} ->
-          if Enum.any?(singles, &stored?(:transfer, &1.id)), do: outcome(:list_partly_refused)
-      end
-    end
+  # A stored Transfer of amount 0 with no flag but `linked`.
+  defp plain_zero_stored?(event),
+    do: event.amount == 0 and flags(event) -- [:linked] == [] and stored?(:transfer, event.id)
 
-    if Enum.any?(
-         events,
-         &(&1.amount == 0 and flags(&1) -- [:linked] == [] and stored?(:transfer, &1.id))
-       ),
-       do: outcome(:amount_zero_stored)
+  defp chain_error_outcomes({:error, errors}) do
+    if Enum.any?(errors, &(&1.status == :linked_event_chain_open)), do: outcome(:chain_open)
+
+    if Enum.any?(errors, &(&1.chain != nil and &1.status not in [:linked_event_chain_open])),
+      do: outcome(:chain_failed)
+  end
+
+  defp chain_error_outcomes(_reply), do: :ok
+
+  # A list of events that are not linked: stored whole, or refused in part.
+  defp list_outcomes(_singles, {:ok, _}), do: outcome(:list_stored)
+
+  defp list_outcomes(singles, {:error, _}) do
+    if Enum.any?(singles, &stored?(:transfer, &1.id)), do: outcome(:list_partly_refused)
   end
 
   def retry(i, path, variant, field) do
@@ -1016,27 +1017,27 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     with true <- many?(s.plain),
          {:ok, chain} <- build_chain(tail, s) do
       case send_transfers(path, chain) do
-        {{:ok, _}, _} ->
-          update(&%{&1 | batches: &1.batches ++ [chain]})
-          if path == :fund_many, do: outcome(:row_chain_stored)
-          outcome(:chain_stored)
-          last = List.last(chain)
-          if tail == :pending_posted, do: post_pending(last)
-
-          events = vary(chain, variant, field, run_state())
-          prediction = predict(:transfer, events)
-          {_reply, confirmed} = retry_send(path, :transfers, :transfer, events, prediction, nil)
-          retry_outcomes(events, variant, confirmed)
-          tail_outcomes(tail, variant, field, events, confirmed)
-
-        {{:error, _}, _} ->
-          outcome({:skipped, :chain_retry_refused})
+        {{:ok, _}, _} -> retry_stored_chain(chain, path, tail, variant, field)
+        {{:error, _}, _} -> outcome({:skipped, :chain_retry_refused})
       end
 
       done()
     else
       _ -> skipped(:chain_retry)
     end
+  end
+
+  defp retry_stored_chain(chain, path, tail, variant, field) do
+    update(&%{&1 | batches: &1.batches ++ [chain]})
+    if path == :fund_many, do: outcome(:row_chain_stored)
+    outcome(:chain_stored)
+    if tail == :pending_posted, do: post_pending(List.last(chain))
+
+    events = vary(chain, variant, field, run_state())
+    prediction = predict(:transfer, events)
+    {_reply, confirmed} = retry_send(path, :transfers, :transfer, events, prediction, nil)
+    retry_outcomes(events, variant, confirmed)
+    tail_outcomes(tail, variant, field, events, confirmed)
   end
 
   # A refused event or chain, sent again unchanged: a transient cause burns its id
@@ -1069,24 +1070,27 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # An outcome counts only when the event it names is after an `exists` cause in a chain
   # and the reply confirmed the prediction.
   defp tail_outcomes(tail, variant, field, events, confirmed) do
-    if lookup_compared?(confirmed, length(events) - 1) do
-      case {tail, variant, field} do
-        {:post_max, :same, _} -> outcome(:lookup_post_max)
-        {:void_zero, :same, _} -> outcome(:lookup_void_zero)
-        {:pending_posted, :same, _} -> outcome(:lookup_after_post)
-        {:post_partial, :change_later, :amount_max} -> outcome(:lookup_partial_post_max)
-        {:post_full, :change_later, :amount_zero} -> outcome(:lookup_post_zero)
-        {:post_partial, :change_later, :user_data_zero} -> outcome(:lookup_post_user_data_zero)
-        {_, :change_later, :two_fields} -> outcome(:lookup_two_fields)
-        {:balancing, :change_later, :amount} -> outcome(:lookup_balancing_up)
-        {:balancing, :change_later, :amount_down} -> outcome(:lookup_balancing_down)
-        {:closing, :same, _} -> outcome(:retry_after_close)
-        _ -> :ok
-      end
-    end
+    with true <- lookup_compared?(confirmed, length(events) - 1),
+         name when name != nil <- tail_outcome(tail, variant, field),
+         do: outcome(name)
 
     if tail == :imported and confirmed != [], do: outcome(:imported_retried)
   end
+
+  defp tail_outcome(:post_max, :same, _field), do: :lookup_post_max
+  defp tail_outcome(:void_zero, :same, _field), do: :lookup_void_zero
+  defp tail_outcome(:pending_posted, :same, _field), do: :lookup_after_post
+  defp tail_outcome(:post_partial, :change_later, :amount_max), do: :lookup_partial_post_max
+  defp tail_outcome(:post_full, :change_later, :amount_zero), do: :lookup_post_zero
+
+  defp tail_outcome(:post_partial, :change_later, :user_data_zero),
+    do: :lookup_post_user_data_zero
+
+  defp tail_outcome(_tail, :change_later, :two_fields), do: :lookup_two_fields
+  defp tail_outcome(:balancing, :change_later, :amount), do: :lookup_balancing_up
+  defp tail_outcome(:balancing, :change_later, :amount_down), do: :lookup_balancing_down
+  defp tail_outcome(:closing, :same, _field), do: :retry_after_close
+  defp tail_outcome(_tail, _variant, _field), do: nil
 
   defp lookup_compared?(confirmed, index) do
     Enum.any?(
@@ -1198,45 +1202,45 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   defp retry_outcomes(events, variant, confirmed) do
     for g <- confirmed do
-      case {variant, g.expect} do
-        {:same, {:entries, _}} ->
-          outcome(:retry_exists)
-
-        {:change_first, {:errors, _}} ->
-          if g.cause == g.range.first and g.cause_status != :exists,
-            do: outcome(:retry_changed_first)
-
-        {:change_later, {:errors, errs}} ->
-          if g.cause_status == :exists and
-               Enum.any?(errs, &(&1.index > g.cause and &1.status != :linked_event_failed)),
-             do: outcome(:retry_changed_later)
-
-        {:reuse_first, {:errors, errs}} ->
-          if g.cause_status == :exists and
-               Enum.any?(errs, &(&1.index > g.cause and &1.status == :linked_event_failed)),
-             do: outcome(:retry_reused_id)
-
-        {:prepend, {:errors, errs}} ->
-          if g.cause_status == :exists and Enum.any?(errs, &(&1.index < g.cause)),
-            do: outcome(:retry_cause_in_middle)
-
-        _ ->
-          :ok
-      end
-
-      case g.kind do
-        :failed_before ->
-          if g.cause_status == :id_already_failed,
-            do: outcome(:retry_id_already_failed),
-            else: outcome(:retry_validation_again)
-
-        _ ->
-          :ok
-      end
+      variant_outcome(variant, g.expect, g)
+      failed_before_outcome(g)
     end
 
     _ = events
   end
+
+  # The outcome of a confirmed group of a retry, by the variant of the retry.
+  defp variant_outcome(:same, {:entries, _}, _g), do: outcome(:retry_exists)
+
+  defp variant_outcome(:change_first, {:errors, _}, g) do
+    if g.cause == g.range.first and g.cause_status != :exists,
+      do: outcome(:retry_changed_first)
+  end
+
+  defp variant_outcome(:change_later, {:errors, errs}, g) do
+    if g.cause_status == :exists and
+         Enum.any?(errs, &(&1.index > g.cause and &1.status != :linked_event_failed)),
+       do: outcome(:retry_changed_later)
+  end
+
+  defp variant_outcome(:reuse_first, {:errors, errs}, g) do
+    if g.cause_status == :exists and
+         Enum.any?(errs, &(&1.index > g.cause and &1.status == :linked_event_failed)),
+       do: outcome(:retry_reused_id)
+  end
+
+  defp variant_outcome(:prepend, {:errors, errs}, g) do
+    if g.cause_status == :exists and Enum.any?(errs, &(&1.index < g.cause)),
+      do: outcome(:retry_cause_in_middle)
+  end
+
+  defp variant_outcome(_variant, _expect, _g), do: :ok
+
+  defp failed_before_outcome(%{kind: :failed_before, cause_status: :id_already_failed}),
+    do: outcome(:retry_id_already_failed)
+
+  defp failed_before_outcome(%{kind: :failed_before}), do: outcome(:retry_validation_again)
+  defp failed_before_outcome(_g), do: :ok
 
   defp vary(events, :same, _field, _s), do: events
 
@@ -1262,16 +1266,15 @@ defmodule AshTigerBeetle.Test.PropertyModel do
         [add_flag(only, :linked), fresh_plain(s)] ++ rest
 
       [head | tail] ->
-        fresh =
-          Enum.map(tail, fn e ->
-            Map.put(fresh_plain(s), :flags, if(:linked in flags(e), do: [:linked], else: []))
-          end)
-
-        [head | fresh] ++ rest
+        [head | Enum.map(tail, &fresh_in_place(&1, s))] ++ rest
     end
   end
 
   defp vary(events, :prepend, _field, s), do: [add_flag(fresh_plain(s), :linked) | events]
+
+  # A new plain event in the place of `event`, linked when `event` is.
+  defp fresh_in_place(event, s),
+    do: Map.put(fresh_plain(s), :flags, if(:linked in flags(event), do: [:linked], else: []))
 
   defp first_chain(events) do
     n = Enum.find_index(events, &(:linked not in flags(&1))) || length(events) - 1
@@ -1443,66 +1446,46 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   # A row action (:fund_many) sends several Transfers only as one linked chain (no hidden
   # partial state). Any other list is refused before a request.
-  defp send_transfers(path, events, prediction \\ []) do
-    case path do
-      :generic ->
-        send_and_check(
-          :generic,
-          :transfers,
-          [{:transfer, events}],
-          fn -> run_generic(:create_transfers, :transfers, events) end,
-          prediction
-        )
+  defp send_transfers(path, events, prediction \\ [])
 
-      :fund_many ->
-        s = run_state()
+  defp send_transfers(:generic, events, prediction) do
+    send_and_check(
+      :generic,
+      :transfers,
+      [{:transfer, events}],
+      fn -> run_generic(:create_transfers, :transfers, events) end,
+      prediction
+    )
+  end
 
-        changeset =
-          Wallet
-          |> Ash.Changeset.for_create(:fund_many, %{
-            ledger: s.ledger,
-            deposit: 1,
-            transfers: events
-          })
-          |> Ash.Changeset.force_change_attributes(%{
-            id: AshTigerBeetle.ID.generate(),
-            account_id: AshTigerBeetle.ID.generate()
-          })
+  defp send_transfers(:fund_many, events, prediction) do
+    s = run_state()
 
-        id = changeset.attributes.id
+    changeset =
+      Wallet
+      |> Ash.Changeset.for_create(:fund_many, %{ledger: s.ledger, deposit: 1, transfers: events})
+      |> Ash.Changeset.force_change_attributes(%{
+        id: AshTigerBeetle.ID.generate(),
+        account_id: AshTigerBeetle.ID.generate()
+      })
 
-        result =
-          if one_business_transaction?(events) do
-            send_and_check(
-              :row,
-              :transfers,
-              [{:transfer, events}],
-              fn -> Ash.create(changeset) end,
-              prediction
-            )
-          else
-            refused_before_request(
-              :transfer,
-              events,
-              fn -> Ash.create(changeset) end,
-              :row_list_refused
-            )
-          end
+    id = changeset.attributes.id
+    create = fn -> Ash.create(changeset) end
 
-        {reply, _} = result
+    result =
+      if one_business_transaction?(events),
+        do: send_and_check(:row, :transfers, [{:transfer, events}], create, prediction),
+        else: refused_before_request(:transfer, events, create, :row_list_refused)
 
-        if match?({:ok, _}, reply),
-          do:
-            update(
-              &%{
-                &1
-                | wallets: Map.put(&1.wallets, id, %{id: id, deposit: 1, hold: false, list: true})
-              }
-            )
+    {reply, _} = result
 
-        check_row(id)
-        result
+    if match?({:ok, _}, reply) do
+      wallet = %{id: id, deposit: 1, hold: false, list: true}
+      update(&%{&1 | wallets: Map.put(&1.wallets, id, wallet)})
     end
+
+    check_row(id)
+    result
   end
 
   defp one_business_transaction?([]), do: true
@@ -1534,29 +1517,28 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     fully_predicted? = Enum.all?(prediction, &(&1.expect != :unknown))
 
     if sendable? and fully_predicted? and events != [] do
-      {create_op, lookup_op} =
-        if kind == :account,
-          do: {:create_accounts, :lookup_accounts},
-          else: {:create_transfers, :lookup_transfers}
-
-      # A lookup reads the events after an `exists` cause; a cause that is the
-      # last event of its chain needs none.
-      lookups =
-        if Enum.any?(
-             prediction,
-             &(&1.chain? and &1.cause_status == :exists and &1.cause < &1.range.last)
-           ),
-           do: 1,
-           else: 0
-
-      expected =
-        %{create_op => 1, lookup_op => lookups}
-        |> Enum.reject(fn {_, n} -> n == 0 end)
-        |> Map.new()
+      expected = expected_retry_calls(kind, prediction)
 
       if calls != expected,
         do: problem("retry requests: expected #{inspect(expected)}, got #{inspect(calls)}")
     end
+  end
+
+  # One create request, and one lookup when a chain's cause is `exists`. A lookup reads the
+  # events after an `exists` cause; a cause that is the last event of its chain needs none.
+  defp expected_retry_calls(kind, prediction) do
+    {create_op, lookup_op} =
+      if kind == :account,
+        do: {:create_accounts, :lookup_accounts},
+        else: {:create_transfers, :lookup_transfers}
+
+    lookup? =
+      Enum.any?(
+        prediction,
+        &(&1.chain? and &1.cause_status == :exists and &1.cause < &1.range.last)
+      )
+
+    if lookup?, do: %{create_op => 1, lookup_op => 1}, else: %{create_op => 1}
   end
 
   ## Commands: input refused before a request, empty lists
@@ -1603,25 +1585,20 @@ defmodule AshTigerBeetle.Test.PropertyModel do
         # A value that cannot reach its field fails before the call.
         event = Map.put(fresh_plain(s), :code, 70_000)
 
-        fun =
-          case path do
-            :generic ->
-              fn -> run_generic(:create_transfers, :transfers, [event]) end
-
-            :fund_many ->
-              fn ->
-                Wallet
-                |> Ash.Changeset.for_create(:fund_many, %{
-                  ledger: s.ledger,
-                  deposit: 1,
-                  transfers: [event]
-                })
-                |> Ash.create()
-              end
-          end
-
+        fun = out_of_range_send(path, event, s)
         refused_before_request(:transfer, [event], fun, :input_out_of_range_refused)
         done()
+    end
+  end
+
+  defp out_of_range_send(:generic, event, _s),
+    do: fn -> run_generic(:create_transfers, :transfers, [event]) end
+
+  defp out_of_range_send(:fund_many, event, s) do
+    fn ->
+      Wallet
+      |> Ash.Changeset.for_create(:fund_many, %{ledger: s.ledger, deposit: 1, transfers: [event]})
+      |> Ash.create()
     end
   end
 
@@ -1774,17 +1751,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
       who == :owner ->
         {reply, _calls} = send_and_check(:row, :static, [{:transfer, [event]}], run)
-
-        if match?({:ok, _}, reply) do
-          update(fn st ->
-            %{
-              st
-              | payments: Map.put(st.payments, event.id, %{id: event.id, amount: amount}),
-                payment_order: st.payment_order ++ [event.id]
-            }
-          end)
-        end
-
+        if match?({:ok, _}, reply), do: add_payment(event.id, amount)
         expect_ok(reply, :policy_paid)
 
       true ->
@@ -1795,6 +1762,19 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     done()
   end
 
+  defp set_payment_amount(id, amount),
+    do: update(fn st -> put_in(st.payments[id][:amount], amount) end)
+
+  defp add_payment(id, amount) do
+    update(fn st ->
+      %{
+        st
+        | payments: Map.put(st.payments, id, %{id: id, amount: amount}),
+          payment_order: st.payment_order ++ [id]
+      }
+    end)
+  end
+
   # An update with a filter policy: Ash applies it to the write itself, so a refused actor
   # changes no row and sends no Transfer.
   def adjust(who, p, d, c, amount) do
@@ -1802,40 +1782,42 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     with id when not is_nil(id) <- pick(s.payment_order, p),
          {debit, credit} <- plain_pair(d, c) do
-      event = plain_transfer(debit, credit, amount)
-      record = Payment |> Ash.Query.filter(id == ^id) |> Ash.read_one!(authorize?: false)
-
-      run = fn ->
-        record
-        |> Ash.Changeset.for_update(
-          :adjust,
-          %{
-            amount: amount,
-            transfer_id: event.id,
-            debit_account_id: debit,
-            credit_account_id: credit
-          },
-          actor: actor_of(who)
-        )
-        |> Ash.update()
-      end
-
-      if who == :owner do
-        {reply, _calls} = send_and_check(:row, :static, [{:transfer, [event]}], run)
-
-        if match?({:ok, _}, reply),
-          do: update(fn st -> put_in(st.payments[id][:amount], amount) end)
-
-        expect_ok(reply, :policy_adjusted)
-      else
-        policy_refused([event], run, :policy_adjust_refused)
-      end
-
-      check_payment(id)
-      done()
+      adjust_payment(id, debit, credit, who, amount)
     else
       _ -> skipped(:adjust)
     end
+  end
+
+  defp adjust_payment(id, debit, credit, who, amount) do
+    event = plain_transfer(debit, credit, amount)
+    record = Payment |> Ash.Query.filter(id == ^id) |> Ash.read_one!(authorize?: false)
+
+    run = fn ->
+      record
+      |> Ash.Changeset.for_update(
+        :adjust,
+        %{
+          amount: amount,
+          transfer_id: event.id,
+          debit_account_id: debit,
+          credit_account_id: credit
+        },
+        actor: actor_of(who)
+      )
+      |> Ash.update()
+    end
+
+    if who == :owner do
+      {reply, _calls} = send_and_check(:row, :static, [{:transfer, [event]}], run)
+
+      if match?({:ok, _}, reply), do: set_payment_amount(id, amount)
+      expect_ok(reply, :policy_adjusted)
+    else
+      policy_refused([event], run, :policy_adjust_refused)
+    end
+
+    check_payment(id)
+    done()
   end
 
   # A generic action: Ash runs one strict check for each call.
@@ -1882,18 +1864,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
           raw_lookup(:transfer, e.id) != nil,
           do: e.id
 
-    cannot_filter? =
-      match?({:error, _}, result) and
-        Enum.any?(
-          flatten(elem(result, 1)),
-          &match?(%Ash.Error.Forbidden.CannotFilterCreates{}, &1)
-        )
-
     cond do
       not match?({:error, %Ash.Error.Forbidden{}}, result) ->
         problem("#{name}: expected Ash.Error.Forbidden, got #{inspect(summarize_result(result))}")
 
-      opts[:cannot_filter] && not cannot_filter? ->
+      opts[:cannot_filter] && not cannot_filter?(result) ->
         problem("#{name}: expected CannotFilterCreates, got #{inspect(summarize_result(result))}")
 
       calls != %{} ->
@@ -1909,6 +1884,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     # The events were never sent: the model learns nothing.
     {result, calls}
   end
+
+  defp cannot_filter?({:error, error}),
+    do: Enum.any?(flatten(error), &match?(%Ash.Error.Forbidden.CannotFilterCreates{}, &1))
 
   defp check_payment(id) do
     expected = run_state().payments[id]
@@ -1930,72 +1908,69 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   ## Commands: Ash bulk (refused, before any request)
 
-  def bulk(:create, from) do
-    case pick(run_state().plain, from) do
-      nil ->
-        skipped(:bulk)
-
-      from_id ->
-        s = run_state()
-        inputs = for d <- 1..2, do: %{ledger: s.ledger, deposit: d, from_account_id: from_id}
-        before = rows_on_ledger(s.ledger)
-
-        {result, calls} =
-          count_calls(fn -> Ash.bulk_create(inputs, Wallet, :open, return_errors?: true) end)
-
-        cond do
-          not bulk_refused?(result) -> problem("bulk create was not refused: #{inspect(result)}")
-          calls != %{} -> problem("a refused bulk create made requests: #{inspect(calls)}")
-          rows_on_ledger(s.ledger) != before -> problem("a refused bulk create wrote rows")
-          true -> outcome(:bulk_create_refused)
-        end
-
-        done()
-    end
-  end
+  def bulk(:create, from), do: bulk_create_on(pick(run_state().plain, from))
 
   def bulk(:update, w) do
     s = run_state()
 
     with %{} = wallet <- pick_wallet(w, &(not &1.hold)),
          [from_id | _] <- s.plain do
-      transfer_id = AshTigerBeetle.ID.generate()
-      query = Ash.Query.filter(Wallet, id == ^wallet.id)
-
-      results =
-        for strategy <- [[:atomic], [:stream], [:atomic, :stream]] do
-          count_calls(fn ->
-            Ash.bulk_update(
-              query,
-              :top_up,
-              %{transfer_id: transfer_id, from_account_id: from_id, amount: 1},
-              return_errors?: true,
-              strategy: strategy
-            )
-          end)
-        end
-
-      cond do
-        not Enum.all?(results, fn {r, _} -> bulk_refused?(r) end) ->
-          problem(
-            "bulk update was not refused for every strategy: #{inspect(Enum.map(results, &elem(&1, 0)))}"
-          )
-
-        not Enum.all?(results, fn {_, c} -> c == %{} end) ->
-          problem("a refused bulk update made requests")
-
-        raw_lookup(:transfer, transfer_id) != nil ->
-          problem("a refused bulk update stored its Transfer")
-
-        true ->
-          outcome(:bulk_update_refused)
-      end
-
-      check_row(wallet.id)
-      done()
+      bulk_update_on(wallet, from_id)
     else
       _ -> skipped(:bulk)
     end
+  end
+
+  defp bulk_update_on(wallet, from_id) do
+    transfer_id = AshTigerBeetle.ID.generate()
+    query = Ash.Query.filter(Wallet, id == ^wallet.id)
+    input = %{transfer_id: transfer_id, from_account_id: from_id, amount: 1}
+
+    results =
+      for strategy <- [[:atomic], [:stream], [:atomic, :stream]],
+          do: count_calls(fn -> bulk_top_up(query, input, strategy) end)
+
+    cond do
+      not Enum.all?(results, fn {r, _} -> bulk_refused?(r) end) ->
+        problem(
+          "bulk update was not refused for every strategy: #{inspect(Enum.map(results, &elem(&1, 0)))}"
+        )
+
+      not Enum.all?(results, fn {_, c} -> c == %{} end) ->
+        problem("a refused bulk update made requests")
+
+      raw_lookup(:transfer, transfer_id) != nil ->
+        problem("a refused bulk update stored its Transfer")
+
+      true ->
+        outcome(:bulk_update_refused)
+    end
+
+    check_row(wallet.id)
+    done()
+  end
+
+  defp bulk_top_up(query, input, strategy),
+    do: Ash.bulk_update(query, :top_up, input, return_errors?: true, strategy: strategy)
+
+  defp bulk_create_on(nil), do: skipped(:bulk)
+
+  defp bulk_create_on(from_id) do
+    s = run_state()
+    inputs = for d <- 1..2, do: %{ledger: s.ledger, deposit: d, from_account_id: from_id}
+    before = rows_on_ledger(s.ledger)
+
+    {result, calls} =
+      count_calls(fn -> Ash.bulk_create(inputs, Wallet, :open, return_errors?: true) end)
+
+    cond do
+      not bulk_refused?(result) -> problem("bulk create was not refused: #{inspect(result)}")
+      calls != %{} -> problem("a refused bulk create made requests: #{inspect(calls)}")
+      rows_on_ledger(s.ledger) != before -> problem("a refused bulk create wrote rows")
+      true -> outcome(:bulk_create_refused)
+    end
+
+    done()
   end
 
   defp bulk_refused?(%Ash.BulkResult{status: :error, errors: [_ | _] = errors}),
@@ -2044,82 +2019,107 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # One result for each event, in list order: a stored event as an entry (created or
   # exists), a refused one with its own TigerBeetle error. A group of new events is stored
   # all or nothing; an open chain is refused on its last event, field flags.
+  defp check_results(kind, _source, events, results, _before)
+       when length(results) != length(events),
+       do: problem("#{kind}: #{length(events)} events, #{length(results)} results")
+
   defp check_results(kind, source, events, results, before) do
-    if length(results) != length(events) do
-      problem("#{kind}: #{length(events)} events, #{length(results)} results")
-    else
-      indexed = Enum.with_index(events)
+    indexed = Enum.with_index(events)
 
-      for {{e, i}, r} <- Enum.zip(indexed, results) do
-        case r do
-          # A refusal is the error itself: its id and status are the result's.
-          %{__exception__: true} = error ->
-            group = Enum.find(groups_of(indexed), fn g -> Enum.any?(g, &(elem(&1, 1) == i)) end)
-            range = elem(hd(group), 1)..elem(List.last(group), 1)
-            chain? = chain?(group)
+    for {{e, i}, r} <- Enum.zip(indexed, results) do
+      case r do
+        # A refusal is the error itself: its id and status are the result's.
+        %{__exception__: true} = error ->
+          check_refusal(kind, source, indexed, e, i, error, before)
 
-            cond do
-              not tb_error?(error) ->
-                problem("result #{i}: error #{inspect(error.__struct__)}")
-
-              error.id != e.id ->
-                problem("result #{i} names #{inspect(error.id)}, the event is #{inspect(e.id)}")
-
-              error.index != i ->
-                problem("result #{i}: error index #{error.index}")
-
-              chain? and error.chain != range ->
-                problem(
-                  "result #{i}: chain #{inspect(error.chain)}, the group is #{inspect(range)}"
-                )
-
-              not chain? and error.chain != nil ->
-                problem("result #{i}: chain #{inspect(error.chain)} for an unlinked event")
-
-              source in [:transfers, :accounts] and error.path != [source, i] ->
-                problem("result #{i}: path #{inspect(error.path)}")
-
-              error.status == :linked_event_chain_open and
-                  (i != range.last or error.fields != [:flags]) ->
-                problem(
-                  "result #{i}: linked_event_chain_open with fields #{inspect(error.fields)}"
-                )
-
-              true ->
-                :ok
-            end
-
-            if MapSet.member?(before, {kind, e.id}),
-              do: unchanged(kind, e.id),
-              else: absent(kind, e.id)
-
-            if error.status != :linked_event_failed,
-              do:
-                update(
-                  &put_in(
-                    &1,
-                    [:failures, {kind, ID.to_wire(e.id)}],
-                    {error.status, to_raw(kind, e)}
-                  )
-                )
-
-          entry ->
-            check_entries(kind, [e], [entry], before)
-        end
-      end
-
-      # A group of new events: all stored or all refused (a linked chain is one unit).
-      for g <- groups_of(indexed),
-          Enum.all?(g, fn {e, _} -> not MapSet.member?(before, {kind, e.id}) end) do
-        refused =
-          Enum.count(g, fn {_, i} -> match?(%{__exception__: true}, Enum.at(results, i)) end)
-
-        if refused not in [0, length(g)],
-          do:
-            problem("a group of new events was partly stored: #{refused} of #{length(g)} refused")
+        entry ->
+          check_entries(kind, [e], [entry], before)
       end
     end
+
+    check_all_or_nothing(kind, indexed, results, before)
   end
+
+  defp check_refusal(kind, source, indexed, e, i, error, before) do
+    group = Enum.find(groups_of(indexed), fn g -> Enum.any?(g, &(elem(&1, 1) == i)) end)
+    range = elem(hd(group), 1)..elem(List.last(group), 1)
+    prefix = "result #{i}"
+
+    text = refusal_problem(error, e, i, range, chain?(group), source, prefix)
+    if text, do: problem(text)
+
+    if MapSet.member?(before, {kind, e.id}),
+      do: unchanged(kind, e.id),
+      else: absent(kind, e.id)
+
+    if error.status != :linked_event_failed, do: remember_failure(kind, e, error.status)
+  end
+
+  defp refusal_problem(error, e, i, range, chain?, source, prefix) do
+    if tb_error?(error) do
+      with nil <- id_problem(error, e, prefix),
+           nil <- index_problem(error, i, prefix),
+           do: link_problem(error, i, range, chain?, source, prefix)
+    else
+      "#{prefix}: error #{inspect(error.__struct__)}"
+    end
+  end
+
+  defp index_problem(error, i, prefix),
+    do: if(error.index != i, do: "#{prefix}: error index #{error.index}")
+
+  # Each failed cause with the event as sent, for the retry prediction.
+  defp remember_failure(kind, e, status),
+    do: update(&put_in(&1, [:failures, {kind, ID.to_wire(e.id)}], {status, to_raw(kind, e)}))
+
+  # A group of new events: all stored or all refused (a linked chain is one unit).
+  defp check_all_or_nothing(kind, indexed, results, before) do
+    for g <- groups_of(indexed),
+        Enum.all?(g, fn {e, _} -> not MapSet.member?(before, {kind, e.id}) end) do
+      refused =
+        Enum.count(g, fn {_, i} -> match?(%{__exception__: true}, Enum.at(results, i)) end)
+
+      if refused not in [0, length(g)],
+        do: problem("a group of new events was partly stored: #{refused} of #{length(g)} refused")
+    end
+  end
+
+  # The problem with the id of an error, or nil.
+  defp id_problem(err, event, prefix) do
+    if err.id != event.id,
+      do: "#{prefix} names #{inspect(err.id)}, the event is #{inspect(event.id)}"
+  end
+
+  # The problem with the chain, the path or the place of an error at `index`, or nil.
+  defp link_problem(err, index, range, chain?, source, prefix) do
+    with nil <- chain_problem(err, range, chain?, prefix),
+         nil <- path_problem(err, index, source, prefix),
+         do: chain_open_problem(err, index, range, prefix)
+  end
+
+  defp chain_problem(err, range, true, prefix) do
+    if err.chain != range,
+      do: "#{prefix}: chain #{inspect(err.chain)}, the group is #{inspect(range)}"
+  end
+
+  defp chain_problem(err, _range, false, prefix) do
+    if err.chain != nil, do: "#{prefix}: chain #{inspect(err.chain)} for an unlinked event"
+  end
+
+  defp path_problem(err, index, source, prefix) when source in [:transfers, :accounts] do
+    if err.path != [source, index],
+      do: "#{prefix}: path #{inspect(err.path)}, expected #{inspect([source, index])}"
+  end
+
+  defp path_problem(_err, _index, _source, _prefix), do: nil
+
+  # linked_event_chain_open sits on the last event of the group, field flags.
+  defp chain_open_problem(%{status: :linked_event_chain_open} = err, index, range, prefix) do
+    if index != range.last or err.fields != [:flags],
+      do: "#{prefix}: linked_event_chain_open with fields #{inspect(err.fields)}"
+  end
+
+  defp chain_open_problem(_err, _index, _range, _prefix), do: nil
 
   defp send_and_check_reply(shape, source, requests, result, calls, prediction, before) do
     reply =
@@ -2165,112 +2165,93 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     tb = Enum.filter(flatten(error), &tb_error?/1)
 
     if tb != [] do
-      case error do
-        %Ash.Error.Invalid{errors: direct} ->
-          if Enum.filter(direct, &tb_error?/1) != tb,
-            do:
-              problem(
-                "TigerBeetle errors are not the direct errors of one Invalid: #{inspect(error.__struct__)}"
-              )
+      check_one_invalid(error, tb)
 
-        other ->
-          problem("an error reply is not one Ash Invalid error: #{inspect(other.__struct__)}")
-      end
-
-      if Enum.map(tb, & &1.index) != Enum.sort(Enum.map(tb, & &1.index)) do
-        text = "errors not in index order: #{inspect(Enum.map(tb, & &1.index))}"
-        problem(text)
-      end
+      if Enum.map(tb, & &1.index) != Enum.sort(Enum.map(tb, & &1.index)),
+        do: problem("errors not in index order: #{inspect(Enum.map(tb, & &1.index))}")
 
       for {kind, events} <- requests, events != [] do
-        mine = Enum.filter(tb, &(error_kind(&1) == kind))
-        groups = groups_of(Enum.with_index(events))
-
-        for err <- mine do
-          event = Enum.at(events, err.index)
-          group = Enum.find(groups, fn g -> Enum.any?(g, &(elem(&1, 1) == err.index)) end)
-          range = group && elem(hd(group), 1)..elem(List.last(group), 1)
-          chain? = group != nil and chain?(group)
-
-          cond do
-            event == nil ->
-              problem("error index #{err.index} has no event")
-
-            err.id != event.id ->
-              problem(
-                "error at index #{err.index} names #{inspect(err.id)}, the event is #{inspect(event.id)}"
-              )
-
-            chain? and err.chain != range ->
-              problem(
-                "error at index #{err.index}: chain #{inspect(err.chain)}, the group is #{inspect(range)}"
-              )
-
-            not chain? and err.chain != nil ->
-              problem(
-                "error at index #{err.index}: chain #{inspect(err.chain)} for an unlinked event"
-              )
-
-            source in [:transfers, :accounts] and err.path != [source, err.index] ->
-              problem(
-                "error at index #{err.index}: path #{inspect(err.path)}, expected #{inspect([source, err.index])}"
-              )
-
-            err.status == :linked_event_chain_open and
-                (err.index != elem(List.last(group), 1) or err.fields != [:flags]) ->
-              problem(
-                "linked_event_chain_open at index #{err.index} with fields #{inspect(err.fields)}"
-              )
-
-            true ->
-              :ok
-          end
-        end
-
-        # A group of new events: at most one error (its cause).
-        for g <- groups, Enum.all?(g, fn {e, _} -> not stored?(kind, e.id) end) do
-          n = Enum.count(mine, fn err -> Enum.any?(g, &(elem(&1, 1) == err.index)) end)
-          if n > 1, do: problem("a group of new events gave #{n} errors")
-        end
+        check_kind_errors(kind, events, Enum.filter(tb, &(error_kind(&1) == kind)), source)
       end
     end
   end
+
+  defp check_one_invalid(%Ash.Error.Invalid{errors: direct} = error, tb) do
+    if Enum.filter(direct, &tb_error?/1) != tb,
+      do:
+        problem(
+          "TigerBeetle errors are not the direct errors of one Invalid: #{inspect(error.__struct__)}"
+        )
+  end
+
+  defp check_one_invalid(other, _tb),
+    do: problem("an error reply is not one Ash Invalid error: #{inspect(other.__struct__)}")
+
+  # The errors of one request (`mine`) against its events.
+  defp check_kind_errors(kind, events, mine, source) do
+    groups = groups_of(Enum.with_index(events))
+
+    for err <- mine do
+      text =
+        case Enum.at(events, err.index) do
+          nil -> "error index #{err.index} has no event"
+          event -> event_error_problem(err, event, groups, source)
+        end
+
+      if text, do: problem(text)
+    end
+
+    # A group of new events: at most one error (its cause).
+    for g <- groups, Enum.all?(g, fn {e, _} -> not stored?(kind, e.id) end) do
+      n = Enum.count(mine, fn err -> Enum.any?(g, &(elem(&1, 1) == err.index)) end)
+      if n > 1, do: problem("a group of new events gave #{n} errors")
+    end
+  end
+
+  defp event_error_problem(err, event, groups, source) do
+    group = Enum.find(groups, fn g -> Enum.any?(g, &(elem(&1, 1) == err.index)) end)
+    range = elem(hd(group), 1)..elem(List.last(group), 1)
+    prefix = "error at index #{err.index}"
+
+    with nil <- id_problem(err, event, prefix),
+         do: link_problem(err, err.index, range, chain?(group), source, prefix)
+  end
+
+  defp check_entries(kind, events, entries, _before)
+       when not is_list(entries) or length(entries) != length(events),
+       do: problem("#{kind}: #{length(events)} events, entries #{inspect(entries)}")
 
   defp check_entries(kind, events, entries, before) do
-    if not is_list(entries) or length(entries) != length(events) do
-      problem("#{kind}: #{length(events)} events, entries #{inspect(entries)}")
-    else
-      for {e, entry} <- Enum.zip(events, entries) do
-        cond do
-          entry.id != e.id ->
-            problem("entry #{inspect(entry)} for event #{inspect(e.id)}")
-
-          entry.status == :created and MapSet.member?(before, {kind, e.id}) ->
-            problem("#{kind} #{inspect(e.id)}: created, but it was stored before")
-
-          entry.status == :created ->
-            learn(kind, e, entry.timestamp)
-
-          entry.status == :exists and not MapSet.member?(before, {kind, e.id}) ->
-            problem("#{kind} #{inspect(e.id)}: exists, but the model never stored it")
-
-          entry.status == :exists ->
-            stored = run_state().stored[{kind, ID.to_wire(e.id)}]
-
-            if entry.timestamp != stored.timestamp,
-              do:
-                problem(
-                  "#{kind} #{inspect(e.id)}: exists with timestamp #{entry.timestamp}, stored #{stored.timestamp}"
-                )
-
-            unchanged(kind, e.id)
-
-          true ->
-            problem("#{kind} #{inspect(e.id)}: unknown entry status #{inspect(entry)}")
-        end
-      end
+    for {e, entry} <- Enum.zip(events, entries) do
+      if entry.id != e.id,
+        do: problem("entry #{inspect(entry)} for event #{inspect(e.id)}"),
+        else: check_entry(entry.status, kind, e, entry, MapSet.member?(before, {kind, e.id}))
     end
   end
+
+  # One entry by its status; `before?` tells whether the model stored the event before.
+  defp check_entry(:created, kind, e, _entry, true),
+    do: problem("#{kind} #{inspect(e.id)}: created, but it was stored before")
+
+  defp check_entry(:created, kind, e, entry, false), do: learn(kind, e, entry.timestamp)
+
+  defp check_entry(:exists, kind, e, _entry, false),
+    do: problem("#{kind} #{inspect(e.id)}: exists, but the model never stored it")
+
+  defp check_entry(:exists, kind, e, entry, true) do
+    stored = run_state().stored[{kind, ID.to_wire(e.id)}]
+
+    if entry.timestamp != stored.timestamp,
+      do:
+        problem(
+          "#{kind} #{inspect(e.id)}: exists with timestamp #{entry.timestamp}, stored #{stored.timestamp}"
+        )
+
+    unchanged(kind, e.id)
+  end
+
+  defp check_entry(_status, kind, e, entry, _before?),
+    do: problem("#{kind} #{inspect(e.id)}: unknown entry status #{inspect(entry)}")
 
   # Generic actions: the events that no error covers were stored. Row actions: a failed
   # action stored no new Transfer; an Account left by the rolled-back row is allowed (an
@@ -2282,54 +2263,56 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     if many?(failed_kinds),
       do: problem("errors of two kinds in one action: #{inspect(summary(tb))}")
 
-    failed_at =
-      case failed_kinds do
-        [kind | _] -> Enum.find_index(requests, fn {k, _} -> k == kind end)
-        [] -> -1
-      end
+    failed_at = failed_request(failed_kinds, requests)
 
     for {{kind, events}, r} <- Enum.with_index(requests) do
-      covered =
-        if r == failed_at,
-          do: tb |> Enum.flat_map(&Enum.to_list(&1.chain || &1.index..&1.index)) |> MapSet.new(),
-          else: MapSet.new()
+      covered = if r == failed_at, do: covered_indexes(tb), else: MapSet.new()
 
       for {e, i} <- Enum.with_index(events) do
-        cond do
-          MapSet.member?(before, {kind, e.id}) ->
-            unchanged(kind, e.id)
-
-          shape == :row and kind == :transfer ->
-            if raw_lookup(:transfer, e.id) != nil do
-              problem("the row rolled back, but its new Transfer #{inspect(e.id)} is stored")
-
-              learn(kind, e, nil)
-            end
-
-          shape == :row ->
-            # An Account of a rolled-back row: allowed either way.
-            if raw_lookup(kind, e.id) != nil, do: learn(kind, e, nil)
-
-          failed_at == -1 or r > failed_at or MapSet.member?(covered, i) ->
-            absent(kind, e.id)
-
-          true ->
-            learn(kind, e, nil)
-        end
+        refused? = failed_at == -1 or r > failed_at or MapSet.member?(covered, i)
+        after_error(shape, kind, e, MapSet.member?(before, {kind, e.id}), refused?)
       end
     end
 
-    # Remember each failed cause with the event as sent, for the retry prediction.
+    remember_failures(tb, requests)
+  end
+
+  # The index of the request whose kind failed, or -1.
+  defp failed_request([kind | _], requests),
+    do: Enum.find_index(requests, fn {k, _} -> k == kind end)
+
+  defp failed_request([], _requests), do: -1
+
+  # The indexes that the errors cover: a chain whole, else the event of the error.
+  defp covered_indexes(tb),
+    do: tb |> Enum.flat_map(&Enum.to_list(&1.chain || &1.index..&1.index)) |> MapSet.new()
+
+  # Remember each failed cause with the event as sent, for the retry prediction.
+  defp remember_failures(tb, requests) do
     for err <- tb, err.status != :linked_event_failed do
       kind = error_kind(err)
       {_, events} = Enum.find(requests, fn {k, _} -> k == kind end)
-
-      if e = Enum.at(events, err.index),
-        do:
-          update(
-            &put_in(&1, [:failures, {kind, ID.to_wire(e.id)}], {err.status, to_raw(kind, e)})
-          )
+      if e = Enum.at(events, err.index), do: remember_failure(kind, e, err.status)
     end
+  end
+
+  # One event of an action that failed: stored before, part of a rolled-back row, refused
+  # (or not sent), or stored.
+  defp after_error(_shape, kind, e, true, _refused?), do: unchanged(kind, e.id)
+  defp after_error(:row, kind, e, false, _refused?), do: rolled_back(kind, e)
+  defp after_error(_shape, kind, e, false, true), do: absent(kind, e.id)
+  defp after_error(_shape, kind, e, false, false), do: learn(kind, e, nil)
+
+  defp rolled_back(:transfer, e) do
+    if raw_lookup(:transfer, e.id) != nil do
+      problem("the row rolled back, but its new Transfer #{inspect(e.id)} is stored")
+      learn(:transfer, e, nil)
+    end
+  end
+
+  # An Account of a rolled-back row: allowed either way.
+  defp rolled_back(kind, e) do
+    if raw_lookup(kind, e.id) != nil, do: learn(kind, e, nil)
   end
 
   # A newly stored event: it must be in TigerBeetle with the fields it was sent with.
@@ -2339,19 +2322,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
         problem("#{kind} #{inspect(e.id)} reported stored, but TigerBeetle does not have it")
 
       record ->
-        if timestamp && record.timestamp != timestamp,
-          do:
-            problem(
-              "#{kind} #{inspect(e.id)}: entry timestamp #{timestamp}, stored #{record.timestamp}"
-            )
-
-        case field_mismatch(kind, to_raw(kind, e), record) do
-          [] ->
-            :ok
-
-          fields ->
-            problem("#{kind} #{inspect(e.id)} stored with other fields #{inspect(fields)}")
-        end
+        check_stored(kind, e, record, timestamp)
 
         update(
           &put_in(&1, [:stored, {kind, ID.to_wire(e.id)}], %{
@@ -2361,12 +2332,27 @@ defmodule AshTigerBeetle.Test.PropertyModel do
         )
 
         # A pending closing Transfer closes its Account(s); the model's Account changes too.
-        if kind == :transfer and record.flags.pending and
-             (record.flags.closing_debit or record.flags.closing_credit) do
-          if record.flags.closing_debit, do: close_account(record.debit_account_id)
-          if record.flags.closing_credit, do: close_account(record.credit_account_id)
-        end
+        if kind == :transfer and record.flags.pending, do: close_accounts(record)
     end
+  end
+
+  # The stored record has the entry's timestamp and the fields the event was sent with.
+  defp check_stored(kind, e, record, timestamp) do
+    if timestamp && record.timestamp != timestamp,
+      do:
+        problem(
+          "#{kind} #{inspect(e.id)}: entry timestamp #{timestamp}, stored #{record.timestamp}"
+        )
+
+    case field_mismatch(kind, to_raw(kind, e), record) do
+      [] -> :ok
+      fields -> problem("#{kind} #{inspect(e.id)} stored with other fields #{inspect(fields)}")
+    end
+  end
+
+  defp close_accounts(record) do
+    if record.flags.closing_debit, do: close_account(record.debit_account_id)
+    if record.flags.closing_credit, do: close_account(record.credit_account_id)
   end
 
   defp close_account(wire_id) do
@@ -2386,27 +2372,21 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
   defp unchanged(kind, id) do
     case run_state().stored[{kind, ID.to_wire(id)}] do
-      nil ->
-        :ok
-
-      %{record: model} ->
-        case raw_lookup(kind, id) do
-          nil ->
-            problem("#{kind} #{inspect(id)} disappeared")
-
-          ^model ->
-            :ok
-
-          other when kind == :account ->
-            if strip_balances(other) == strip_balances(model),
-              do: :ok,
-              else: problem("account #{inspect(id)} changed: #{inspect(other.flags)}")
-
-          other ->
-            problem("#{kind} #{inspect(id)} changed: #{inspect(other)}")
-        end
+      nil -> :ok
+      %{record: model} -> compare_stored(kind, id, model, raw_lookup(kind, id))
     end
   end
+
+  defp compare_stored(kind, id, _model, nil), do: problem("#{kind} #{inspect(id)} disappeared")
+  defp compare_stored(_kind, _id, model, model), do: :ok
+
+  defp compare_stored(:account, id, model, other) do
+    if strip_balances(other) != strip_balances(model),
+      do: problem("account #{inspect(id)} changed: #{inspect(other.flags)}")
+  end
+
+  defp compare_stored(kind, id, _model, other),
+    do: problem("#{kind} #{inspect(id)} changed: #{inspect(other)}")
 
   defp absent(kind, id) do
     if raw_lookup(kind, id) != nil,
@@ -2426,71 +2406,75 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   end
 
   defp field_mismatch(:transfer, input, stored) do
-    if input.flags.post_pending_transfer or input.flags.void_pending_transfer do
-      case run_state().stored[{:transfer, input.pending_id}] do
-        nil ->
-          [:pending_id]
+    if input.flags.post_pending_transfer or input.flags.void_pending_transfer,
+      do: resolution_mismatch(input, stored, run_state().stored[{:transfer, input.pending_id}]),
+      else: plain_mismatch(input, stored)
+  end
 
-        %{record: pending} ->
-          inherited =
-            for f <- [
-                  :debit_account_id,
-                  :credit_account_id,
-                  :ledger,
-                  :code,
-                  :user_data_128,
-                  :user_data_64,
-                  :user_data_32
-                ],
-                expected =
-                  if(zero?(Map.fetch!(input, f)),
-                    do: Map.fetch!(pending, f),
-                    else: Map.fetch!(input, f)
-                  ),
-                expected != Map.fetch!(stored, f),
-                do: f
+  # A post or a void: `entry` is the stored pending Transfer, or nil.
+  defp resolution_mismatch(_input, _stored, nil), do: [:pending_id]
 
-          expected_amount =
-            cond do
-              input.flags.void_pending_transfer -> pending.amount
-              input.amount == @amount_max -> pending.amount
-              true -> input.amount
-            end
+  defp resolution_mismatch(input, stored, %{record: pending}) do
+    inherited =
+      for f <- [
+            :debit_account_id,
+            :credit_account_id,
+            :ledger,
+            :code,
+            :user_data_128,
+            :user_data_64,
+            :user_data_32
+          ],
+          expected =
+            if(zero?(Map.fetch!(input, f)),
+              do: Map.fetch!(pending, f),
+              else: Map.fetch!(input, f)
+            ),
+          expected != Map.fetch!(stored, f),
+          do: f
 
-          own =
-            for f <- [:id, :pending_id, :flags, :timeout],
-                Map.fetch!(input, f) != Map.fetch!(stored, f),
-                do: f
+    own =
+      for f <- [:id, :pending_id, :flags, :timeout],
+          Map.fetch!(input, f) != Map.fetch!(stored, f),
+          do: f
 
-          own ++ inherited ++ if(expected_amount != stored.amount, do: [:amount], else: [])
-      end
-    else
-      balancing? = input.flags.balancing_debit or input.flags.balancing_credit
+    amount = if resolution_amount(input, pending) != stored.amount, do: [:amount], else: []
+    own ++ inherited ++ amount
+  end
 
-      fields = [
-        :id,
-        :debit_account_id,
-        :credit_account_id,
-        :pending_id,
-        :user_data_128,
-        :user_data_64,
-        :user_data_32,
-        :timeout,
-        :ledger,
-        :code,
-        :flags
-      ]
-
-      own = for f <- fields, Map.fetch!(input, f) != Map.fetch!(stored, f), do: f
-
-      amount_ok? =
-        if balancing?, do: stored.amount <= input.amount, else: stored.amount == input.amount
-
-      imported_ok? = not input.flags.imported or stored.timestamp == input.timestamp
-
-      own ++
-        if(amount_ok?, do: [], else: [:amount]) ++ if(imported_ok?, do: [], else: [:timestamp])
+  defp resolution_amount(input, pending) do
+    cond do
+      input.flags.void_pending_transfer -> pending.amount
+      input.amount == @amount_max -> pending.amount
+      true -> input.amount
     end
+  end
+
+  defp plain_mismatch(input, stored) do
+    balancing? = input.flags.balancing_debit or input.flags.balancing_credit
+
+    fields = [
+      :id,
+      :debit_account_id,
+      :credit_account_id,
+      :pending_id,
+      :user_data_128,
+      :user_data_64,
+      :user_data_32,
+      :timeout,
+      :ledger,
+      :code,
+      :flags
+    ]
+
+    own = for f <- fields, Map.fetch!(input, f) != Map.fetch!(stored, f), do: f
+
+    amount_ok? =
+      if balancing?, do: stored.amount <= input.amount, else: stored.amount == input.amount
+
+    imported_ok? = not input.flags.imported or stored.timestamp == input.timestamp
+
+    own ++ if(amount_ok?, do: [], else: [:amount]) ++ if(imported_ok?, do: [], else: [:timestamp])
   end
 
   defp zero?(v), do: v in [0, @zero]
@@ -2539,62 +2523,64 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     events
     |> Enum.with_index()
     |> groups_of()
-    |> Enum.map(fn group ->
-      range = elem(hd(group), 1)..elem(List.last(group), 1)
-      chain? = chain?(group)
-      stored_at = Enum.find_index(group, fn {e, _} -> stored?(kind, e.id) end)
-      # An open chain: its last event is linked (TigerBeetle answers linked_event_chain_open).
-      open? = :linked in flags(elem(List.last(group), 0))
-      base = %{range: range, chain?: chain?, open?: open?, kind: :stored}
+    |> Enum.map(&predict_group(kind, &1))
+  end
 
-      cond do
-        stored_at == nil ->
-          predict_failed_before(kind, group, base)
+  defp predict_group(kind, group) do
+    range = elem(hd(group), 1)..elem(List.last(group), 1)
+    stored_at = Enum.find_index(group, fn {e, _} -> stored?(kind, e.id) end)
+    # An open chain: its last event is linked (TigerBeetle answers linked_event_chain_open).
+    open? = :linked in flags(elem(List.last(group), 0))
+    base = %{range: range, chain?: chain?(group), open?: open?, kind: :stored}
 
-        stored_at > 0 and
-            not Enum.all?(Enum.take(group, stored_at), fn {e, _} -> new_valid_plain?(kind, e) end) ->
-          Map.merge(base, %{expect: :unknown, cause: nil, cause_status: nil})
+    cond do
+      stored_at == nil -> predict_failed_before(kind, group, base)
+      not new_valid_before?(kind, group, stored_at) -> unknown(base)
+      true -> predict_from_cause(kind, group, base, stored_at)
+    end
+  end
 
-        true ->
-          {cause, cause_i} = Enum.at(group, stored_at)
-          cause_status = oracle(kind, cause)
-          base = Map.merge(base, %{cause: cause_i, cause_status: cause_status})
+  # The events before `at` are all new valid plain events (nothing to predict otherwise).
+  defp new_valid_before?(kind, group, at),
+    do: Enum.all?(Enum.take(group, at), fn {e, _} -> new_valid_plain?(kind, e) end)
 
-          expect =
-            cond do
-              not chain? ->
-                if cause_status == :exists,
-                  do: {:entries, [{cause_i, stored_timestamp(kind, cause.id)}]},
-                  else: {:errors, [%{index: cause_i, status: cause_status, chain: nil}]}
+  defp unknown(base), do: Map.merge(base, %{expect: :unknown, cause: nil, cause_status: nil})
 
-              cause_status != :exists ->
-                {:errors, [%{index: cause_i, status: cause_status, chain: range}]}
+  # The first stored event of the group is the cause of its result.
+  defp predict_from_cause(kind, group, base, stored_at) do
+    {cause, cause_i} = Enum.at(group, stored_at)
+    base = Map.merge(base, %{cause: cause_i, cause_status: oracle(kind, cause)})
+    Map.put(base, :expect, group_expect(kind, group, cause, stored_at, base))
+  end
 
-              true ->
-                verdicts =
-                  Enum.map(group, fn {e, i} ->
-                    cond do
-                      i < cause_i -> {i, :linked_event_failed}
-                      i == cause_i -> {i, :exists}
-                      not stored?(kind, e.id) -> {i, :linked_event_failed}
-                      true -> {i, oracle(kind, e)}
-                    end
-                  end)
+  defp group_expect(kind, _group, cause, _stored_at, %{chain?: false, cause_status: :exists} = g),
+    do: {:entries, [{g.cause, stored_timestamp(kind, cause.id)}]}
 
-                if stored_at == 0 and Enum.all?(verdicts, &(elem(&1, 1) == :exists)),
-                  do: {:entries, for({e, i} <- group, do: {i, stored_timestamp(kind, e.id)})},
-                  else:
-                    {:errors,
-                     for(
-                       {i, st} <- verdicts,
-                       st != :exists,
-                       do: %{index: i, status: st, chain: range}
-                     )}
-            end
+  defp group_expect(_kind, _group, _cause, _stored_at, %{chain?: false} = g),
+    do: {:errors, [%{index: g.cause, status: g.cause_status, chain: nil}]}
 
-          Map.put(base, :expect, expect)
-      end
-    end)
+  defp group_expect(_kind, _group, _cause, _stored_at, %{cause_status: status} = g)
+       when status != :exists,
+       do: {:errors, [%{index: g.cause, status: status, chain: g.range}]}
+
+  # A chain whose cause exists: the lookup compares the events after it.
+  defp group_expect(kind, group, _cause, stored_at, g) do
+    verdicts = Enum.map(group, &chain_verdict(kind, &1, g.cause))
+
+    if stored_at == 0 and Enum.all?(verdicts, &(elem(&1, 1) == :exists)),
+      do: {:entries, for({e, i} <- group, do: {i, stored_timestamp(kind, e.id)})},
+      else:
+        {:errors,
+         for({i, st} <- verdicts, st != :exists, do: %{index: i, status: st, chain: g.range})}
+  end
+
+  defp chain_verdict(kind, {e, i}, cause_i) do
+    cond do
+      i < cause_i -> {i, :linked_event_failed}
+      i == cause_i -> {i, :exists}
+      not stored?(kind, e.id) -> {i, :linked_event_failed}
+      true -> {i, oracle(kind, e)}
+    end
   end
 
   defp predict_failed_before(kind, group, base) do
@@ -2603,37 +2589,35 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     cause_at =
       Enum.find_index(group, fn {e, _} -> Map.has_key?(failures, {kind, ID.to_wire(e.id)}) end)
 
+    if cause_at != nil and new_valid_before?(kind, group, cause_at),
+      do: predict_failed_cause(kind, Enum.at(group, cause_at), failures, base),
+      else: unknown(base)
+  end
+
+  defp predict_failed_cause(kind, {cause, cause_i}, failures, base) do
+    {first, raw} = failures[{kind, ID.to_wire(cause.id)}]
+    chain = if base.chain?, do: base.range, else: nil
+    status = repeat_status(first, to_raw(kind, cause) == raw)
+
+    if status == nil or (base[:open?] and cause_i == base.range.last) do
+      unknown(base)
+    else
+      Map.merge(base, %{
+        kind: :failed_before,
+        cause: cause_i,
+        cause_status: status,
+        expect: {:errors, [%{index: cause_i, status: status, chain: chain}]}
+      })
+    end
+  end
+
+  # A transient status burns the id, whatever the content; an input-only status comes
+  # again only for the identical event. Others depend on the state: no prediction.
+  defp repeat_status(first, identical?) do
     cond do
-      cause_at == nil ->
-        Map.merge(base, %{expect: :unknown, cause: nil, cause_status: nil})
-
-      not Enum.all?(Enum.take(group, cause_at), fn {e, _} -> new_valid_plain?(kind, e) end) ->
-        Map.merge(base, %{expect: :unknown, cause: nil, cause_status: nil})
-
-      true ->
-        {cause, cause_i} = Enum.at(group, cause_at)
-        {first, raw} = failures[{kind, ID.to_wire(cause.id)}]
-        chain = if base.chain?, do: base.range, else: nil
-
-        # A transient status burns the id, whatever the content; an input-only status comes
-        # again only for the identical event. Others depend on the state: no prediction.
-        status =
-          cond do
-            first in @transient -> :id_already_failed
-            first in @input_only and to_raw(kind, cause) == raw -> first
-            true -> nil
-          end
-
-        if status == nil or (base[:open?] and cause_i == base.range.last) do
-          Map.merge(base, %{expect: :unknown, cause: nil, cause_status: nil})
-        else
-          Map.merge(base, %{
-            kind: :failed_before,
-            cause: cause_i,
-            cause_status: status,
-            expect: {:errors, [%{index: cause_i, status: status, chain: chain}]}
-          })
-        end
+      first in @transient -> :id_already_failed
+      first in @input_only and identical? -> first
+      true -> nil
     end
   end
 
@@ -2712,123 +2696,113 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # other events are linked_event_failed.
   defp check_prediction(prediction, {:results, results}) do
     confirmed =
-      for %{expect: expect, range: range} = g <- prediction, expect != :unknown do
-        wanted =
-          case expect do
-            {:entries, expected} ->
-              Map.new(expected, fn {i, ts} -> {i, {:exists, ts}} end)
+      for %{expect: expect} = g <- prediction,
+          expect != :unknown,
+          results_confirm?(wanted_results(g), results),
+          do: g
 
-            {:errors, expected} ->
-              by_index = Map.new(expected, &{&1.index, {:refused, &1.status, &1.chain}})
-
-              Map.new(range, fn i ->
-                cond do
-                  Map.has_key?(by_index, i) ->
-                    {i, by_index[i]}
-
-                  g.cause_status == :exists ->
-                    {i, :exists}
-
-                  g[:open?] and i == range.last ->
-                    {i, {:refused, :linked_event_chain_open, range}}
-
-                  true ->
-                    {i, {:refused, :linked_event_failed, if(g.chain?, do: range)}}
-                end
-              end)
-          end
-
-        ok? =
-          Enum.all?(wanted, fn {i, want} ->
-            got = Enum.at(results, i)
-
-            matches? =
-              case {want, got} do
-                {{:exists, ts}, %{status: :exists, timestamp: ts}} ->
-                  true
-
-                {:exists, %{status: :exists}} ->
-                  true
-
-                {{:refused, status, chain}, %{__exception__: true, status: status, chain: chain}} ->
-                  true
-
-                _ ->
-                  false
-              end
-
-            matches? or
-              problem(
-                "event #{i}: predicted #{inspect(want)}, got #{inspect(summary_result(got))}"
-              )
-          end)
-
-        if ok?, do: g
-      end
-
-    Process.put(:confirmed_groups, Enum.reject(confirmed, &is_nil/1))
+    Process.put(:confirmed_groups, confirmed)
   end
 
   defp check_prediction(prediction, reply) do
     confirmed =
-      for %{expect: expect, range: range} = g <- prediction, expect != :unknown do
-        ok? =
-          case {expect, reply} do
-            {{:entries, expected}, {:ok, by_kind}} ->
-              entries = by_kind |> Map.values() |> Enum.find(&(is_list(&1) and &1 != []))
+      for %{expect: expect, range: range} = g <- prediction,
+          expect != :unknown,
+          reply_confirms?(expect, reply, range),
+          do: g
 
-              Enum.all?(expected, fn {i, ts} ->
-                case Enum.at(entries || [], i) do
-                  %{status: :exists, timestamp: ^ts} ->
-                    true
+    Process.put(:confirmed_groups, confirmed)
+  end
 
-                  other ->
-                    problem(
-                      "event #{i}: predicted exists with the stored timestamp #{ts}, got #{inspect(other)}"
-                    )
-                end
-              end)
+  # The result that the prediction of group `g` wants at each index of its range.
+  defp wanted_results(%{expect: {:entries, expected}}),
+    do: Map.new(expected, fn {i, ts} -> {i, {:exists, ts}} end)
 
-            {{:entries, _}, {:error, errors}} ->
-              non_tb = Enum.reject(errors, &tb_error?/1)
+  defp wanted_results(%{expect: {:errors, expected}, range: range} = g) do
+    by_index = Map.new(expected, &{&1.index, {:refused, &1.status, &1.chain}})
+    Map.new(range, &{&1, wanted_at(&1, by_index, g)})
+  end
 
-              if non_tb != [] or in_range(errors, range) != [] do
-                problem(
-                  "group #{inspect(range)}: predicted a success (a true retry), got #{inspect(summary_all(errors))}"
-                )
-              else
-                problem(
-                  "group #{inspect(range)}: predicted a success, but the row action failed for #{inspect(summary_all(errors))}"
-                )
-              end
+  defp wanted_at(i, by_index, g) do
+    cond do
+      Map.has_key?(by_index, i) -> by_index[i]
+      g.cause_status == :exists -> :exists
+      g[:open?] and i == g.range.last -> {:refused, :linked_event_chain_open, g.range}
+      true -> {:refused, :linked_event_failed, if(g.chain?, do: g.range)}
+    end
+  end
 
-            {{:errors, expected}, {:ok, _}} ->
-              problem("group #{inspect(range)}: predicted #{inspect(expected)}, got a success")
+  # Every wanted result is in `results`; the first one that is not is a problem.
+  defp results_confirm?(wanted, results) do
+    Enum.all?(wanted, fn {i, want} ->
+      got = Enum.at(results, i)
 
-            {{:errors, expected}, {:error, errors}} ->
-              non_tb = Enum.reject(errors, &tb_error?/1)
-              got = errors |> in_range(range) |> summary()
+      result_matches?(want, got) or
+        problem("event #{i}: predicted #{inspect(want)}, got #{inspect(summary_result(got))}")
+    end)
+  end
 
-              cond do
-                non_tb != [] ->
-                  problem(
-                    "group #{inspect(range)}: predicted #{inspect(expected)}, got non-TigerBeetle errors #{inspect(summary_all(non_tb))}"
-                  )
+  defp result_matches?({:exists, ts}, %{status: :exists, timestamp: ts}), do: true
+  defp result_matches?(:exists, %{status: :exists}), do: true
 
-                Enum.sort_by(got, & &1.index) != expected ->
-                  problem(
-                    "group #{inspect(range)}: predicted #{inspect(expected)}, got #{inspect(got)}"
-                  )
+  defp result_matches?({:refused, status, chain}, %{
+         __exception__: true,
+         status: status,
+         chain: chain
+       }),
+       do: true
 
-                true ->
-                  true
-              end
-          end
+  defp result_matches?(_want, _got), do: false
 
-        if ok?, do: g
+  defp reply_confirms?({:entries, expected}, {:ok, by_kind}, _range) do
+    entries = by_kind |> Map.values() |> Enum.find(&(is_list(&1) and &1 != []))
+
+    Enum.all?(expected, fn {i, ts} ->
+      case Enum.at(entries || [], i) do
+        %{status: :exists, timestamp: ^ts} ->
+          true
+
+        other ->
+          problem(
+            "event #{i}: predicted exists with the stored timestamp #{ts}, got #{inspect(other)}"
+          )
       end
+    end)
+  end
 
-    Process.put(:confirmed_groups, Enum.reject(confirmed, &is_nil/1))
+  defp reply_confirms?({:entries, _}, {:error, errors}, range) do
+    non_tb = Enum.reject(errors, &tb_error?/1)
+
+    if non_tb != [] or in_range(errors, range) != [] do
+      problem(
+        "group #{inspect(range)}: predicted a success (a true retry), got #{inspect(summary_all(errors))}"
+      )
+    else
+      problem(
+        "group #{inspect(range)}: predicted a success, but the row action failed for #{inspect(summary_all(errors))}"
+      )
+    end
+  end
+
+  defp reply_confirms?({:errors, expected}, {:ok, _}, range),
+    do: problem("group #{inspect(range)}: predicted #{inspect(expected)}, got a success")
+
+  defp reply_confirms?({:errors, expected}, {:error, errors}, range) do
+    non_tb = Enum.reject(errors, &tb_error?/1)
+    got = errors |> in_range(range) |> summary()
+
+    cond do
+      non_tb != [] ->
+        problem(
+          "group #{inspect(range)}: predicted #{inspect(expected)}, got non-TigerBeetle errors #{inspect(summary_all(non_tb))}"
+        )
+
+      Enum.sort_by(got, & &1.index) != expected ->
+        problem("group #{inspect(range)}: predicted #{inspect(expected)}, got #{inspect(got)}")
+
+      true ->
+        true
+    end
   end
 
   defp summary_result(%{__exception__: true} = e),
