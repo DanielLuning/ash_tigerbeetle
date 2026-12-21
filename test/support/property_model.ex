@@ -7,10 +7,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   #
   # The model encodes the DESIGNED behaviour, not today's code: a
   # property that fails is a design gap or a bug and gets a ticket; the model is never bent
-  # to fit the code. A check that fails because of an open ticket goes through `gap/2`,
-  # which names the ticket. By default a gap fails the property (CI). With
-  # PROPERTY_GAPS=report a gap is only counted, so the rest of the model can be exercised
-  # while the ticket is open (development only).
+  # to fit the code.
   #
   # The checks:
   #
@@ -166,17 +163,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     :policy_generic_refused
   ]
 
-  # Outcomes that need an open ticket: excluded from the coverage check only when gaps are
-  # reported (PROPERTY_GAPS=report).
-  @gap_outcomes %{}
-
-  def required do
-    if report_gaps?(),
-      do: Enum.reject(@required, &Map.has_key?(@gap_outcomes, &1)),
-      else: @required
-  end
-
-  defp report_gaps?, do: System.get_env("PROPERTY_GAPS") == "report"
+  def required, do: @required
 
   ## Run state (process dictionary; reset before each run)
 
@@ -197,7 +184,6 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       stored: %{},
       failures: %{},
       outcomes: [],
-      gaps: [],
       problems: []
     })
   end
@@ -209,16 +195,6 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   defp problem(text) do
     update(&%{&1 | problems: [text | &1.problems]})
     false
-  end
-
-  # A check that fails because of an open ticket.
-  defp gap(ticket, text) do
-    if report_gaps?() do
-      update(&%{&1 | gaps: [{ticket, text} | &1.gaps]})
-      false
-    else
-      problem("[#{ticket}] #{text}")
-    end
   end
 
   ## The state machine (generator side: counts only)
@@ -1509,7 +1485,6 @@ defmodule AshTigerBeetle.Test.PropertyModel do
               :transfer,
               events,
               fn -> Ash.create(changeset) end,
-              nil,
               :row_list_refused
             )
           end
@@ -1558,7 +1533,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     sendable? = path == :generic or one_business_transaction?(events)
     fully_predicted? = Enum.all?(prediction, &(&1.expect != :unknown))
 
-    if sendable? and fully_predicted? and events != [] and calls != :skipped do
+    if sendable? and fully_predicted? and events != [] do
       {create_op, lookup_op} =
         if kind == :account,
           do: {:create_accounts, :lookup_accounts},
@@ -1618,7 +1593,6 @@ defmodule AshTigerBeetle.Test.PropertyModel do
           :transfer,
           [transfer],
           fn -> Ash.create(changeset) end,
-          nil,
           :input_nil_amount_refused
         )
 
@@ -1646,7 +1620,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
               end
           end
 
-        refused_before_request(:transfer, [event], fun, nil, :input_out_of_range_refused)
+        refused_before_request(:transfer, [event], fun, :input_out_of_range_refused)
         done()
     end
   end
@@ -1685,9 +1659,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     done()
   end
 
-  # Expected: an error, no request, nothing new stored, no row. `ticket` names the open
-  # ticket when today's code does not refuse.
-  defp refused_before_request(kind, events, fun, ticket, name) do
+  # Expected: an error, no request, nothing new stored, no row.
+  defp refused_before_request(kind, events, fun, name) do
     before = MapSet.new(for e <- events, stored?(kind, e.id), do: e.id)
     {result, calls} = count_calls(fun)
 
@@ -1696,23 +1669,12 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     refused? = match?({:error, _}, result) and calls == %{} and stored_now == []
 
-    cond do
-      refused? ->
-        outcome(name)
-
-      ticket ->
-        gap(
-          ticket,
-          "expected a refusal before any request; got #{inspect(summarize_result(result))}, requests #{inspect(calls)}, stored #{inspect(stored_now)}"
-        )
-
-        # The code sent it: learn what it stored so later checks stay consistent.
-        for e <- events, e.id in stored_now, do: learn(kind, e, nil)
-
-      true ->
-        problem(
-          "expected a refusal before any request; got #{inspect(summarize_result(result))}, requests #{inspect(calls)}, stored #{inspect(stored_now)}"
-        )
+    if refused? do
+      outcome(name)
+    else
+      problem(
+        "expected a refusal before any request; got #{inspect(summarize_result(result))}, requests #{inspect(calls)}, stored #{inspect(stored_now)}"
+      )
     end
 
     reply =
@@ -2993,8 +2955,6 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     run_state().problems
   end
-
-  def gaps, do: run_state().gaps
 
   defp apply_transfer(t, acc, stored) do
     cond do

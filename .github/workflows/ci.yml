@@ -5,6 +5,8 @@ name: CI
 #   * the lock files match mix.exs and list no package with a security advisory or a
 #     retirement (mix hex.audit in each job): a notice that appears when no pull request is
 #     open shows in the nightly run;
+#   * the code passes the quality gate of `mix ci` (job quality): for now Dialyzer, with no
+#     warning and no ignore entry;
 #   * the library compiles with no optional dependency (job no-optional-deps);
 #   * the newest versions of all dependencies still pass the suite (job latest-deps, each
 #     night), so a break by an upstream release shows before a user finds it. Dependabot
@@ -100,6 +102,30 @@ jobs:
       - name: TigerBeetle log on failure
         if: failure()
         run: cat _build/tigerbeetle/test/tigerbeetle.log || true
+
+  quality:
+    # The quality gate of `mix ci`, without the suite (the job test runs it): each warning is
+    # fixed in the code, not ignored.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+      - uses: actions/cache@v6
+        with:
+          path: |
+            deps
+            _build
+          key: quality-${{ runner.os }}-${{ hashFiles('.tool-versions', 'mix.lock') }}
+          restore-keys: quality-${{ runner.os }}-
+      - run: mix deps.get --check-locked
+      - run: mix compile --warnings-as-errors
+      - run: mix dialyzer
 
   recipes:
     # The recipe demos (examples/recipes): a separate project on the public API, with

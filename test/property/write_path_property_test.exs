@@ -47,9 +47,6 @@ defmodule AshTigerBeetle.Property.WritePathTest do
         for {:skipped, name} <- outcomes,
             do: :ets.update_counter(seen, {:skips, name}, 1, {{:skips, name}, 0})
 
-        for {ticket, _} <- Enum.uniq_by(PropertyModel.gaps(), &elem(&1, 0)),
-            do: :ets.update_counter(seen, {:gap, ticket}, 1, {{:gap, ticket}, 0})
-
         (result == :ok and problems == [])
         |> when_fail(report(cmds, history, result, problems))
         |> aggregate(command_names(cmds))
@@ -75,11 +72,6 @@ defmodule AshTigerBeetle.Property.WritePathTest do
             :ets.match(seen, :"$1") |> Enum.filter(&match?([{{:skips, _}, _}], &1)),
           do: IO.puts("skips #{inspect(name)} #{n}")
     end
-
-    # PROPERTY_GAPS=report: the open tickets that these runs reached.
-    for [{{:gap, ticket}, n}] <-
-          :ets.match(seen, :"$1") |> Enum.filter(&match?([{{:gap, _}, _}], &1)),
-        do: IO.puts("gap #{ticket}: #{n} of #{runs} runs")
 
     # PROPERTY_COVERAGE=0 skips this check (CI on push, 50 runs: the rarest outcomes occur
     # in about 9 to 12 of 100 runs, so 50 runs can miss one with no defect). On by default.
