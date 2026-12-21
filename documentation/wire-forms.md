@@ -7,7 +7,8 @@ and in AshGraphql, which limits remain, and what to do about them.
 The extension calls neither package. Each type has plain functions that the packages call by
 name (`json_schema/1`, `json_write_schema/1`, `graphql_type/1` and `graphql_input_type/1`). The
 packages are optional dependencies of the extension, for the protocols of its errors (see
-"Errors"): an application without AshJsonApi or AshGraphql does not fetch them.
+"Errors"): an application without AshJsonApi or AshGraphql does not fetch them. AshAdmin
+needs no code from the extension; see "AshAdmin" for what it shows and its limits.
 
 ## Two limits, before the details
 
@@ -230,3 +231,41 @@ Some rules for each package and each error:
   (the message has it). The form gets `chain` as text, `"0..1"`.
 * `Error.BulkNotSupported` and `Error.DatedWrite` have no protocol: each is a fault of the
   application's code, and a client cannot correct it.
+
+## AshAdmin
+
+AshAdmin shows the types of the extension with no code from the extension and no setting. These
+are its inputs and what it shows (AshAdmin 1.5.2):
+
+| Type | Input of a form | Shown |
+| --- | --- | --- |
+| `AshTigerBeetle.Type.ID` | text: the UUID string | the UUID string |
+| `AshTigerBeetle.Type.Amount` | text: the decimal digits | the exact digits |
+| `Unsigned64`, `Unsigned32` (arguments of the read actions) | a number input | the exact digits |
+| A ledger or code name type | text: a name or an integer | the name |
+| A list of `Transfer` or `Account` (an argument) | a JSON editor for each item | |
+
+The result of a generic action (`create_transfers`, `lookup_transfers`, `query_transfers`) is
+written by the server, field by field, and each number is exact. A refused event shows its
+`status` and "None" for its `timestamp`. A missing id of a lookup shows "None".
+
+Some limits:
+
+* **The show page rounds a large number in a typed struct.** AshAdmin shows a typed struct (the
+  Account calculation, an attribute of type `AshTigerBeetle.Account`) through a script in the
+  browser that reads the JSON and writes it again. JavaScript is exact only up to
+  9007199254740991, so a balance above that loses its last digits, and every `timestamp` does.
+  The page that the server sends is exact. A generic action does not have this limit: its result
+  page is written by the server.
+* **A calculation shows only when you list it.** Add it to `show_calculations` in the `admin`
+  section of the resource; the show page then has a "Calculate" button for it.
+* **A refused event in a list argument shows no message.** A row action with a list of
+  `Transfer` (for example `transfers: {:argument, :transfers}`) that TigerBeetle refuses gives
+  the form back with no error and stores no row. This is the limit of an AshPhoenix form in
+  "Errors". A refused event of a static Transfer shows on its input.
+* **An item of a list argument is JSON.** "Add item" starts with an empty item and the message
+  "no nil values"; the message goes when you write the item. Write an id as a string. An
+  amount can be a JSON number or a string: the editor sends the text as you write it, and the
+  server writes the item back with the exact digits.
+* **An id as primary key** is not one of the types that AshAdmin puts in a URL as it is, so the
+  URL of a record has an encoded term instead of the id. The page works.
