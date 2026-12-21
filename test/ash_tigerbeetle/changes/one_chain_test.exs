@@ -77,24 +77,7 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
   # before any request.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2, refute_transfer: 1]
-
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
-
-  defp transfer(ledger, from, to, extra \\ []) do
-    Map.merge(
-      %{
-        id: ID.generate(),
-        debit_account_id: from,
-        credit_account_id: to,
-        amount: 1,
-        ledger: ledger,
-        code: 1
-      },
-      Map.new(extra)
-    )
-  end
 
   defp fund_many(ledger, transfers) do
     Wallet
@@ -109,8 +92,8 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
 
   describe "a list argument on a create action" do
     test "an unlinked list is refused before any request, and nothing is stored", ctx do
-      first = transfer(ctx.ledger, ctx.a, ctx.b)
-      second = transfer(ctx.ledger, ctx.a, ctx.b)
+      first = transfer_input(ctx.ledger, ctx.a, ctx.b)
+      second = transfer_input(ctx.ledger, ctx.a, ctx.b)
 
       result = assert_tigerbeetle_calls([], fn -> fund_many(ctx.ledger, [first, second]) end)
 
@@ -125,8 +108,8 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
 
     test "a chain whose last event is linked is refused (TigerBeetle would refuse it too)", ctx do
       open = [
-        transfer(ctx.ledger, ctx.a, ctx.b, flags: [:linked]),
-        transfer(ctx.ledger, ctx.a, ctx.b, flags: [:linked])
+        transfer_input(ctx.ledger, ctx.a, ctx.b, flags: [:linked]),
+        transfer_input(ctx.ledger, ctx.a, ctx.b, flags: [:linked])
       ]
 
       assert {:error,
@@ -135,7 +118,7 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
     end
 
     test "a one-event list with linked is refused", ctx do
-      one = [transfer(ctx.ledger, ctx.a, ctx.b, flags: [:linked])]
+      one = [transfer_input(ctx.ledger, ctx.a, ctx.b, flags: [:linked])]
 
       assert {:error,
               %Ash.Error.Invalid{errors: [%Ash.Error.Changes.InvalidArgument{field: :transfers}]}} =
@@ -143,11 +126,11 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
     end
 
     test "one event, and one linked chain, are sent", ctx do
-      assert {:ok, _} = fund_many(ctx.ledger, [transfer(ctx.ledger, ctx.a, ctx.b)])
+      assert {:ok, _} = fund_many(ctx.ledger, [transfer_input(ctx.ledger, ctx.a, ctx.b)])
 
       chain = [
-        transfer(ctx.ledger, ctx.a, ctx.b, flags: [:linked]),
-        transfer(ctx.ledger, ctx.a, ctx.b)
+        transfer_input(ctx.ledger, ctx.a, ctx.b, flags: [:linked]),
+        transfer_input(ctx.ledger, ctx.a, ctx.b)
       ]
 
       assert {:ok, wallet} =
@@ -160,8 +143,8 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
 
     test "a refused event in the chain fails the whole chain: nothing stored, the row rolls back",
          ctx do
-      good = transfer(ctx.ledger, ctx.a, ctx.b, flags: [:linked])
-      bad = transfer(ctx.ledger, ID.generate(), ctx.b)
+      good = transfer_input(ctx.ledger, ctx.a, ctx.b, flags: [:linked])
+      bad = transfer_input(ctx.ledger, ID.generate(), ctx.b)
 
       assert {:error, %Ash.Error.Invalid{errors: [error]}} = fund_many(ctx.ledger, [good, bad])
 
@@ -191,7 +174,7 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
       do: wallet |> Ash.Changeset.for_update(:fund_more, %{transfers: transfers}) |> Ash.update()
 
     test "an unlinked list is refused before any request", ctx do
-      list = [transfer(ctx.ledger, ctx.a, ctx.b), transfer(ctx.ledger, ctx.a, ctx.b)]
+      list = [transfer_input(ctx.ledger, ctx.a, ctx.b), transfer_input(ctx.ledger, ctx.a, ctx.b)]
 
       assert {:error, %Ash.Error.Invalid{} = error} =
                assert_tigerbeetle_calls([], fn -> fund_more(ctx.wallet, list) end)
@@ -206,8 +189,8 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
 
     test "a linked chain is sent", ctx do
       chain = [
-        transfer(ctx.ledger, ctx.a, ctx.b, flags: [:linked]),
-        transfer(ctx.ledger, ctx.a, ctx.b)
+        transfer_input(ctx.ledger, ctx.a, ctx.b, flags: [:linked]),
+        transfer_input(ctx.ledger, ctx.a, ctx.b)
       ]
 
       assert {:ok, _} =
@@ -297,7 +280,7 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
   end
 
   test "the generic action keeps accepting an unlinked list (no row)", ctx do
-    list = [transfer(ctx.ledger, ctx.a, ctx.b), transfer(ctx.ledger, ctx.a, ctx.b)]
+    list = [transfer_input(ctx.ledger, ctx.a, ctx.b), transfer_input(ctx.ledger, ctx.a, ctx.b)]
 
     assert {:ok, [%{status: :created}, %{status: :created}]} =
              Wallet

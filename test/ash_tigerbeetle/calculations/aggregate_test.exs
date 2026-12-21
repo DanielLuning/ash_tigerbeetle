@@ -9,8 +9,6 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
   # async test module would land in their text, and theirs in the other's.
   use AshTigerBeetle.Test.DataCase, async: false
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   require Ash.Query
 
   alias AshTigerBeetle.Test.Ledger.{Group, Holder, Wallet}

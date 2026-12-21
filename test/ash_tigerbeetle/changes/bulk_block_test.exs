@@ -4,8 +4,6 @@ defmodule AshTigerBeetle.Changes.BulkBlockTest do
   # other records.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.Test.Ledger
   alias AshTigerBeetle.Test.Ledger.Wallet

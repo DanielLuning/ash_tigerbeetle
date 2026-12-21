@@ -50,7 +50,13 @@ defmodule AshTigerBeetle.MixProject do
   defp aliases do
     [
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
-      ci: ["compile --warnings-as-errors", "format --check-formatted", "test", "dialyzer"]
+      ci: [
+        "compile --warnings-as-errors",
+        "format --check-formatted",
+        "test",
+        "dialyzer",
+        "ex_dna --max-clones 0"
+      ]
     ]
   end
 
@@ -94,7 +100,8 @@ defmodule AshTigerBeetle.MixProject do
       # Lean backed formatter
       {:burnish, "~> 0.1", only: [:dev, :test], runtime: false},
       # The quality gate of `mix ci` and of the CI job quality.
-      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:ex_dna, "~> 1.6", only: [:dev, :test], runtime: false}
     ]
   end
 end

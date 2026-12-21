@@ -8,8 +8,6 @@ defmodule AshTigerBeetle.RequestSizeTest do
   # async modules, when no other test reads the value.
   use AshTigerBeetle.Test.DataCase, async: false
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   alias AshTigerBeetle.{Client, CreateTransferResult, Error, ID}
   alias AshTigerBeetle.Client.Gate
   alias AshTigerBeetle.Test.Ledger.Wallet

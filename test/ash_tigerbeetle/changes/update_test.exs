@@ -4,12 +4,8 @@ defmodule AshTigerBeetle.Changes.UpdateTest do
   # an update that marks the row closed.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test,
-    only: [assert_tigerbeetle_calls: 2, refute_transfer: 1, assert_account: 2]
-
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.{Organization, Payment, Wallet}
 
   defp wallet!(ledger, deposit \\ 10) do

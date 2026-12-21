@@ -4,7 +4,6 @@ defmodule AshTigerBeetle.Changes.ErrorOrderTest do
   # Ash's add_error/2 puts each element of a list at the front.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   setup do

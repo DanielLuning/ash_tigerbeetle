@@ -15,6 +15,8 @@ defmodule AshTigerBeetle.Type.Named do
   # The table of a type is built once, when the type compiles, and passed to the functions
   # of this module, so the generated code stays small and the logic is in one place.
 
+  alias AshTigerBeetle.Type.Unsigned
+
   @kinds %{
     ledger: {"ledger", Bitwise.bsl(1, 32) - 1},
     account_code: {"Account code", Bitwise.bsl(1, 16) - 1},
@@ -243,10 +245,10 @@ defmodule AshTigerBeetle.Type.Named do
 
       _ ->
         cond do
-          string != "" and digits?(string) and byte_size(string) <= table.max_digits ->
+          string != "" and Unsigned.digits?(string) and byte_size(string) <= table.max_digits ->
             from_range(String.to_integer(string), table)
 
-          string != "" and digits?(string) ->
+          string != "" and Unsigned.digits?(string) ->
             {:error, message: range_message(table)}
 
           true ->
@@ -318,9 +320,4 @@ defmodule AshTigerBeetle.Type.Named do
 
   defp unknown_message(value, table),
     do: "unknown name #{inspect(value)}; the names are #{inspect(table.names)}"
-
-  # One pass over the binary, with no list of its bytes.
-  defp digits?(<<char, rest::binary>>) when char in ?0..?9, do: digits?(rest)
-  defp digits?(<<>>), do: true
-  defp digits?(_other), do: false
 end

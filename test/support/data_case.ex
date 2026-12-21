@@ -5,6 +5,17 @@ defmodule AshTigerBeetle.Test.DataCase do
   using do
     quote do
       import AshTigerBeetle.Test.DataCase
+
+      import AshTigerBeetle.Test,
+        only: [
+          assert_account: 2,
+          assert_transfer: 2,
+          refute_account: 1,
+          refute_transfer: 1,
+          assert_tigerbeetle_calls: 2
+        ]
+
+      alias AshTigerBeetle.ID
       alias AshTigerBeetle.Test.Ledger
     end
   end
@@ -58,6 +69,54 @@ defmodule AshTigerBeetle.Test.DataCase do
       ])
 
     id
+  end
+
+  @doc "Creates a Transfer of `amount` through the client, with code 1."
+  def transfer_between!(debit, credit, ledger, amount) do
+    {:ok, [%{status: :created}]} =
+      AshTigerBeetle.Client.create_transfers([
+        %TigerBeetlex.Transfer{
+          id: AshTigerBeetle.Type.ID.to_wire(AshTigerBeetle.ID.generate()),
+          debit_account_id: AshTigerBeetle.Type.ID.to_wire(debit),
+          credit_account_id: AshTigerBeetle.Type.ID.to_wire(credit),
+          amount: amount,
+          ledger: ledger,
+          code: 1
+        }
+      ])
+  end
+
+  @doc """
+  The input of one Transfer for an action: a new id, amount 1 and code 1; `fields`
+  overrides any of them and adds others (`flags: [:linked]`).
+  """
+  def transfer_input(ledger, from, to, fields \\ []) do
+    Map.merge(
+      %{
+        id: AshTigerBeetle.ID.generate(),
+        debit_account_id: from,
+        credit_account_id: to,
+        amount: 1,
+        ledger: ledger,
+        code: 1
+      },
+      Map.new(fields)
+    )
+  end
+
+  @doc """
+  A `Wallet` row with a pending Transfer of `amount` from a new Account (the action
+  `:hold`). Returns the row and the Account's id.
+  """
+  def hold!(ledger, amount) do
+    from = account!(ledger)
+
+    {:ok, wallet} =
+      AshTigerBeetle.Test.Ledger.Wallet
+      |> Ash.Changeset.for_create(:hold, %{ledger: ledger, deposit: amount, from_account_id: from})
+      |> Ash.create()
+
+    {wallet, from}
   end
 
   @doc """

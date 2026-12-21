@@ -5,8 +5,6 @@ defmodule AshTigerBeetle.Calculations.LookupAccountTest do
   # filterable and not sortable, and a warning for a formula over it that still is.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   require Ash.Query
 
   alias AshTigerBeetle.{Account, ID}

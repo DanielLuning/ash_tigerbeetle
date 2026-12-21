@@ -6,10 +6,7 @@ defmodule AshTigerBeetle.TenantCheckTest do
   # dictionary and sends each call to the test process.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   alias AshTigerBeetle.Error.TenantCheck
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.{TenantLedgers, TenantWallet}
 
   setup do
@@ -32,20 +29,6 @@ defmodule AshTigerBeetle.TenantCheckTest do
     TenantWallet
     |> Ash.ActionInput.for_action(action, args, tenant: tenant)
     |> Ash.run_action()
-  end
-
-  defp transfer(ledger, from, to, extra \\ []) do
-    Map.merge(
-      %{
-        id: ID.generate(),
-        debit_account_id: from,
-        credit_account_id: to,
-        amount: 1,
-        ledger: ledger,
-        code: 1
-      },
-      Map.new(extra)
-    )
   end
 
   defp flush_checks do
@@ -102,9 +85,9 @@ defmodule AshTigerBeetle.TenantCheckTest do
 
       # A row action sends one linked chain.
       list = [
-        transfer(ctx.ledger, ctx.from, to, flags: [:linked]),
-        transfer(ctx.ledger, ctx.from, to, code: 2, flags: [:linked]),
-        transfer(ctx.ledger, ctx.from, to)
+        transfer_input(ctx.ledger, ctx.from, to, flags: [:linked]),
+        transfer_input(ctx.ledger, ctx.from, to, code: 2, flags: [:linked]),
+        transfer_input(ctx.ledger, ctx.from, to)
       ]
 
       assert {:ok, wallet} =
@@ -118,8 +101,8 @@ defmodule AshTigerBeetle.TenantCheckTest do
 
     test "a list argument of a row action is refused for a ledger outside the tenant", ctx do
       list = [
-        transfer(ctx.ledger, ctx.from, account!(ctx.ledger), flags: [:linked]),
-        transfer(ctx.other, ctx.other_from, account!(ctx.other))
+        transfer_input(ctx.ledger, ctx.from, account!(ctx.ledger), flags: [:linked]),
+        transfer_input(ctx.other, ctx.other_from, account!(ctx.other))
       ]
 
       result =
@@ -290,7 +273,7 @@ defmodule AshTigerBeetle.TenantCheckTest do
 
     test "inside a list argument is refused with the position of the element", ctx do
       list = [
-        transfer(ctx.ledger, ctx.from, ctx.from, id: ID.generate()),
+        transfer_input(ctx.ledger, ctx.from, ctx.from, id: ID.generate()),
         %{
           id: ID.generate(),
           pending_id: ID.generate(),
@@ -327,7 +310,7 @@ defmodule AshTigerBeetle.TenantCheckTest do
   describe "the generic actions" do
     test "send their events when every ledger belongs to the tenant", ctx do
       to = account!(ctx.ledger)
-      t = transfer(ctx.ledger, ctx.from, to)
+      t = transfer_input(ctx.ledger, ctx.from, to)
 
       assert {:ok, [%{status: :created}]} = run(:create_transfers, %{transfers: [t]}, "acme")
 
@@ -336,7 +319,7 @@ defmodule AshTigerBeetle.TenantCheckTest do
     end
 
     test "refuse a ledger outside the tenant, before any request", ctx do
-      t = transfer(ctx.other, ctx.other_from, account!(ctx.other))
+      t = transfer_input(ctx.other, ctx.other_from, account!(ctx.other))
 
       result =
         assert_tigerbeetle_calls([create_transfers: 0], fn ->
@@ -367,7 +350,7 @@ defmodule AshTigerBeetle.TenantCheckTest do
 
     test "give the function nil when the caller gives no tenant: Ash does not refuse it",
          ctx do
-      t = transfer(ctx.ledger, ctx.from, account!(ctx.ledger))
+      t = transfer_input(ctx.ledger, ctx.from, account!(ctx.ledger))
 
       result =
         assert_tigerbeetle_calls([create_transfers: 0], fn ->
@@ -383,7 +366,7 @@ defmodule AshTigerBeetle.TenantCheckTest do
     end
 
     test "fail the call when the function raises, before any request", ctx do
-      t = transfer(ctx.ledger, ctx.from, account!(ctx.ledger))
+      t = transfer_input(ctx.ledger, ctx.from, account!(ctx.ledger))
 
       # Ash raises an exception from a generic action as Ash.Error.Unknown.
       result =
@@ -400,7 +383,7 @@ defmodule AshTigerBeetle.TenantCheckTest do
     end
 
     test "fail the call when the function returns another value, before any request", ctx do
-      t = transfer(ctx.ledger, ctx.from, account!(ctx.ledger))
+      t = transfer_input(ctx.ledger, ctx.from, account!(ctx.ledger))
 
       result =
         assert_tigerbeetle_calls([create_transfers: 0], fn ->

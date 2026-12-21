@@ -3,12 +3,8 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
   # events of a change. List order is send order, and an error names the element path.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test,
-    only: [assert_tigerbeetle_calls: 2, refute_transfer: 1, refute_account: 1]
-
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.CreateTransferResult
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   defp fund_many(ledger, transfers) do
@@ -17,19 +13,8 @@ defmodule AshTigerBeetle.Changes.ListSourceTest do
     |> Ash.create()
   end
 
-  defp transfer(ledger, from, to, amount, extra \\ []) do
-    Map.merge(
-      %{
-        id: ID.generate(),
-        debit_account_id: from,
-        credit_account_id: to,
-        amount: amount,
-        ledger: ledger,
-        code: 1
-      },
-      Map.new(extra)
-    )
-  end
+  defp transfer(ledger, from, to, amount, extra \\ []),
+    do: transfer_input(ledger, from, to, [amount: amount] ++ extra)
 
   test "every element becomes a Transfer, in one request, in list order" do
     ledger = fresh_ledger()

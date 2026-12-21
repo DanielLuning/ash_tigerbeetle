@@ -7,25 +7,11 @@ defmodule AshTigerBeetle.Changes.TwoPhaseRetryTest do
   #     update action whose caller did not get the first answer.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_tigerbeetle_calls: 2]
-
   alias AshTigerBeetle.CreateTransferResult
   alias AshTigerBeetle.Error
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   @amount_max Bitwise.bsl(1, 128) - 1
-
-  defp hold!(ledger, amount) do
-    from = account!(ledger)
-
-    {:ok, wallet} =
-      Wallet
-      |> Ash.Changeset.for_create(:hold, %{ledger: ledger, deposit: amount, from_account_id: from})
-      |> Ash.create()
-
-    {wallet, from}
-  end
 
   defp post(wallet, id, amount) do
     wallet

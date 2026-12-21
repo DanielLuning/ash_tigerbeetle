@@ -155,7 +155,7 @@ defmodule AshTigerBeetle.Type.ID do
   # character-by-character check and a Unicode downcase were measured as most of the cost of
   # each event).
   defp parse(string) do
-    case decode_lower(string) do
+    case decode(string, :lower) do
       {:ok, _} ->
         {:ok, string}
 
@@ -167,20 +167,17 @@ defmodule AshTigerBeetle.Type.ID do
     end
   end
 
-  # The 16 big-endian bytes of an 8-4-4-4-12 string, digits in either case.
+  # The 16 big-endian bytes of an 8-4-4-4-12 string, with hex digits in the given letter
+  # case: `:mixed` takes either case, `:lower` only lower case.
+  defp decode(string, letter_case \\ :mixed)
+
   defp decode(
-         <<a::binary-8, ?-, b::binary-4, ?-, c::binary-4, ?-, d::binary-4, ?-, e::binary-12>>
+         <<a::binary-8, ?-, b::binary-4, ?-, c::binary-4, ?-, d::binary-4, ?-, e::binary-12>>,
+         letter_case
        ),
-       do: Base.decode16(a <> b <> c <> d <> e, case: :mixed)
+       do: Base.decode16(a <> b <> c <> d <> e, case: letter_case)
 
-  defp decode(_), do: :error
-
-  defp decode_lower(
-         <<a::binary-8, ?-, b::binary-4, ?-, c::binary-4, ?-, d::binary-4, ?-, e::binary-12>>
-       ),
-       do: Base.decode16(a <> b <> c <> d <> e, case: :lower)
-
-  defp decode_lower(_), do: :error
+  defp decode(_string, _letter_case), do: :error
 
   # One binary built from the 32 nibbles, with no intermediate binaries: each read formats
   # several ids for each row, and five Base.encode16 calls joined together cost about

@@ -3,25 +3,11 @@ defmodule AshTigerBeetle.Changes.FeaturesTest do
   # flags pass through as they are.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  import AshTigerBeetle.Test, only: [assert_account: 2]
-
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.CreateTransferResult
-  alias AshTigerBeetle.ID
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   @amount_max Bitwise.bsl(1, 128) - 1
-
-  defp hold!(ledger, amount) do
-    from = account!(ledger)
-
-    {:ok, wallet} =
-      Wallet
-      |> Ash.Changeset.for_create(:hold, %{ledger: ledger, deposit: amount, from_account_id: from})
-      |> Ash.create()
-
-    {wallet, from}
-  end
 
   defp transfers(list) do
     Wallet

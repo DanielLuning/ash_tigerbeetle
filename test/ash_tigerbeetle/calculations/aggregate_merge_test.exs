@@ -16,20 +16,6 @@ defmodule AshTigerBeetle.Calculations.AggregateMergeTest do
 
   @actor %{role: :auditor}
 
-  defp transfer!(debit, credit, ledger, amount) do
-    {:ok, [%{status: :created}]} =
-      AshTigerBeetle.Client.create_transfers([
-        %TigerBeetlex.Transfer{
-          id: AshTigerBeetle.Type.ID.to_wire(AshTigerBeetle.ID.generate()),
-          debit_account_id: AshTigerBeetle.Type.ID.to_wire(debit),
-          credit_account_id: AshTigerBeetle.Type.ID.to_wire(credit),
-          amount: amount,
-          ledger: ledger,
-          code: 1
-        }
-      ])
-  end
-
   # A group with two holders. The first has two wallets (credits 7 and 3), the second has one
   # (credits 5): 15 in all, 10 and 5 for each holder.
   setup do
@@ -42,7 +28,7 @@ defmodule AshTigerBeetle.Calculations.AggregateMergeTest do
 
       for credit <- credits do
         account = account!(ledger)
-        transfer!(funding, account, ledger, credit)
+        transfer_between!(funding, account, ledger, credit)
 
         Ash.Seed.seed!(MergeWallet, %{
           id: AshTigerBeetle.ID.generate(),
@@ -94,7 +80,7 @@ defmodule AshTigerBeetle.Calculations.AggregateMergeTest do
         group = Ash.Seed.seed!(MergeGroup, %{})
         holder = Ash.Seed.seed!(MergeHolder, %{name: "h", group_id: group.id})
         account = account!(ledger)
-        transfer!(funding, account, ledger, credit)
+        transfer_between!(funding, account, ledger, credit)
 
         Ash.Seed.seed!(MergeWallet, %{
           id: AshTigerBeetle.ID.generate(),

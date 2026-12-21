@@ -22,6 +22,14 @@ defmodule AshTigerBeetle.Changes.RollbackSettingsTest do
     Ash.Changeset.for_create(Wallet, :open, %{ledger: ledger, deposit: 10, from_account_id: from})
   end
 
+  # Each result is the refusal of the Transfer for its missing debit Account.
+  defp assert_debit_account_not_found(results) do
+    for result <- results do
+      assert {:error, %Ash.Error.Invalid{errors: [error]}} = result
+      assert %Error.CreateTransfer{status: :debit_account_not_found} = error
+    end
+  end
+
   describe "a refused Transfer on a create" do
     test "by default the row rolls back" do
       ledger = fresh_ledger()
@@ -80,10 +88,7 @@ defmodule AshTigerBeetle.Changes.RollbackSettingsTest do
 
       with_params = Ash.create(Wallet, params, action: :open, transaction?: false)
 
-      for result <- [on_the_changeset, with_params] do
-        assert {:error, %Ash.Error.Invalid{errors: [error]}} = result
-        assert %Error.CreateTransfer{status: :debit_account_not_found} = error
-      end
+      assert_debit_account_not_found([on_the_changeset, with_params])
 
       assert Ash.read!(Wallet) == []
     end
@@ -121,10 +126,7 @@ defmodule AshTigerBeetle.Changes.RollbackSettingsTest do
 
       with_params = Ash.update(wallet, top_up_args(missing), action: :top_up, transaction?: false)
 
-      for result <- [on_the_changeset, with_params] do
-        assert {:error, %Ash.Error.Invalid{errors: [error]}} = result
-        assert %Error.CreateTransfer{status: :debit_account_not_found} = error
-      end
+      assert_debit_account_not_found([on_the_changeset, with_params])
 
       # No top-up changed the row or moved an amount.
       assert Ash.get!(Wallet, wallet.id).deposit == 10
