@@ -16,7 +16,8 @@ defmodule Mix.Tasks.AshTigerbeetle.Start do
   The task downloads the pinned TigerBeetle release for this host into `_build/`, checks
   its sha256, and keeps the data file at `_build/tigerbeetle/<env>/0_0.tigerbeetle`. In
   the test environment it formats a new data file at each start, so a test replica always
-  starts empty. The dev data file stays.
+  starts empty, and `TIGERBEETLE_TEST_DATA_DIR` puts the data file in another directory
+  (a RAM disk: see the testing guide). The dev data file stays.
 
   Without `--detach`, the replica runs in the foreground; Ctrl+C stops it. With
   `--detach`, it runs in the background, writes a pid file and a log file next to the

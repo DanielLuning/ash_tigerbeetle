@@ -1,7 +1,8 @@
 # Testing with TigerBeetle
 
 Your tests run against a real TigerBeetle replica. AshTigerBeetle has no fake client: a
-fake one would have to copy TigerBeetle's validation, and the real replica is fast.
+fake one would have to copy TigerBeetle's validation, and the real replica is fast (with
+its data file in memory, see below).
 
 The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
 uses.
@@ -15,6 +16,37 @@ MIX_ENV=test mix ash_tigerbeetle.start --detach
 Keep it running across test runs. Each start formats a new data file (about 5 seconds), so
 the test run does not start the replica itself. The replica listens on `127.0.0.1:3001`;
 set `TIGERBEETLE_TEST_PORT` to use another port. `mix ash_tigerbeetle.stop` stops it.
+
+## Keep the data file in memory
+
+The replica syncs its journal to the disk for each request. On macOS that sync waits for
+the drive itself, about 12 ms, and the replica handles one request at a time: about 85
+requests per second, with one client or with many. With the data file on a RAM disk, one
+request takes less than 1 ms, and more clients get more requests through. (Measured with
+TigerBeetle 0.18.1 on an Apple silicon Mac: the suite of this project took 35 s instead of
+about 160 s.)
+
+Set `TIGERBEETLE_TEST_DATA_DIR` to a directory in memory before you start the test
+replica. The test replica starts empty at each start, so nothing is lost when the memory is
+cleared. The dev replica keeps its data file in `_build`.
+
+On macOS, make a RAM disk of 2 GiB (the data file takes about 1.1 GiB) and point the
+variable at it:
+
+```sh
+diskutil erasevolume APFS tigerbeetle_test $(diskutil image attach --noMount ram://4194304)
+export TIGERBEETLE_TEST_DATA_DIR=/Volumes/tigerbeetle_test
+MIX_ENV=test mix ash_tigerbeetle.start --detach
+```
+
+The RAM disk is gone after a restart; make it again before the next start. Eject it with
+`diskutil eject /Volumes/tigerbeetle_test` after `mix ash_tigerbeetle.stop`.
+
+On Linux, `/dev/shm` is in memory:
+
+```sh
+export TIGERBEETLE_TEST_DATA_DIR=/dev/shm/tigerbeetle_test
+```
 
 ## Check the replica before the run
 
@@ -122,4 +154,6 @@ calculation `lookup_account`); another name raises before the block runs. On a m
 
 Each git worktree has its own `_build`, so it gets its own replica. Set
 `TIGERBEETLE_DEV_PORT` and `TIGERBEETLE_TEST_PORT` to free ports in a second worktree.
-Each replica pre-allocates about 1 GiB of disk and takes about 1.5 GB of memory.
+Each replica pre-allocates about 1 GiB of disk and takes about 1.5 GB of memory. With
+`TIGERBEETLE_TEST_DATA_DIR`, give each worktree a directory of its own, on a RAM disk with
+room for each data file (about 1.1 GiB each).
