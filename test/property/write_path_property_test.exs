@@ -9,6 +9,7 @@ defmodule AshTigerBeetle.Property.WritePathTest do
   use ExUnit.Case, async: false
   use PropCheck
   import PropCheck.StateM, only: [commands: 1, run_commands: 2, command_names: 1]
+  import AshTigerBeetle.Test.PropertyCheck
 
   alias AshTigerBeetle.Test.{Facts, PropertyModel}
   alias Ecto.Adapters.SQL.Sandbox
@@ -56,12 +57,12 @@ defmodule AshTigerBeetle.Property.WritePathTest do
     # max_shrinks: a long sequence shrinks slowly (PropEr's default is 500 steps; one
     # failure took 1.7 hours to shrink in the break check, and 100 steps up to 29 minutes).
     # CI sets PROPERTY_SHRINKS lower; shrink a CI counterexample fully on a local run.
-    assert PropCheck.quickcheck(property,
-             numtests: runs,
-             start_size: 20,
-             max_size: 50,
-             max_shrinks: String.to_integer(System.get_env("PROPERTY_SHRINKS", "100"))
-           ) == true
+    assert_quickcheck(property,
+      numtests: runs,
+      start_size: 20,
+      max_size: 50,
+      max_shrinks: String.to_integer(System.get_env("PROPERTY_SHRINKS", "100"))
+    )
 
     # The model accepts any refusal of a new event, so a suite whose runs never reach a
     # rule passes without testing it: each outcome must occur in some run.

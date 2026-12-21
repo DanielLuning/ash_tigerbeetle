@@ -16,7 +16,8 @@ defmodule AshTigerBeetle.Facts.IdByteOrderTest do
     {:ok, [%{status: :created}]} =
       Connection.create_accounts(conn, [%Account{id: <<n::little-128>>, ledger: 7, code: 9}])
 
-    # TigerBeetle's own repl takes the id as a decimal u128.
+    # TigerBeetle's own repl takes the id as a decimal u128. It logs its connection on stderr,
+    # which the test keeps out of the test output.
     binary = AshTigerBeetle.DevCluster.settings().binary
     [address | _] = Facts.addresses()
 
@@ -28,8 +29,9 @@ defmodule AshTigerBeetle.Facts.IdByteOrderTest do
           "--cluster=#{Application.fetch_env!(:ash_tigerbeetle, :cluster_id)}",
           "--addresses=#{address}",
           "--command=lookup_accounts id=#{n}"
-          # The repl logs its connection on stderr; the test keeps it out of the test output.
-        ], stderr_to_stdout: true)
+        ],
+        stderr_to_stdout: true
+      )
 
     assert out =~ ~s("id": "#{n}")
     assert out =~ ~s("ledger": "7")

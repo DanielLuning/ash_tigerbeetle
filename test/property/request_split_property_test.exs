@@ -14,6 +14,8 @@ defmodule AshTigerBeetle.Property.RequestSplitTest do
   use AshTigerBeetle.Test.DataCase, async: false
   use PropCheck
 
+  import AshTigerBeetle.Test.PropertyCheck
+
   alias AshTigerBeetle.{Chain, ID}
   alias AshTigerBeetle.Test.Ledger.Wallet
 
@@ -76,7 +78,7 @@ defmodule AshTigerBeetle.Property.RequestSplitTest do
         end
       end
 
-    assert quickcheck(property, numtests: runs() * 10, max_size: 30)
+    assert_quickcheck(property, numtests: runs() * 10, max_size: 30)
   end
 
   defp linked?({struct, _, _}), do: struct.flags.linked
@@ -117,7 +119,7 @@ defmodule AshTigerBeetle.Property.RequestSplitTest do
           Enum.sum(split.sizes) == Enum.sum(whole.sizes)
       end
 
-    assert quickcheck(property, numtests: runs(), max_size: 12)
+    assert_quickcheck(property, numtests: runs(), max_size: 12)
 
     # The cases whose result depends on earlier events occur. With 50 runs (CI on each
     # push) a simulation of the generator missed a status in fewer than 1 of 3000 suites.

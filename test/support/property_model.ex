@@ -2244,16 +2244,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     failed_at = failed_request(failed_kinds, requests)
 
-    with_lookups(requests, fn ->
-      for {{kind, events}, r} <- Enum.with_index(requests) do
-        covered = if r == failed_at, do: covered_indexes(tb), else: MapSet.new()
-
-        for {e, i} <- Enum.with_index(events) do
-          refused? = failed_at == -1 or r > failed_at or MapSet.member?(covered, i)
-          after_error(shape, kind, e, MapSet.member?(before, {kind, e.id}), refused?)
-        end
-      end
-    end)
+    with_lookups(requests, fn -> after_request_errors(shape, requests, tb, failed_at, before) end)
 
     remember_failures(tb, requests)
   end
@@ -2276,6 +2267,21 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       kind = error_kind(err)
       if e = at(by_kind[kind], err.index), do: remember_failure(kind, e, err.status)
     end
+  end
+
+  # Each event of each request of a failed action: refused when its request came after the
+  # failed one, or when an error covers it.
+  defp after_request_errors(shape, requests, tb, failed_at, before) do
+    for {{kind, events}, r} <- Enum.with_index(requests) do
+      covered = if r == failed_at, do: covered_indexes(tb), else: MapSet.new()
+      refused? = fn i -> failed_at == -1 or r > failed_at or MapSet.member?(covered, i) end
+      after_errors(shape, kind, events, before, refused?)
+    end
+  end
+
+  defp after_errors(shape, kind, events, before, refused?) do
+    for {e, i} <- Enum.with_index(events),
+        do: after_error(shape, kind, e, MapSet.member?(before, {kind, e.id}), refused?.(i))
   end
 
   # One event of an action that failed: stored before, part of a rolled-back row, refused
