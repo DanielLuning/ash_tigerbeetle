@@ -2627,11 +2627,15 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     not stored?(:transfer, e.id) and e[:debit_account_id] in s.plain and
       e[:credit_account_id] in s.plain and
-      e.debit_account_id != e.credit_account_id and e.amount > 0 and flags(e) -- [:linked] == [] and
-      e[:ledger] == s.ledger
+      e.debit_account_id != e.credit_account_id and e[:ledger] == s.ledger and plain_fields?(e)
   end
 
   defp new_valid_plain?(:account, _e), do: false
+
+  # TigerBeetle refuses a plain Transfer with a timeout on its own (a retry that changes the
+  # timeout of its first event makes one).
+  defp plain_fields?(e),
+    do: e.amount > 0 and flags(e) -- [:linked] == [] and (e[:timeout] || 0) == 0
 
   defp stored_timestamp(kind, id), do: run_state().stored[{kind, ID.to_wire(id)}].timestamp
 
