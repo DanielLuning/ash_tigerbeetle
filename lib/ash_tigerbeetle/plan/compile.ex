@@ -177,6 +177,8 @@ defmodule AshTigerBeetle.Plan.Compile do
   # `:ok`, or `{:error, message}` for a spec that is not a keyword list of known fields with
   # the sources that every event needs.
   defp check_spec(kind, spec, known) do
+    known_names = Keyword.keys(known)
+
     cond do
       match?({:argument, _}, spec) ->
         {:error,
@@ -186,10 +188,9 @@ defmodule AshTigerBeetle.Plan.Compile do
       not Keyword.keyword?(spec) ->
         {:error, "expected a keyword list of #{kind} fields, got: #{inspect(spec)}"}
 
-      (unknown = Keyword.keys(spec) -- Keyword.keys(known)) != [] ->
+      (unknown = Keyword.keys(spec) -- known_names) != [] ->
         {:error,
-         "unknown #{kind} field(s) #{inspect(unknown)}; the fields are " <>
-           inspect(Keyword.keys(known))}
+         "unknown #{kind} field(s) #{inspect(unknown)}; the fields are #{inspect(known_names)}"}
 
       not Keyword.has_key?(spec, :id) ->
         {:error,

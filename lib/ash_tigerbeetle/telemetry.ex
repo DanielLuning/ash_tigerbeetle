@@ -16,9 +16,13 @@ defmodule AshTigerBeetle.Telemetry do
   @key {__MODULE__, :action}
 
   @doc """
-  Runs `fun` in an action span. `meta` holds `:resource`, `:action` (nil for a
-  calculation) and `:kind` (`:create`, `:read` or `:calculation`).
+  The metadata of an action span: the resource, the action (nil for a calculation), the
+  kind (`:create`, `:read` or `:calculation`) and the change of a row action (else nil).
   """
+  def meta(resource, action, kind, change \\ nil),
+    do: %{resource: resource, action: action, kind: kind, change: change}
+
+  @doc "Runs `fun` in an action span with the metadata of `meta/4`."
   def action_span(meta, tracer, fun) do
     ref = make_ref()
     outer = Process.get(@key)

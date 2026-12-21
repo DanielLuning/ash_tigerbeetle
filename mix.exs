@@ -56,7 +56,8 @@ defmodule AshTigerBeetle.MixProject do
         "test",
         "dialyzer",
         "ex_dna --max-clones 0",
-        "credo --strict"
+        "credo --strict",
+        "reach.check --arch --smells --dead-code --strict"
       ]
     ]
   end
@@ -105,7 +106,9 @@ defmodule AshTigerBeetle.MixProject do
       {:ex_dna, "~> 1.6", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       # Credo checks for the patterns of generated code.
-      {:ex_slop, "~> 0.4", only: [:dev, :test], runtime: false}
+      {:ex_slop, "~> 0.4", only: [:dev, :test], runtime: false},
+      # The architecture and code smell check of `mix ci`.
+      {:reach, "~> 2.8", only: [:dev, :test], runtime: false}
     ]
   end
 end

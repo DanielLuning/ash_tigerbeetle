@@ -97,9 +97,11 @@ defmodule AshTigerBeetle.Resource.Compile.GenericActions do
   end
 
   defp check_read_options(op, opts) do
+    options = Reads.options(op)
+
     cond do
-      (unknown = Keyword.keys(opts) -- Reads.options(op)) != [] ->
-        {:error, "unknown options #{inspect(unknown)}; " <> options_text(Reads.options(op))}
+      (unknown = Keyword.keys(opts) -- options) != [] ->
+        {:error, "unknown options #{inspect(unknown)}; " <> options_text(options)}
 
       Keyword.has_key?(opts, :check_empty) and not is_boolean(opts[:check_empty]) ->
         {:error, "the option :check_empty must be true or false"}

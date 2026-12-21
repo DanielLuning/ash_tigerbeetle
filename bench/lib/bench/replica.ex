@@ -26,10 +26,11 @@ defmodule Bench.Replica do
 
     try do
       start_locked!(opts)
-    rescue
-      e ->
+    catch
+      # Any failure of the start stops what it started, then fails as it was.
+      kind, reason ->
         stop()
-        reraise e, __STACKTRACE__
+        :erlang.raise(kind, reason, __STACKTRACE__)
     end
   end
 

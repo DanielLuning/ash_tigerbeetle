@@ -114,12 +114,8 @@ defmodule AshTigerBeetle.Changes.Run do
   context and `change_key/3`.
   """
   def after_action(plan, changeset, record, {tracer, change}) do
-    meta = %{
-      resource: changeset.resource,
-      action: changeset.action.name,
-      kind: :create,
-      change: change
-    }
+    meta =
+      AshTigerBeetle.Telemetry.meta(changeset.resource, changeset.action.name, :create, change)
 
     AshTigerBeetle.Telemetry.action_span(meta, tracer, fn ->
       {module, _position} = change
@@ -194,7 +190,7 @@ defmodule AshTigerBeetle.Changes.Run do
               "name the list argument with the :argument option"
     end
 
-    meta = %{resource: input.resource, action: input.action.name, kind: :create, change: nil}
+    meta = AshTigerBeetle.Telemetry.meta(input.resource, input.action.name, :create)
     AshTigerBeetle.Telemetry.action_span(meta, tracer, fn -> send_list(kind, name, input) end)
   end
 
