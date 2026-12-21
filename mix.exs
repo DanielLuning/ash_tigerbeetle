@@ -55,7 +55,8 @@ defmodule AshTigerBeetle.MixProject do
         "format --check-formatted",
         "test",
         "dialyzer",
-        "ex_dna --max-clones 0"
+        "ex_dna --max-clones 0",
+        "credo --strict"
       ]
     ]
   end

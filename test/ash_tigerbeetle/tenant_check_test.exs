@@ -93,7 +93,7 @@ defmodule AshTigerBeetle.TenantCheckTest do
       assert {:ok, wallet} =
                create(:fund_many, %{ledger: ctx.ledger, deposit: 0, transfers: list}, "acme")
 
-      assert length(wallet.__metadata__.tigerbeetle_transfers) == 3
+      assert [_, _, _] = wallet.__metadata__.tigerbeetle_transfers
 
       ledger = ctx.ledger
       assert_received {:tenant_check, "acme", [{:transfer, ^ledger, 1}, {:transfer, ^ledger, 2}]}

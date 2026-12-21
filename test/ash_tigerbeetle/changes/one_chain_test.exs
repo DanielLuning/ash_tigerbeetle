@@ -140,7 +140,7 @@ defmodule AshTigerBeetle.Changes.OneChainTest do
                  fund_many(ctx.ledger, chain)
                end)
 
-      assert length(wallet.__metadata__.tigerbeetle_transfers) == 2
+      assert [_, _] = wallet.__metadata__.tigerbeetle_transfers
     end
 
     test "a refused event in the chain fails the whole chain: nothing stored, the row rolls back",

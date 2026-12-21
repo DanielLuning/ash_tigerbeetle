@@ -162,7 +162,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
     assert action.description == "Pays out."
     assert action.public? == false
     assert Enum.map(action.arguments, & &1.name) == [:transfers, :batch_id]
-    assert length(action.preparations) == 1
+    assert [_] = action.preparations
   end
 
   test "an argument declared again replaces the generated one in its place" do
