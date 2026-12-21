@@ -21,12 +21,15 @@ defmodule AshTigerBeetle.Facts.IdByteOrderTest do
     [address | _] = Facts.addresses()
 
     {out, 0} =
-      System.cmd(binary, [
-        "repl",
-        "--cluster=#{Application.fetch_env!(:ash_tigerbeetle, :cluster_id)}",
-        "--addresses=#{address}",
-        "--command=lookup_accounts id=#{n}"
-      ])
+      System.cmd(
+        binary,
+        [
+          "repl",
+          "--cluster=#{Application.fetch_env!(:ash_tigerbeetle, :cluster_id)}",
+          "--addresses=#{address}",
+          "--command=lookup_accounts id=#{n}"
+          # The repl logs its connection on stderr; the test keeps it out of the test output.
+        ], stderr_to_stdout: true)
 
     assert out =~ ~s("id": "#{n}")
     assert out =~ ~s("ledger": "7")
