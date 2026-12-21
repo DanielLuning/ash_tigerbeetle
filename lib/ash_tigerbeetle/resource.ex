@@ -116,6 +116,8 @@ defmodule AshTigerBeetle.Resource do
       `type` is not the type of its field.
   """
 
+  alias AshTigerBeetle.Resource.GeneratedActions
+
   # `tigerbeetle_id`, added to Ash's attributes section as uuid_primary_key
   # is (ash: lib/ash/resource/dsl.ex).
   # The type and allow_nil? are fixed; every other option of `attribute` stays open.
@@ -270,7 +272,7 @@ defmodule AshTigerBeetle.Resource do
           do: %Spark.Dsl.Patch.AddEntity{section_path: [:aggregates], entity: entity}
         ) ++
           for(
-            entity <- AshTigerBeetle.Resource.GeneratedActions.entities(),
+            entity <- GeneratedActions.entities(),
             do: %Spark.Dsl.Patch.AddEntity{section_path: [:actions], entity: entity}
           )
     ],

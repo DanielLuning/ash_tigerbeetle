@@ -1,6 +1,7 @@
 defmodule AshTigerBeetle.PlanTest do
   use ExUnit.Case, async: true
 
+  alias Ash.Resource.Info
   alias AshTigerBeetle.Plan
   alias AshTigerBeetle.Test.Ledger.Wallet
 
@@ -26,7 +27,7 @@ defmodule AshTigerBeetle.PlanTest do
 
     test "every action of a resource stores a plain map for each change" do
       stored =
-        for action <- Ash.Resource.Info.actions(Wallet),
+        for action <- Info.actions(Wallet),
             %Ash.Resource.Change{change: {_module, opts}} <- Map.get(action, :changes, []),
             Keyword.has_key?(opts, Plan.key()),
             do: opts[Plan.key()]

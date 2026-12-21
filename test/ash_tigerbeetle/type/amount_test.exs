@@ -2,7 +2,9 @@ defmodule AshTigerBeetle.Type.AmountTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias AshTigerBeetle.Test.Repo
   alias AshTigerBeetle.Type.Amount
+  alias Ecto.Adapters.SQL.Sandbox
 
   @max Integer.pow(2, 128) - 1
 
@@ -123,7 +125,7 @@ defmodule AshTigerBeetle.Type.AmountTest do
 
   describe "with Postgres" do
     setup do
-      :ok = Ecto.Adapters.SQL.Sandbox.checkout(AshTigerBeetle.Test.Repo)
+      :ok = Sandbox.checkout(Repo)
     end
 
     test "a numeric column keeps all 39 digits" do
@@ -131,7 +133,7 @@ defmodule AshTigerBeetle.Type.AmountTest do
         {:ok, d} = Ash.Type.dump_to_native(Amount, v, [])
 
         %{rows: [[back, text]]} =
-          AshTigerBeetle.Test.Repo.query!("SELECT $1::numeric, $1::numeric::text", [d])
+          Repo.query!("SELECT $1::numeric, $1::numeric::text", [d])
 
         assert Ash.Type.cast_stored(Amount, back, []) == {:ok, v}
         assert text == Integer.to_string(v)

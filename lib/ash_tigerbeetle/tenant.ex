@@ -4,7 +4,10 @@ defmodule AshTigerBeetle.Tenant do
   # The building blocks that send events call check/4 after they build the events and before
   # their first request. The building blocks that read call check_records/4 on what they got.
 
+  alias Ash.Error.Changes.InvalidArgument
+  alias Ash.Error.Changes.InvalidChanges
   alias AshTigerBeetle.Error
+  alias Spark.Dsl.Extension
 
   @doc """
   `:ok`, or `{:error, errors}`. `events` are the built events, `{struct, sources, path}`;
@@ -48,7 +51,7 @@ defmodule AshTigerBeetle.Tenant do
 
   @doc "The module of the tenant check that the resource declares, or nil."
   def hook(resource),
-    do: Spark.Dsl.Extension.get_opt(resource, [:tigerbeetle], :tenant_check, nil)
+    do: Extension.get_opt(resource, [:tigerbeetle], :tenant_check, nil)
 
   # The distinct {kind, ledger, code} of the events, in the order of the first event.
   defp pairs(kind, events) do
@@ -89,10 +92,10 @@ defmodule AshTigerBeetle.Tenant do
 
     case path do
       [name, _index] ->
-        Ash.Error.Changes.InvalidArgument.exception(field: name, path: path, message: message)
+        InvalidArgument.exception(field: name, path: path, message: message)
 
       _static ->
-        Ash.Error.Changes.InvalidChanges.exception(message: message)
+        InvalidChanges.exception(message: message)
     end
   end
 

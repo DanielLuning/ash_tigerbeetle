@@ -37,6 +37,9 @@ defmodule AshTigerBeetle.Account do
 
   use Ash.TypedStruct
 
+  alias Ash.Error.Changes.InvalidAttribute
+  alias AshTigerBeetle.Plan.Fields
+
   @u16 Bitwise.bsl(1, 16) - 1
 
   typed_struct do
@@ -51,13 +54,12 @@ defmodule AshTigerBeetle.Account do
     field :ledger, AshTigerBeetle.Type.Unsigned32
     field :code, :integer, constraints: [min: 0, max: @u16]
 
-    field :flags, {:array, :atom},
-      constraints: [items: [one_of: AshTigerBeetle.Plan.Fields.flag_names(:account)]]
+    field :flags, {:array, :atom}, constraints: [items: [one_of: Fields.flag_names(:account)]]
 
     field :timestamp, AshTigerBeetle.Type.Unsigned64
   end
 
-  @known Enum.flat_map(AshTigerBeetle.Plan.Fields.fields(:account), fn {f, _} ->
+  @known Enum.flat_map(Fields.fields(:account), fn {f, _} ->
            [f, Atom.to_string(f)]
          end)
 
@@ -71,11 +73,11 @@ defmodule AshTigerBeetle.Account do
 
       [first | _] = unknown ->
         {:error,
-         Ash.Error.Changes.InvalidAttribute.exception(
+         InvalidAttribute.exception(
            field: first,
            message:
              "unknown Account field(s) #{inspect(unknown)}; the fields are " <>
-               inspect(Keyword.keys(AshTigerBeetle.Plan.Fields.fields(:account)))
+               inspect(Keyword.keys(Fields.fields(:account)))
          )}
     end
   end

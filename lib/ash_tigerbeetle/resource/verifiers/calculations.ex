@@ -11,6 +11,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Calculations do
 
   use Spark.Dsl.Verifier
 
+  alias Ash.Resource.Info
   alias AshTigerBeetle.Resource.Values
   alias Spark.Dsl.Verifier
   alias Spark.Error.DslError
@@ -49,7 +50,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Calculations do
     in_memory = Values.in_memory(graph)
 
     for %{name: name, calculation: {Ash.Resource.Calculation.Expression, _}} = calc <-
-          Ash.Resource.Info.calculations(dsl),
+          Info.calculations(dsl),
         {resource, name} in in_memory,
         warning = calculation_warning(calc, graph[{resource, name}], in_memory),
         do: {name, warning}
@@ -97,7 +98,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Calculations do
           type: type,
           calculation: {AshTigerBeetle.Calculations.Aggregate, opts}
         } <-
-          Ash.Resource.Info.calculations(dsl),
+          Info.calculations(dsl),
         warning <- [
           reads_no_value(resource, dsl, opts, graph[{resource, name}], in_memory),
           type_mismatch(resource, dsl, opts, type)
@@ -142,21 +143,22 @@ defmodule AshTigerBeetle.Resource.Verifiers.Calculations do
              start: resource,
              source: dsl
            }),
-         %{} = entity <- Ash.Resource.Info.field(source, field) do
-      case entity do
-        %Ash.Resource.Aggregate{} ->
-          case Ash.Resource.Info.aggregate_type(destination, entity) do
-            {:ok, type} -> {:ok, type, entity.constraints || []}
-            _ -> nil
-          end
-
-        %{type: type} ->
-          {:ok, type, Map.get(entity, :constraints) || []}
-      end
+         %{} = entity <- Info.field(source, field) do
+      entity_type(destination, entity)
     else
       _ -> nil
     end
   end
+
+  defp entity_type(destination, %Ash.Resource.Aggregate{} = aggregate) do
+    case Info.aggregate_type(destination, aggregate) do
+      {:ok, type} -> {:ok, type, aggregate.constraints || []}
+      _ -> nil
+    end
+  end
+
+  defp entity_type(_destination, %{type: type} = entity),
+    do: {:ok, type, Map.get(entity, :constraints) || []}
 
   @doc false
   # The errors for the Ash aggregates of this resource that read a value that runs in
@@ -167,7 +169,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.Calculations do
     resource = Verifier.get_persisted(dsl, :module)
     in_memory = resource |> Values.graph(dsl) |> Values.in_memory()
 
-    for %{name: name, kind: kind} = aggregate <- Ash.Resource.Info.aggregates(dsl),
+    for %{name: name, kind: kind} = aggregate <- Info.aggregates(dsl),
         {resource, name} in in_memory do
       type =
         case {kind in [:sum, :min, :max, :first, :list],

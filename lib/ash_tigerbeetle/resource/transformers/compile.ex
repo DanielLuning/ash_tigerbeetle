@@ -28,11 +28,13 @@ defmodule AshTigerBeetle.Resource.Transformers.Compile do
     with :ok <- RowChanges.refuse_global_changes(dsl, resource),
          {:ok, dsl} <- Calculations.compile_calculations(dsl, resource),
          {:ok, dsl} <- Calculations.compile_aggregates(dsl, resource) do
-      DslState.update_actions(dsl, fn dsl, action ->
-        if GenericActions.generic?(action),
-          do: GenericActions.compile_action(dsl, resource, action),
-          else: RowChanges.compile_action(dsl, resource, action)
-      end)
+      DslState.update_actions(dsl, &compile_action(&1, resource, &2))
     end
+  end
+
+  defp compile_action(dsl, resource, action) do
+    if GenericActions.generic?(action),
+      do: GenericActions.compile_action(dsl, resource, action),
+      else: RowChanges.compile_action(dsl, resource, action)
   end
 end

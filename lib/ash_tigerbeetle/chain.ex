@@ -14,6 +14,8 @@ defmodule AshTigerBeetle.Chain do
   #   * in the `after_action` hook, before the request, for every case (flags from an
   #     attribute or a function are known only there).
 
+  alias Ash.Error.Changes.InvalidArgument
+  alias Ash.Error.Changes.InvalidChanges
   alias AshTigerBeetle.Plan
 
   @message "the Transfers of a row action must be one linked chain: set :linked on every " <>
@@ -60,8 +62,7 @@ defmodule AshTigerBeetle.Chain do
       list when is_list(list) ->
         if one_chain?(Enum.map(list, &(:linked in (&1.flags || [])))),
           do: :ok,
-          else:
-            {:error, Ash.Error.Changes.InvalidArgument.exception(field: name, message: @message)}
+          else: {:error, InvalidArgument.exception(field: name, message: @message)}
 
       _nil ->
         :ok
@@ -109,17 +110,22 @@ defmodule AshTigerBeetle.Chain do
         {:error, first..(first + length(group) - 1)}
 
       nil ->
-        {chunks, current, _size} =
-          Enum.reduce(groups, {[], [], 0}, fn {_first, group}, {chunks, current, size} ->
-            count = length(group)
-
-            if size + count > max and current != [],
-              do: {[current | chunks], Enum.reverse(group), count},
-              else: {chunks, Enum.reverse(group, current), size + count}
-          end)
-
-        {:ok, [current | chunks] |> Enum.map(&Enum.reverse/1) |> Enum.reverse()}
+        {:ok, pack(groups, max)}
     end
+  end
+
+  # The groups in chunks of at most `max` events, in order; no group is longer than `max`.
+  defp pack(groups, max) do
+    {chunks, current, _size} =
+      Enum.reduce(groups, {[], [], 0}, fn {_first, group}, {chunks, current, size} ->
+        count = length(group)
+
+        if size + count > max and current != [],
+          do: {[current | chunks], Enum.reverse(group), count},
+          else: {chunks, Enum.reverse(group, current), size + count}
+      end)
+
+    [current | chunks] |> Enum.map(&Enum.reverse/1) |> Enum.reverse()
   end
 
   # The events in groups of {index of the first event, events}: an event without `linked`
@@ -154,5 +160,5 @@ defmodule AshTigerBeetle.Chain do
   defp early_flags(_source, _changeset), do: :later
 
   defp static_error,
-    do: {:error, Ash.Error.Changes.InvalidChanges.exception(fields: [:flags], message: @message)}
+    do: {:error, InvalidChanges.exception(fields: [:flags], message: @message)}
 end

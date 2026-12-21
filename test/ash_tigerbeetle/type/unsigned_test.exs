@@ -4,6 +4,7 @@ defmodule AshTigerBeetle.Type.UnsignedTest do
   # that an app declares with the plain integer type still fits.
   use ExUnit.Case, async: true
 
+  alias Ash.Resource.Info
   alias AshTigerBeetle.Type.{Amount, ID, Unsigned32, Unsigned64}
 
   @types [{Unsigned32, 4_294_967_295, 10}, {Unsigned64, 18_446_744_073_709_551_615, 20}]
@@ -51,7 +52,7 @@ defmodule AshTigerBeetle.Type.UnsignedTest do
     test "the argument check accepts the new type and the plain integer type" do
       for type <- [Unsigned64, :integer, Ash.Type.Integer] do
         resource = read_resource(type)
-        assert Ash.Resource.Info.action(resource, :query) != nil
+        assert Info.action(resource, :query) != nil
       end
     end
 

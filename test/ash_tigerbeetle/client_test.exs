@@ -3,6 +3,7 @@ defmodule AshTigerBeetle.ClientTest do
 
   alias AshTigerBeetle.Client
   alias AshTigerBeetle.Error
+  alias AshTigerBeetle.Test.TelemetryForward
   alias TigerBeetlex.{Account, ID}
 
   defp start_client!(opts \\ []) do
@@ -54,7 +55,7 @@ defmodule AshTigerBeetle.ClientTest do
     test = self()
 
     ref =
-      AshTigerBeetle.Test.TelemetryForward.attach(
+      TelemetryForward.attach(
         [[:ash_tigerbeetle, :client, :request, :stop]],
         &(&1.client == name)
       )

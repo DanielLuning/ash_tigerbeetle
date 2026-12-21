@@ -10,6 +10,7 @@ defmodule AshTigerBeetle.Calculations.AggregateMergeTest do
   # calculation now checks the rows and loads what is missing.
   use AshTigerBeetle.Test.DataCase, async: false
 
+  alias Ash.Resource.Info
   alias AshTigerBeetle.Test.Ledger.{MergeGroup, MergeHolder, MergeWallet}
 
   require Ash.Query
@@ -110,7 +111,7 @@ defmodule AshTigerBeetle.Calculations.AggregateMergeTest do
     # The group has none of its relationships loaded, so the calculation loads the rows
     # itself, with a load of its own. That load must carry the tenant: MergeWallet has a tenant
     # check that reports the tenant it got.
-    {module, opts} = Ash.Resource.Info.calculation(MergeGroup, :merge_deep_total).calculation
+    {module, opts} = Info.calculation(MergeGroup, :merge_deep_total).calculation
 
     context = %{
       actor: @actor,

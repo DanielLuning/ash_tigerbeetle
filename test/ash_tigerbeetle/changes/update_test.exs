@@ -4,9 +4,10 @@ defmodule AshTigerBeetle.Changes.UpdateTest do
   # an update that marks the row closed.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  alias AshTigerBeetle.Error
   alias AshTigerBeetle.{CreateAccountResult, CreateTransferResult}
+  alias AshTigerBeetle.Error
   alias AshTigerBeetle.Test.Ledger.{Organization, Payment, Wallet}
+  alias AshTigerBeetle.Type.Amount
 
   defp wallet!(ledger, deposit \\ 10) do
     from = account!(ledger)
@@ -85,7 +86,7 @@ defmodule AshTigerBeetle.Changes.UpdateTest do
     # The Order recipe in examples/recipes tests the other end, below 0.
     test "an atomic expression above 2^128 - 1 is invalid input, before any TigerBeetle call" do
       ledger = fresh_ledger()
-      max = AshTigerBeetle.Type.Amount.amount_max()
+      max = Amount.amount_max()
       {wallet, from} = wallet!(ledger, max - 1)
       t = ID.generate()
 

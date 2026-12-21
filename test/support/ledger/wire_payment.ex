@@ -10,6 +10,8 @@ defmodule AshTigerBeetle.Test.Ledger.WirePayment do
     data_layer: AshPostgres.DataLayer,
     extensions: [AshTigerBeetle.Resource, AshJsonApi.Resource, AshGraphql.Resource]
 
+  alias AshTigerBeetle.Error.Client
+
   postgres do
     table "wallets"
     repo AshTigerBeetle.Test.Repo
@@ -118,7 +120,7 @@ defmodule AshTigerBeetle.Test.Ledger.WirePayment do
     action :fail_request, :boolean do
       run fn _input, _context ->
         {:error,
-         AshTigerBeetle.Error.Client.exception(
+         Client.exception(
            operation: :create_transfers,
            reason: :client_evicted,
            events: 1,

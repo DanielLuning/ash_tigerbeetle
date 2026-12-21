@@ -16,6 +16,7 @@ defmodule AshTigerBeetle.Facts.EvictionTest do
   use ExUnit.Case, async: false
 
   alias AshTigerBeetle.Test.Facts
+  alias AshTigerBeetle.Test.Facts.Eviction
   alias TigerBeetlex.{Account, Connection, ID}
 
   @moduletag tigerbeetle_version: "0.18.1"
@@ -25,7 +26,7 @@ defmodule AshTigerBeetle.Facts.EvictionTest do
     victim = Facts.connection!()
     assert {:ok, []} = Connection.lookup_accounts(victim, [ID.generate()])
 
-    :ok = AshTigerBeetle.Test.Facts.Eviction.register_sessions(70)
+    :ok = Eviction.register_sessions(70)
 
     # The same answer whether the eviction arrives with this request or with the victim's
     # own ping before it.

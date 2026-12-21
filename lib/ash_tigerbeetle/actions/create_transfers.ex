@@ -62,7 +62,9 @@ defmodule AshTigerBeetle.Actions.CreateTransfers do
 
   use Ash.Resource.Actions.Implementation
 
+  alias AshTigerBeetle.Changes.Run
+
   @impl true
   def run(input, opts, context),
-    do: AshTigerBeetle.Changes.Run.generic(:transfer, input, opts, context.tracer)
+    do: Run.generic(:transfer, input, opts, context.tracer)
 end

@@ -3,9 +3,12 @@ defmodule AshTigerBeetle.NameSourcesTest do
   # argument that has a name type as the source of `ledger` or `code`.
   use AshTigerBeetle.Test.DataCase, async: true
 
+  alias Ash.Resource.Info
+  alias AshTigerBeetle.NameSourcesTest.NameFunction
   alias AshTigerBeetle.Plan
   alias AshTigerBeetle.Test.Ledger.NamedWallet
   alias AshTigerBeetle.Test.Names
+  alias AshTigerBeetle.Test.Names.TransferCode
 
   defmodule NameFunction do
     @moduledoc false
@@ -53,7 +56,7 @@ defmodule AshTigerBeetle.NameSourcesTest do
 
   # The compiled events of the change of `change_module` in the action `:make`.
   defp events(module, change_module) do
-    action = Ash.Resource.Info.action(module, :make)
+    action = Info.action(module, :make)
 
     [opts] =
       for %Ash.Resource.Change{change: {^change_module, opts}} <- action.changes, do: opts
@@ -100,7 +103,7 @@ defmodule AshTigerBeetle.NameSourcesTest do
                            debit_account_id: {:attribute, :funding_id},
                            credit_account_id: {:attribute, :id},
                            amount: 1,
-                           code: AshTigerBeetle.Test.Names.TransferCode.integer!(:withdrawal)
+                           code: TransferCode.integer!(:withdrawal)
                          ]
                        ],
                        defaults: [ledger: AshTigerBeetle.Test.Names.Ledger.integer!(:usd)]
@@ -298,7 +301,7 @@ defmodule AshTigerBeetle.NameSourcesTest do
                        accounts: [
                          [
                            id: {:attribute, :id},
-                           ledger: &AshTigerBeetle.NameSourcesTest.NameFunction.eur/2,
+                           ledger: &NameFunction.eur/2,
                            code: 1
                          ]
                        ]

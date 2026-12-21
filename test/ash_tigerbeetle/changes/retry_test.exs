@@ -8,6 +8,7 @@ defmodule AshTigerBeetle.Changes.RetryTest do
 
   require Ash.Expr
 
+  alias Ash.Resource.Info
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.Test.Ledger.RetryRow
 
@@ -151,7 +152,7 @@ defmodule AshTigerBeetle.Changes.RetryTest do
 
     test "with upsert_fields [] and the comparison: as on the action", ctx do
       # The condition of :open_retry: every stored input, nil-safe for owner_id.
-      condition = Ash.Resource.Info.action(RetryRow, :open_retry).upsert_condition
+      condition = Info.action(RetryRow, :open_retry).upsert_condition
 
       opts = [upsert?: true, upsert_fields: [], upsert_condition: condition]
 

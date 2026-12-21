@@ -1,5 +1,8 @@
 defmodule AshTigerBeetle.ListCast do
   @moduledoc false
+
+  alias Ash.Error.Changes.InvalidAttribute
+
   # The list cast of the typed structs AshTigerBeetle.Transfer and AshTigerBeetle.Account.
   #
   # For an argument {:array, Transfer}, Ash casts and checks each element about five times
@@ -62,7 +65,7 @@ defmodule AshTigerBeetle.ListCast do
   # prints the whole list, which can hold thousands of events; this error names the element
   # (path [argument, index]) as the other list errors do, and prints only the element.
   defp not_a_map(item),
-    do: Ash.Error.Changes.InvalidAttribute.exception(message: "is invalid", value: item)
+    do: InvalidAttribute.exception(message: "is invalid", value: item)
 
   # The same error forms as Ash's own list cast.
   defp at(error, item, index) do
@@ -93,7 +96,7 @@ defmodule AshTigerBeetle.ListCast do
   defp errors(error), do: [error]
 
   # A constraint error of a field (a range, for example) comes without the value.
-  defp keep_value(%Ash.Error.Changes.InvalidAttribute{field: field, value: nil} = error, item)
+  defp keep_value(%InvalidAttribute{field: field, value: nil} = error, item)
        when is_atom(field) and not is_nil(field) do
     case value_of(item, field) do
       nil -> error

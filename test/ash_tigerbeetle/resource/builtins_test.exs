@@ -3,6 +3,7 @@ defmodule AshTigerBeetle.Resource.BuiltinsTest do
   # AshTigerBeetle.Resource extension.
   use ExUnit.Case, async: true
 
+  alias Ash.Resource.Info
   alias AshTigerBeetle.Changes.CreateAccounts
   alias AshTigerBeetle.Changes.CreateTransfers
   alias AshTigerBeetle.Resource.Builtins
@@ -99,7 +100,7 @@ defmodule AshTigerBeetle.Resource.BuiltinsTest do
 
   defp changes(module, action) do
     for %Ash.Resource.Change{change: {change, opts}} <-
-          Ash.Resource.Info.action(module, action).changes,
+          Info.action(module, action).changes,
         change in [CreateAccounts, CreateTransfers],
         do: {change, Keyword.has_key?(opts, :__plan__)}
   end

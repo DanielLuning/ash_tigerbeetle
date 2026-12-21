@@ -12,9 +12,9 @@ defmodule AshTigerBeetle.Error.Protocols do
   #
   # Two errors keep the server's details from the client: Error.Client gives no reason and no
   # results (internals of the server, and the client can do nothing with them), and
-  # Error.TenantCheck gives no reason and no resource module. Error.BulkNotSupported and Error.DatedWrite have no implementation:
-  # it is a fault of the application's code, which a client cannot correct, so it stays
-  # "something went wrong".
+  # Error.TenantCheck gives no reason and no resource module. Error.BulkNotSupported and
+  # Error.DatedWrite have no implementation: each is a fault of the application's code, which
+  # a client cannot correct, so it stays "something went wrong".
 
   alias AshTigerBeetle.Error
 

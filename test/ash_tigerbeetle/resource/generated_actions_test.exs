@@ -15,6 +15,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
   # arguments that the operation takes.
   use ExUnit.Case, async: true
 
+  alias Ash.Resource.Info
   alias AshTigerBeetle.Type.{ID, Unsigned32, Unsigned64}
 
   defp compile(actions) do
@@ -136,8 +137,8 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
           end
         )
 
-      short = Ash.Resource.Info.action(resource, :short)
-      long = Ash.Resource.Info.action(resource, :long)
+      short = Info.action(resource, :short)
+      long = Info.action(resource, :long)
 
       assert short.run == {module, []}, inspect(entity)
       assert comparable(short) == comparable(long), inspect(entity)
@@ -157,7 +158,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
         end
       )
 
-    action = Ash.Resource.Info.action(resource, :pay_out)
+    action = Info.action(resource, :pay_out)
     assert action.description == "Pays out."
     assert action.public? == false
     assert Enum.map(action.arguments, & &1.name) == [:transfers, :batch_id]
@@ -175,7 +176,7 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
         end
       )
 
-    action = Ash.Resource.Info.action(resource, :recent)
+    action = Info.action(resource, :recent)
     assert Enum.map(action.arguments, & &1.name) == Keyword.keys(@query_filter)
 
     limit = Enum.find(action.arguments, &(&1.name == :limit))
@@ -240,9 +241,9 @@ defmodule AshTigerBeetle.Resource.GeneratedActionsTest do
       )
 
     module = AshTigerBeetle.Actions.GetAccountBalances
-    assert Ash.Resource.Info.action(resource, :history).run == {module, []}
-    assert Ash.Resource.Info.action(resource, :poll).run == {module, [check_empty: false]}
-    assert Ash.Resource.Info.action(resource, :checked).run == {module, []}
+    assert Info.action(resource, :history).run == {module, []}
+    assert Info.action(resource, :poll).run == {module, [check_empty: false]}
+    assert Info.action(resource, :checked).run == {module, []}
 
     assert_raise Spark.Error.DslError, fn ->
       compile(

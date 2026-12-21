@@ -37,6 +37,8 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
 
   use Ash.Resource.Calculation
 
+  alias Ash.Filter.Runtime
+  alias Ash.Resource.Info
   alias AshTigerBeetle.Resource.Values
 
   @impl true
@@ -52,7 +54,7 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
   # filter of that step, and at the end the field, the filter and the sort, need.
   defp related_query(resource, [name | rest], prefix, opts, context) do
     step = prefix ++ [name]
-    destination = Ash.Resource.Info.related(resource, [name])
+    destination = Info.related(resource, [name])
 
     query =
       if rest == [] and opts[:read_action] do
@@ -96,7 +98,7 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
       names
       |> Enum.reject(&is_nil/1)
       |> Enum.uniq()
-      |> Enum.split_with(&(is_atom(&1) and Ash.Resource.Info.attribute(resource, &1) != nil))
+      |> Enum.split_with(&(is_atom(&1) and Info.attribute(resource, &1) != nil))
 
     query |> Ash.Query.ensure_selected(attributes) |> Ash.Query.load(loads)
   end
@@ -115,7 +117,7 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
           name -> name
         end
 
-      case {path, Ash.Resource.Info.related(resource, path)} do
+      case {path, Info.related(resource, path)} do
         {_, nil} ->
           []
 
@@ -123,7 +125,7 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
           [name]
 
         {path, related} ->
-          [nest(path, if(Ash.Resource.Info.attribute(related, name), do: [], else: [name]))]
+          [nest(path, if(Info.attribute(related, name), do: [], else: [name]))]
       end
     end)
   end
@@ -154,7 +156,7 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
     # the end of the path: the aggregated field, the fields of the filter and of the sort. A
     # field of the rows at a step: the fields of its join filter.
     resource = opts[:resource]
-    destination = Ash.Resource.Info.related(resource, opts[:relationship_path])
+    destination = Info.related(resource, opts[:relationship_path])
 
     read_names =
       Enum.uniq(
@@ -165,37 +167,63 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
 
     join_names =
       Map.new(join_filters, fn {path, filter} ->
-        {path, expression_names(Ash.Resource.Info.related(resource, path), filter)}
+        {path, expression_names(Info.related(resource, path), filter)}
       end)
 
-    hidden = %Ash.ForbiddenField{field: opts[:name], type: :calculation}
+    walk = %{
+      opts: opts,
+      filter: filter,
+      join_filters: join_filters,
+      join_names: join_names,
+      read_names: read_names,
+      domain: domain,
+      context: context,
+      hidden: %Ash.ForbiddenField{field: opts[:name], type: :calculation}
+    }
 
     with {:ok, records} <- complete(records, opts, context, read_names, join_names) do
-      Enum.reduce_while(records, {:ok, []}, fn record, {:ok, values} ->
-        with {:ok, related} <-
-               related(
-                 record,
-                 opts[:relationship_path],
-                 [],
-                 join_filters,
-                 join_names,
-                 domain,
-                 context
-               ),
-             :ok <- visible(related, read_names),
-             {:ok, related} <- matches(domain, related, filter, record, context) do
-          related = sort(related, List.wrap(opts[:sort]))
-          {:cont, {:ok, [value(related, opts) | values]}}
-        else
-          :hidden -> {:cont, {:ok, [hidden | values]}}
-          {:error, error} -> {:halt, {:error, error}}
-        end
-      end)
-      |> case do
-        {:ok, values} -> {:ok, Enum.reverse(values)}
-        error -> error
-      end
+      map_ok(records, &record_value(&1, walk))
     end
+  end
+
+  # The value of the aggregate for one record, or the forbidden field when a row that the
+  # aggregate reads is hidden from the actor.
+  defp record_value(record, walk) do
+    %{opts: opts, domain: domain, context: context} = walk
+
+    with {:ok, related} <-
+           related(
+             record,
+             opts[:relationship_path],
+             [],
+             walk.join_filters,
+             walk.join_names,
+             domain,
+             context
+           ),
+         :ok <- visible(related, walk.read_names),
+         {:ok, related} <- matches(domain, related, walk.filter, record, context) do
+      {:ok, value(sort(related, List.wrap(opts[:sort])), opts)}
+    else
+      :hidden -> {:ok, walk.hidden}
+      {:error, error} -> {:error, error}
+    end
+  end
+
+  # `{:ok, results}` of `fun` on each item, in order, or the first answer that is not
+  # `{:ok, result}`.
+  defp map_ok(list, fun) do
+    list
+    |> Enum.reduce_while({:ok, []}, fn item, {:ok, acc} ->
+      case fun.(item) do
+        {:ok, result} -> {:cont, {:ok, [result | acc]}}
+        other -> {:halt, other}
+      end
+    end)
+    |> then(fn
+      {:ok, acc} -> {:ok, :lists.reverse(acc)}
+      other -> other
+    end)
   end
 
   # The records, with the related rows loaded for each of them. A record that lacks rows that
@@ -225,13 +253,7 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
 
       with {:ok, loaded} <- Ash.load(missing, [{first, query}], load_opts),
            true <- Enum.all?(loaded, check) do
-        {merged, []} =
-          Enum.map_reduce(Enum.zip(records, flags), loaded, fn
-            {record, true}, queue -> {record, queue}
-            {_record, false}, [fresh | queue] -> {fresh, queue}
-          end)
-
-        {:ok, merged}
+        {:ok, merge_loaded(records, flags, loaded)}
       else
         false ->
           {:error,
@@ -244,20 +266,25 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
     end
   end
 
+  # The records in their order, each record that was not complete replaced by its load.
+  defp merge_loaded(records, flags, loaded) do
+    {merged, []} =
+      Enum.map_reduce(Enum.zip(records, flags), loaded, fn
+        {record, true}, queue -> {record, queue}
+        {_record, false}, [fresh | queue] -> {fresh, queue}
+      end)
+
+    merged
+  end
+
   # True when the rows of every step of the path are loaded for `record`, and the fields that
   # the aggregate reads are loaded on them. A to-many step that holds `nil` is not loaded
   # (zero rows is `[]`); a to-one step with `nil` is no row.
   defp loaded?(record, resource, [name | rest], prefix, read_names, join_names) do
-    relationship = Ash.Resource.Info.relationship(resource, name)
+    relationship = Info.relationship(resource, name)
     step = prefix ++ [name]
 
-    rows =
-      case Map.get(record, name) do
-        %Ash.NotLoaded{} -> :missing
-        nil -> if relationship.cardinality == :one, do: [], else: :missing
-        list when is_list(list) -> list
-        one -> [one]
-      end
+    rows = loaded_rows(Map.get(record, name), relationship.cardinality)
 
     # The fields that the rows of this step need: those of its join filter, and at the end of
     # the path those of the aggregate.
@@ -271,11 +298,18 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
       end)
   end
 
+  # The rows of one step, or :missing when they are not loaded.
+  defp loaded_rows(%Ash.NotLoaded{}, _cardinality), do: :missing
+  defp loaded_rows(nil, :one), do: []
+  defp loaded_rows(nil, _cardinality), do: :missing
+  defp loaded_rows(list, _cardinality) when is_list(list), do: list
+  defp loaded_rows(one, _cardinality), do: [one]
+
   defp fields_loaded?(row, resource, names),
     do: Enum.all?(names, &field_loaded?(row, resource, &1))
 
   defp field_loaded?(row, resource, {name, nested}) do
-    relationship = Ash.Resource.Info.relationship(resource, name)
+    relationship = Info.relationship(resource, name)
     nested = List.wrap(nested)
 
     case Map.get(row, name) do
@@ -325,13 +359,7 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
   defp related(record, [name | rest], prefix, join_filters, join_names, domain, context) do
     step = prefix ++ [name]
 
-    rows =
-      case Map.get(record, name) do
-        %Ash.NotLoaded{} -> []
-        nil -> []
-        list when is_list(list) -> list
-        one -> [one]
-      end
+    rows = rows(Map.get(record, name))
 
     join_filter = Enum.find_value(join_filters, fn {path, f} -> path == step && f end)
 
@@ -339,25 +367,24 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
     # Appending each row to the result copied the result every time: one parent with 50000
     # related rows took 27 s instead of 2 s.
     with :ok <- visible(rows, Map.get(join_names, step, [])),
-         {:ok, rows} <- matches(domain, rows, join_filter, record, context) do
-      Enum.reduce_while(rows, {:ok, []}, fn row, {:ok, acc} ->
-        case related(row, rest, step, join_filters, join_names, domain, context) do
-          {:ok, more} -> {:cont, {:ok, [more | acc]}}
-          error -> {:halt, error}
-        end
-      end)
-      |> case do
-        {:ok, acc} -> {:ok, acc |> :lists.reverse() |> :lists.append()}
-        error -> error
-      end
+         {:ok, rows} <- matches(domain, rows, join_filter, record, context),
+         {:ok, nested} <-
+           map_ok(rows, &related(&1, rest, step, join_filters, join_names, domain, context)) do
+      {:ok, :lists.append(nested)}
     end
   end
+
+  # The related rows of one step; a step that is not loaded or has no row gives none.
+  defp rows(%Ash.NotLoaded{}), do: []
+  defp rows(nil), do: []
+  defp rows(list) when is_list(list), do: list
+  defp rows(one), do: [one]
 
   defp matches(_domain, rows, nil, _parent, _context), do: {:ok, rows}
   defp matches(_domain, [], _filter, _parent, _context), do: {:ok, []}
 
   defp matches(domain, rows, filter, parent, context) do
-    Ash.Filter.Runtime.filter_matches(domain, rows, filter,
+    Runtime.filter_matches(domain, rows, filter,
       parent: parent,
       actor: context.actor,
       tenant: context.tenant
@@ -377,46 +404,43 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
 
   # The value of one aggregate over `rows`, as Ash computes it.
   defp value(rows, opts) do
-    field = opts[:field]
-    values = fn -> Enum.map(rows, &field_value(&1, field)) end
-
-    result =
-      case opts[:kind] do
-        :count ->
-          if field do
-            values.() |> Enum.reject(&is_nil/1) |> uniq(opts) |> length()
-          else
-            length(rows)
-          end
-
-        :exists ->
-          rows != []
-
-        :first ->
-          if opts[:include_nil?],
-            do: List.first(values.()),
-            else: Enum.find(values.(), &(not is_nil(&1)))
-
-        :list ->
-          values.()
-          |> then(&if(opts[:include_nil?], do: &1, else: Enum.reject(&1, fn v -> is_nil(v) end)))
-          |> uniq(opts)
-
-        :avg ->
-          case values.() |> Enum.reject(&is_nil/1) |> uniq(opts) do
-            [] -> nil
-            list -> average(list)
-          end
-
-        kind when kind in [:sum, :min, :max] ->
-          case values.() |> Enum.reject(&is_nil/1) |> uniq(opts) do
-            [] -> nil
-            list -> fold(kind, list)
-          end
-      end
-
-    if is_nil(result), do: opts[:default], else: result
+    case kind_value(opts[:kind], rows, opts) do
+      nil -> opts[:default]
+      result -> result
+    end
   end
+
+  defp kind_value(:count, rows, opts) do
+    if opts[:field],
+      do: rows |> values(opts) |> Enum.reject(&is_nil/1) |> uniq(opts) |> length(),
+      else: length(rows)
+  end
+
+  defp kind_value(:exists, rows, _opts), do: rows != []
+
+  defp kind_value(:first, rows, opts) do
+    values = values(rows, opts)
+
+    if opts[:include_nil?],
+      do: List.first(values),
+      else: Enum.find(values, &(not is_nil(&1)))
+  end
+
+  defp kind_value(:list, rows, opts) do
+    values = values(rows, opts)
+    values = if opts[:include_nil?], do: values, else: Enum.reject(values, &is_nil/1)
+    uniq(values, opts)
+  end
+
+  defp kind_value(kind, rows, opts) when kind in [:avg, :sum, :min, :max] do
+    case rows |> values(opts) |> Enum.reject(&is_nil/1) |> uniq(opts) do
+      [] -> nil
+      list when kind == :avg -> average(list)
+      list -> fold(kind, list)
+    end
+  end
+
+  defp values(rows, opts), do: Enum.map(rows, &field_value(&1, opts[:field]))
 
   defp field_value(row, nil), do: row
   defp field_value(row, field), do: Map.get(row, field)

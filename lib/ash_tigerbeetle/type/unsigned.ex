@@ -1,8 +1,8 @@
 defmodule AshTigerBeetle.Type.Unsigned do
   @moduledoc false
   # The part that `AshTigerBeetle.Type.Unsigned64` and `AshTigerBeetle.Type.Unsigned32` share: the cast,
-  # the check of a string before Ash converts it, and the two JSON schemas. The amount and the
-  # name types use its check of decimal digits.
+  # the check of a string before Ash converts it, and the wire forms. The amount and the
+  # name types use its check of decimal digits, and the amount uses its wire forms.
 
   @doc """
   The `cast_input/2` of an unsigned integer type. `cast` is the conversion of the new type
@@ -47,6 +47,36 @@ defmodule AshTigerBeetle.Type.Unsigned do
   @doc "The schema of a value that the API writes as a JSON number."
   def read_schema(description, extra \\ %{}) do
     Map.merge(%{"type" => "integer", "minimum" => 0, "description" => description}, extra)
+  end
+
+  @doc """
+  Defines the wire forms of an unsigned integer type, as plain functions that AshJsonApi and
+  AshGraphql call by name, so the type needs neither package: `json_schema/1` and
+  `json_write_schema/1` (a JSON number, and a request can also write a string of at most
+  `max_digits` digits), and `graphql_type/1` and `graphql_input_type/1` (a string in both
+  directions). `extra` is merged into the number schema.
+  """
+  defmacro wire_forms(description, max_digits, extra \\ quote(do: %{})) do
+    quote do
+      @doc false
+      def json_schema(_constraints),
+        do: unquote(__MODULE__).read_schema(unquote(description), unquote(extra))
+
+      @doc false
+      def json_write_schema(_constraints),
+        do:
+          unquote(__MODULE__).write_schema(
+            unquote(description),
+            unquote(max_digits),
+            unquote(extra)
+          )
+
+      @doc false
+      def graphql_type(_constraints), do: :string
+
+      @doc false
+      def graphql_input_type(_constraints), do: :string
+    end
   end
 
   @doc "The schema of a value that a request can write as a JSON number or as a string."

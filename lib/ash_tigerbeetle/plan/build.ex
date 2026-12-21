@@ -6,6 +6,10 @@ defmodule AshTigerBeetle.Plan.Build do
   import AshTigerBeetle.Plan.Fields,
     only: [convert: 3, fields: 1, struct_module: 1, struct_type: 1]
 
+  alias Ash.Error.Changes.InvalidArgument
+  alias Ash.Error.Changes.InvalidAttribute
+  alias Ash.Error.Changes.InvalidChanges
+  alias Ash.Resource.Info
   alias AshTigerBeetle.Plan
   alias AshTigerBeetle.Type.Named
 
@@ -56,7 +60,7 @@ defmodule AshTigerBeetle.Plan.Build do
   end
 
   defp not_a_struct_error(struct_type, item, [name, _index] = path) do
-    Ash.Error.Changes.InvalidArgument.exception(
+    InvalidArgument.exception(
       field: name,
       path: path,
       message:
@@ -82,7 +86,7 @@ defmodule AshTigerBeetle.Plan.Build do
 
         {:error, message} ->
           error =
-            Ash.Error.Changes.InvalidAttribute.exception(
+            InvalidAttribute.exception(
               field: field,
               path: path,
               message: "cannot supply the TigerBeetle field #{field}: #{message}"
@@ -98,36 +102,49 @@ defmodule AshTigerBeetle.Plan.Build do
 
     {events, errors} =
       Enum.reduce(plan_events, {[], []}, fn event, {events, errors} ->
-        {values, sources, errs} =
-          Enum.reduce(event, {%{}, %{}, []}, fn {field, source}, {values, sources, errs} ->
-            case value(source, changeset, record, field) do
-              # An amount source that gives nil is an error, not 0: TigerBeetle accepts amount 0.
-              {:ok, nil} when kind == :transfer and field == :amount ->
-                message = "has no value; give 0 to send an amount of 0"
-                {values, sources, [input_error(source, field, message) | errs]}
-
-              {:ok, raw} ->
-                with {:ok, raw} <- name_to_integer(raw, field, source, changeset),
-                     {:ok, converted} <- convert(kind, known[field], raw) do
-                  {Map.put(values, field, converted), Map.put(sources, field, input(source)),
-                   errs}
-                else
-                  {:error, message} ->
-                    {values, sources, [input_error(source, field, message) | errs]}
-                end
-
-              {:error, error} ->
-                {values, sources, [error | errs]}
-            end
-          end)
-
-        struct = struct!(struct_module(kind), values)
-        {[{struct, sources, []} | events], Enum.reverse(errs) ++ errors}
+        {struct, sources, errs} = build_event(kind, known, event, changeset, record)
+        {[{struct, sources, []} | events], errs ++ errors}
       end)
 
     case errors do
       [] -> {:ok, Enum.reverse(events)}
       errors -> {:error, Enum.reverse(errors)}
+    end
+  end
+
+  # One event of a static plan: `{struct, sources, errors}`.
+  defp build_event(kind, known, event, changeset, record) do
+    {values, sources, errs} =
+      Enum.reduce(event, {%{}, %{}, []}, fn {field, source}, {values, sources, errs} ->
+        case event_value(kind, known[field], field, source, changeset, record) do
+          {:ok, converted} ->
+            {Map.put(values, field, converted), Map.put(sources, field, input(source)), errs}
+
+          {:error, error} ->
+            {values, sources, [error | errs]}
+        end
+      end)
+
+    {struct!(struct_module(kind), values), sources, Enum.reverse(errs)}
+  end
+
+  # The value of one field of an event, read from its source and converted for TigerBeetle.
+  defp event_value(kind, type, field, source, changeset, record) do
+    case value(source, changeset, record, field) do
+      # An amount source that gives nil is an error, not 0: TigerBeetle accepts amount 0.
+      {:ok, nil} when kind == :transfer and field == :amount ->
+        {:error, input_error(source, field, "has no value; give 0 to send an amount of 0")}
+
+      {:ok, raw} ->
+        with {:ok, raw} <- name_to_integer(raw, field, source, changeset),
+             {:ok, converted} <- convert(kind, type, raw) do
+          {:ok, converted}
+        else
+          {:error, message} -> {:error, input_error(source, field, message)}
+        end
+
+      {:error, error} ->
+        {:error, error}
     end
   end
 
@@ -139,17 +156,7 @@ defmodule AshTigerBeetle.Plan.Build do
        when is_atom(name) and name != nil and field in [:ledger, :code] do
     case source_type(source, changeset) do
       type when type != nil ->
-        if Named.name_type?(type) do
-          case type.fetch_integer(name) do
-            {:ok, integer} ->
-              {:ok, integer}
-
-            :error ->
-              {:error, "unknown name #{inspect(name)}; the names are #{inspect(type.names())}"}
-          end
-        else
-          {:ok, name}
-        end
+        named_integer(type, name)
 
       nil ->
         {:error,
@@ -162,8 +169,22 @@ defmodule AshTigerBeetle.Plan.Build do
 
   defp name_to_integer(raw, _field, _source, _changeset), do: {:ok, raw}
 
+  defp named_integer(type, name) do
+    if Named.name_type?(type) do
+      case type.fetch_integer(name) do
+        {:ok, integer} ->
+          {:ok, integer}
+
+        :error ->
+          {:error, "unknown name #{inspect(name)}; the names are #{inspect(type.names())}"}
+      end
+    else
+      {:ok, name}
+    end
+  end
+
   defp source_type({:attribute, name}, changeset) do
-    case Ash.Resource.Info.attribute(changeset.resource, name) do
+    case Info.attribute(changeset.resource, name) do
       nil -> nil
       attribute -> attribute.type
     end
@@ -190,7 +211,7 @@ defmodule AshTigerBeetle.Plan.Build do
     case Map.get(record, name) do
       nil ->
         {:error,
-         Ash.Error.Changes.InvalidAttribute.exception(
+         InvalidAttribute.exception(
            field: name,
            message: "has no value, but supplies the TigerBeetle field #{field}"
          )}
@@ -206,21 +227,18 @@ defmodule AshTigerBeetle.Plan.Build do
 
   defp input_error({:argument, name}, field, message),
     do:
-      Ash.Error.Changes.InvalidArgument.exception(
+      InvalidArgument.exception(
         field: name,
         message: "cannot supply the TigerBeetle field #{field}: #{message}"
       )
 
   defp input_error({:attribute, name}, field, message),
     do:
-      Ash.Error.Changes.InvalidAttribute.exception(
+      InvalidAttribute.exception(
         field: name,
         message: "cannot supply the TigerBeetle field #{field}: #{message}"
       )
 
   defp input_error(_source, field, message),
-    do:
-      Ash.Error.Changes.InvalidChanges.exception(
-        message: "the TigerBeetle field #{field}: #{message}"
-      )
+    do: InvalidChanges.exception(message: "the TigerBeetle field #{field}: #{message}")
 end

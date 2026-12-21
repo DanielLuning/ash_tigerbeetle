@@ -5,6 +5,7 @@ defmodule AshTigerBeetle.Type.NamedWireTest do
   use AshTigerBeetle.Test.DataCase, async: true
 
   alias AshTigerBeetle.Test.Ledger.NamedRow
+  alias AshTigerBeetle.Test.Repo
   alias AshTigerBeetle.Test.{WireRouter, WireSchema}
 
   @u32 Bitwise.bsl(1, 32) - 1
@@ -55,7 +56,7 @@ defmodule AshTigerBeetle.Type.NamedWireTest do
                  json_api(:post, "/named_rows", document(%{"ledger" => input}))
 
         assert %{rows: [[^stored]]} =
-                 AshTigerBeetle.Test.Repo.query!("SELECT ledger FROM named_rows WHERE id = $1", [
+                 Repo.query!("SELECT ledger FROM named_rows WHERE id = $1", [
                    Ecto.UUID.dump!(id)
                  ])
       end

@@ -23,6 +23,7 @@ defmodule AshTigerBeetle.Type.Unsigned32 do
     constraints: [min: 0, max: 4_294_967_295]
 
   alias AshTigerBeetle.Type.Unsigned
+  require Unsigned
 
   @max 4_294_967_295
   @max_digits 10
@@ -32,14 +33,7 @@ defmodule AshTigerBeetle.Type.Unsigned32 do
   def cast_input(value, constraints),
     do: Unsigned.cast_input(value, @max_digits, @max, &super(&1, constraints))
 
-  # AshJsonApi calls these for the OpenAPI document and for the check of a request body.
-  def json_schema(_constraints),
-    do: Unsigned.read_schema(@description, %{"maximum" => 4_294_967_295})
-
-  def json_write_schema(_constraints),
-    do: Unsigned.write_schema(@description, @max_digits, %{"maximum" => 4_294_967_295})
-
-  # The wire form in GraphQL is a string, in both directions.
-  def graphql_type(_constraints), do: :string
-  def graphql_input_type(_constraints), do: :string
+  # AshJsonApi reads the JSON schemas for the OpenAPI document and for the check of a request
+  # body. The wire form in GraphQL is a string, in both directions.
+  Unsigned.wire_forms(@description, @max_digits, %{"maximum" => @max})
 end

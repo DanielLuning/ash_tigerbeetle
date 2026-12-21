@@ -120,7 +120,8 @@ defmodule AshTigerBeetle.Changes.Results do
     Enum.reverse(groups)
   end
 
-  defp chain?(group), do: length(group) > 1 or hd(group).struct.flags.linked
+  defp chain?([_, _ | _]), do: true
+  defp chain?([event]), do: event.struct.flags.linked
 
   defp failed?(group), do: Enum.any?(group, &(&1.result.status not in @success))
 

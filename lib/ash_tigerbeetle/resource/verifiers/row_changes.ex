@@ -131,7 +131,7 @@ defmodule AshTigerBeetle.Resource.Verifiers.RowChanges do
     specs
     |> Enum.with_index()
     |> Enum.group_by(fn {spec, _index} -> same_source(kind, :id, spec[:id]) end)
-    |> Enum.filter(fn {_source, group} -> length(group) > 1 end)
+    |> Enum.filter(fn {_source, group} -> match?([_, _ | _], group) end)
     |> Enum.flat_map(fn {_source, [{first, first_index} | rest]} ->
       for {_spec, index} <- rest do
         {index,

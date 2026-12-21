@@ -1,5 +1,8 @@
 defmodule AshTigerBeetle.Resource.Values do
   @moduledoc false
+
+  alias Ash.Resource.Info
+
   # The fields that no data layer can compute, so that they run in memory. The Fields
   # verifier uses this graph after the compile, when each related resource is compiled.
   #
@@ -63,7 +66,7 @@ defmodule AshTigerBeetle.Resource.Values do
   def follow(module, source, [], _ctx), do: {module, source}
 
   def follow(_module, source, [name | rest], ctx) do
-    case Ash.Resource.Info.relationship(source, name) do
+    case Info.relationship(source, name) do
       %{destination: destination} when destination == ctx.start ->
         follow(destination, ctx.source, rest, ctx)
 
@@ -86,12 +89,12 @@ defmodule AshTigerBeetle.Resource.Values do
 
   defp explore([{module, source} | queue], graph, seen, ctx) do
     calculations =
-      for calc <- Ash.Resource.Info.calculations(source),
+      for calc <- Info.calculations(source),
           kind = calculation_node({module, source}, calc, ctx),
           do: {{module, calc.name}, kind}
 
     aggregates =
-      for agg <- Ash.Resource.Info.aggregates(source),
+      for agg <- Info.aggregates(source),
           do: {{module, agg.name}, {:aggregate, aggregate_targets({module, source}, agg, ctx)}}
 
     nodes = Map.new(calculations ++ aggregates)
@@ -133,28 +136,25 @@ defmodule AshTigerBeetle.Resource.Values do
     join_filters = join_filters(Map.get(agg, :join_filters))
     field = Map.get(agg, :field)
 
-    if Map.get(agg, :related?, true) == false or
-         (is_nil(field) and is_nil(filter) and sort == [] and join_filters == []) do
-      []
+    reads? = not (is_nil(field) and is_nil(filter) and sort == [] and join_filters == [])
+
+    # Not related, nothing read, or a path that does not resolve: no targets.
+    with true <- Map.get(agg, :related?, true) != false and reads?,
+         {destination, _} = at <- follow(module, source, agg.relationship_path, ctx) do
+      field_targets = if is_atom(field) and field, do: [{destination, field}], else: []
+
+      sort_targets =
+        for entry <- sort, name = sort_name(entry), is_atom(name), do: {destination, name}
+
+      join_targets =
+        for {join_path, join_filter} <- join_filters,
+            join_at = follow(module, source, join_path, ctx),
+            target <- flat_walk(join_at, join_filter, ctx),
+            do: target
+
+      Enum.uniq(field_targets ++ flat_walk(at, filter, ctx) ++ sort_targets ++ join_targets)
     else
-      case follow(module, source, agg.relationship_path, ctx) do
-        nil ->
-          []
-
-        {destination, _} = at ->
-          field_targets = if is_atom(field) and field, do: [{destination, field}], else: []
-
-          sort_targets =
-            for entry <- sort, name = sort_name(entry), is_atom(name), do: {destination, name}
-
-          join_targets =
-            for {join_path, join_filter} <- join_filters,
-                join_at = follow(module, source, join_path, ctx),
-                target <- flat_walk(join_at, join_filter, ctx),
-                do: target
-
-          Enum.uniq(field_targets ++ flat_walk(at, filter, ctx) ++ sort_targets ++ join_targets)
-      end
+      _none -> []
     end
   end
 

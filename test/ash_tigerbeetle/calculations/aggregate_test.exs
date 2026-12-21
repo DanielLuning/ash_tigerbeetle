@@ -11,6 +11,7 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
 
   require Ash.Query
 
+  alias Ash.Resource.Info
   alias AshTigerBeetle.Test.Ledger.{Group, Holder, Wallet}
 
   @pairs [
@@ -286,13 +287,13 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
             tb_exists: Ash.Type.Boolean,
             tb_list: {:array, AshTigerBeetle.Type.Amount}
           ] do
-        refute Ash.Resource.Info.aggregate(Holder, name)
+        refute Info.aggregate(Holder, name)
 
         assert %{type: ^type, filterable?: false, sortable?: false} =
-                 Ash.Resource.Info.calculation(Holder, name)
+                 Info.calculation(Holder, name)
       end
 
-      assert Ash.Resource.Info.aggregate(Holder, :sql_sum)
+      assert Info.aggregate(Holder, :sql_sum)
     end
 
     test "a declaration of sum, min, max, first or list needs the type" do
@@ -464,7 +465,7 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
 
       for {name, field} <- [{"A", :total}, {"B", :other_posted}] do
         assert %{calculation: {AshTigerBeetle.Calculations.Aggregate, _}} =
-                 Ash.Resource.Info.calculation(Module.concat(prefix, name), field)
+                 Info.calculation(Module.concat(prefix, name), field)
       end
     end
   end

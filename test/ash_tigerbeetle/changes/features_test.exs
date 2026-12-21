@@ -3,8 +3,8 @@ defmodule AshTigerBeetle.Changes.FeaturesTest do
   # flags pass through as they are.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  alias AshTigerBeetle.Error
   alias AshTigerBeetle.CreateTransferResult
+  alias AshTigerBeetle.Error
   alias AshTigerBeetle.Test.Ledger.Wallet
 
   @amount_max Bitwise.bsl(1, 128) - 1

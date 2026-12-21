@@ -45,9 +45,11 @@ defmodule AshTigerBeetle.Type.Amount do
 
   use Ash.Type
 
+  alias Ash.Error.Changes.InvalidChanges
   alias AshTigerBeetle.Type.Unsigned
 
   require Ash.Expr
+  require Unsigned
 
   @max Bitwise.bsl(1, 128) - 1
   # The count of decimal digits of @max.
@@ -145,18 +147,7 @@ defmodule AshTigerBeetle.Type.Amount do
                  "A JavaScript client reads a JSON number above 9007199254740991 with a " <>
                  "rounding error."
 
-  @doc false
-  def json_schema(_constraints), do: AshTigerBeetle.Type.Unsigned.read_schema(@description)
-
-  @doc false
-  def json_write_schema(_constraints),
-    do: AshTigerBeetle.Type.Unsigned.write_schema(@description, @max_digits)
-
-  @doc false
-  def graphql_type(_constraints), do: :string
-
-  @doc false
-  def graphql_input_type(_constraints), do: :string
+  Unsigned.wire_forms(@description, @max_digits)
 
   @impl true
   def constraints, do: @constraints
@@ -167,7 +158,7 @@ defmodule AshTigerBeetle.Type.Amount do
   def apply_atomic_constraints(int, _constraints) when is_integer(int) do
     case check(int) do
       {:ok, _} -> {:ok, int}
-      {:error, _} -> {:error, Ash.Error.Changes.InvalidChanges.exception(message: @range_message)}
+      {:error, _} -> {:error, InvalidChanges.exception(message: @range_message)}
     end
   end
 
@@ -178,7 +169,7 @@ defmodule AshTigerBeetle.Type.Amount do
       {:ok,
        Ash.Expr.expr(
          if ^value < 0 or ^value > ^@max do
-           error(Ash.Error.Changes.InvalidChanges, %{message: ^@range_message})
+           error(InvalidChanges, %{message: ^@range_message})
          else
            ^value
          end

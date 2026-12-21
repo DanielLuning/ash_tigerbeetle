@@ -439,7 +439,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
         update(&%{&1 | account_batches: &1.account_batches ++ [accounts]})
         outcome(:accounts_created)
-        if linked? and length(specs) > 1, do: outcome(:account_chain_created)
+        if linked? and many?(specs), do: outcome(:account_chain_created)
 
       {:error, errors} ->
         problem("new valid Accounts were refused: #{inspect(summary(errors))}")
@@ -467,7 +467,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
           end)
 
         # The lookup compares only the events after an `exists` cause in a chain.
-        chain? = length(accounts) > 1
+        chain? = many?(accounts)
 
         for g <- confirmed, chain?, g.cause_status == :exists do
           if variant == :same,
@@ -806,102 +806,102 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     end
   end
 
-  def post_hold(w, amount_kind) do
-    with %{} = wallet <- pick_wallet(w, & &1.hold) do
-      # Any stored post or void of this hold, also one from a list command.
-      resolved? = hold_resolved?(wallet.id)
+  def post_hold(w, amount_kind), do: post_hold_on(pick_wallet(w, & &1.hold), amount_kind)
 
-      amount =
-        case amount_kind do
-          :max -> @amount_max
-          :exact -> wallet.hold_amount
-          :partial -> max(wallet.hold_amount - 1, 1)
-          :too_much -> wallet.hold_amount + 1
-        end
+  defp post_hold_on(nil, _amount_kind), do: skipped(:post_hold)
 
-      post = %{
-        id: AshTigerBeetle.ID.generate(),
-        pending_id: wallet.id,
-        amount: amount,
-        flags: [:post_pending_transfer]
-      }
+  defp post_hold_on(wallet, amount_kind) do
+    # Any stored post or void of this hold, also one from a list command.
+    resolved? = hold_resolved?(wallet.id)
 
-      record = wallet_record(wallet.id)
-
-      {reply, _calls} =
-        send_and_check(:row, :static, [{:transfer, [post]}], fn ->
-          record
-          |> Ash.Changeset.for_update(:post_hold, %{post_id: post.id, amount: amount})
-          |> Ash.update()
-        end)
-
-      valid? = not resolved? and amount_kind != :too_much
-
-      cond do
-        valid? and match?({:ok, _}, reply) ->
-          update_wallet(wallet.id, &%{&1 | resolved: :posted})
-          outcome(:posted_hold)
-
-        valid? ->
-          problem("a valid post was refused: #{inspect(reply)}")
-
-        refused_by_tigerbeetle?(reply, post.id) ->
-          outcome(:hold_resolution_refused)
-
-        true ->
-          problem(
-            "an invalid post (#{amount_kind}, hold #{inspect(resolved?)}) was not refused by TigerBeetle: #{inspect(reply)}"
-          )
+    amount =
+      case amount_kind do
+        :max -> @amount_max
+        :exact -> wallet.hold_amount
+        :partial -> max(wallet.hold_amount - 1, 1)
+        :too_much -> wallet.hold_amount + 1
       end
 
-      check_row(wallet.id)
-      done()
-    else
-      _ -> skipped(:post_hold)
+    post = %{
+      id: AshTigerBeetle.ID.generate(),
+      pending_id: wallet.id,
+      amount: amount,
+      flags: [:post_pending_transfer]
+    }
+
+    record = wallet_record(wallet.id)
+
+    {reply, _calls} =
+      send_and_check(:row, :static, [{:transfer, [post]}], fn ->
+        record
+        |> Ash.Changeset.for_update(:post_hold, %{post_id: post.id, amount: amount})
+        |> Ash.update()
+      end)
+
+    valid? = not resolved? and amount_kind != :too_much
+
+    cond do
+      valid? and match?({:ok, _}, reply) ->
+        update_wallet(wallet.id, &%{&1 | resolved: :posted})
+        outcome(:posted_hold)
+
+      valid? ->
+        problem("a valid post was refused: #{inspect(reply)}")
+
+      refused_by_tigerbeetle?(reply, post.id) ->
+        outcome(:hold_resolution_refused)
+
+      true ->
+        problem(
+          "an invalid post (#{amount_kind}, hold #{inspect(resolved?)}) was not refused by TigerBeetle: #{inspect(reply)}"
+        )
     end
+
+    check_row(wallet.id)
+    done()
   end
 
-  def void_hold(w) do
-    with %{} = wallet <- pick_wallet(w, & &1.hold) do
-      # Any stored post or void of this hold, also one from a list command.
-      resolved? = hold_resolved?(wallet.id)
+  def void_hold(w), do: void_hold_on(pick_wallet(w, & &1.hold))
 
-      void = %{
-        id: AshTigerBeetle.ID.generate(),
-        pending_id: wallet.id,
-        amount: 0,
-        flags: [:void_pending_transfer]
-      }
+  defp void_hold_on(nil), do: skipped(:void_hold)
 
-      record = wallet_record(wallet.id)
+  defp void_hold_on(wallet) do
+    # Any stored post or void of this hold, also one from a list command.
+    resolved? = hold_resolved?(wallet.id)
 
-      {reply, _calls} =
-        send_and_check(:row, :static, [{:transfer, [void]}], fn ->
-          record
-          |> Ash.Changeset.for_update(:void_hold, %{void_id: void.id})
-          |> Ash.update()
-        end)
+    void = %{
+      id: AshTigerBeetle.ID.generate(),
+      pending_id: wallet.id,
+      amount: 0,
+      flags: [:void_pending_transfer]
+    }
 
-      cond do
-        not resolved? and match?({:ok, _}, reply) ->
-          update_wallet(wallet.id, &%{&1 | resolved: :voided})
-          outcome(:voided_hold)
+    record = wallet_record(wallet.id)
 
-        not resolved? ->
-          problem("a valid void was refused: #{inspect(reply)}")
+    {reply, _calls} =
+      send_and_check(:row, :static, [{:transfer, [void]}], fn ->
+        record
+        |> Ash.Changeset.for_update(:void_hold, %{void_id: void.id})
+        |> Ash.update()
+      end)
 
-        refused_by_tigerbeetle?(reply, void.id) ->
-          outcome(:hold_resolution_refused)
+    cond do
+      not resolved? and match?({:ok, _}, reply) ->
+        update_wallet(wallet.id, &%{&1 | resolved: :voided})
+        outcome(:voided_hold)
 
-        true ->
-          problem("a void of a resolved hold was not refused by TigerBeetle: #{inspect(reply)}")
-      end
+      not resolved? ->
+        problem("a valid void was refused: #{inspect(reply)}")
 
-      check_row(wallet.id)
-      done()
-    else
-      _ -> skipped(:void_hold)
+      refused_by_tigerbeetle?(reply, void.id) ->
+        outcome(:hold_resolution_refused)
+
+      true ->
+        problem("a void of a resolved hold was not refused by TigerBeetle: #{inspect(reply)}")
     end
+
+    check_row(wallet.id)
+    done()
   end
 
   ## Commands: lists and chains
@@ -946,7 +946,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     if path == :fund_many and one_business_transaction?(events) and match?({:ok, _}, reply),
       do: outcome(:row_chain_stored)
 
-    if Enum.any?(groups, &(length(&1) > 1)) and match?({:ok, _}, reply),
+    if Enum.any?(groups, &many?/1) and match?({:ok, _}, reply),
       do: outcome(:chain_stored)
 
     case reply do
@@ -962,7 +962,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     singles = for [{e, _}] <- groups, do: e
 
-    if path == :generic and length(singles) >= 2 do
+    if path == :generic and many?(singles) do
       case reply do
         {:ok, _} ->
           outcome(:list_stored)
@@ -1013,7 +1013,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     variant =
       if tail == :imported and variant in [:prepend, :reuse_first], do: :same, else: variant
 
-    with true <- length(s.plain) >= 2,
+    with true <- many?(s.plain),
          {:ok, chain} <- build_chain(tail, s) do
       case send_transfers(path, chain) do
         {{:ok, _}, _} ->
@@ -1044,9 +1044,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   def failed_retry(cause, chain?, path) do
     s = run_state()
 
-    if length(s.plain) < 2 do
-      skipped(:failed_retry)
-    else
+    if many?(s.plain) do
       bad =
         build_event({:bad, if(cause == :transient, do: :missing_debit, else: :same_accounts)}, s)
 
@@ -1063,6 +1061,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       end
 
       done()
+    else
+      skipped(:failed_retry)
     end
   end
 
@@ -1740,59 +1740,59 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   # with CannotFilterCreates (with no actor, Forbidden.Policy), before any write, so no
   # Transfer stays when the row rolls back. :pay_checked has a simple check that looks up
   # the Organization: Ash decides it before the write.
-  def pay(action, who, d, c, amount) do
-    with {debit, credit} <- plain_pair(d, c) do
-      org = owner_org()
-      event = plain_transfer(debit, credit, amount)
+  def pay(action, who, d, c, amount), do: pay_with(plain_pair(d, c), action, who, amount)
 
-      run = fn ->
-        Payment
-        |> Ash.Changeset.for_create(
-          action,
-          %{
-            amount: amount,
-            ledger: event.ledger,
-            organization_id: org.id,
-            debit_account_id: debit,
-            credit_account_id: credit
-          },
-          actor: actor_of(who)
-        )
-        |> Ash.Changeset.force_change_attribute(:id, event.id)
-        |> Ash.create()
-      end
+  defp pay_with(nil, _action, _who, _amount), do: skipped(:pay)
 
-      cond do
-        action == :pay ->
-          # With no actor, Ash decides the policy false at its strict check (Forbidden.Policy,
-          # Ash 3.38.1); with an actor, it needs the row and refuses with CannotFilterCreates.
-          # Both come before any write.
-          policy_refused([event], run, :policy_row_check_refused, cannot_filter: who != :none)
+  defp pay_with({debit, credit}, action, who, amount) do
+    org = owner_org()
+    event = plain_transfer(debit, credit, amount)
 
-        who == :owner ->
-          {reply, _calls} = send_and_check(:row, :static, [{:transfer, [event]}], run)
-
-          if match?({:ok, _}, reply) do
-            update(fn st ->
-              %{
-                st
-                | payments: Map.put(st.payments, event.id, %{id: event.id, amount: amount}),
-                  payment_order: st.payment_order ++ [event.id]
-              }
-            end)
-          end
-
-          expect_ok(reply, :policy_paid)
-
-        true ->
-          policy_refused([event], run, :policy_pay_refused)
-      end
-
-      check_payment(event.id)
-      done()
-    else
-      _ -> skipped(:pay)
+    run = fn ->
+      Payment
+      |> Ash.Changeset.for_create(
+        action,
+        %{
+          amount: amount,
+          ledger: event.ledger,
+          organization_id: org.id,
+          debit_account_id: debit,
+          credit_account_id: credit
+        },
+        actor: actor_of(who)
+      )
+      |> Ash.Changeset.force_change_attribute(:id, event.id)
+      |> Ash.create()
     end
+
+    cond do
+      action == :pay ->
+        # With no actor, Ash decides the policy false at its strict check (Forbidden.Policy,
+        # Ash 3.38.1); with an actor, it needs the row and refuses with CannotFilterCreates.
+        # Both come before any write.
+        policy_refused([event], run, :policy_row_check_refused, cannot_filter: who != :none)
+
+      who == :owner ->
+        {reply, _calls} = send_and_check(:row, :static, [{:transfer, [event]}], run)
+
+        if match?({:ok, _}, reply) do
+          update(fn st ->
+            %{
+              st
+              | payments: Map.put(st.payments, event.id, %{id: event.id, amount: amount}),
+                payment_order: st.payment_order ++ [event.id]
+            }
+          end)
+        end
+
+        expect_ok(reply, :policy_paid)
+
+      true ->
+        policy_refused([event], run, :policy_pay_refused)
+    end
+
+    check_payment(event.id)
+    done()
   end
 
   # An update with a filter policy: Ash applies it to the write itself, so a refused actor
@@ -1839,30 +1839,30 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   end
 
   # A generic action: Ash runs one strict check for each call.
-  def pay_many(who, d, c, amount) do
-    with {debit, credit} <- plain_pair(d, c) do
-      org = owner_org()
-      events = [plain_transfer(debit, credit, amount), plain_transfer(credit, debit, amount)]
+  def pay_many(who, d, c, amount), do: pay_many_with(plain_pair(d, c), who, amount)
 
-      run = fn ->
-        Payment
-        |> Ash.ActionInput.for_action(:pay_many, %{organization_id: org.id, transfers: events},
-          actor: actor_of(who)
-        )
-        |> Ash.run_action()
-      end
+  defp pay_many_with(nil, _who, _amount), do: skipped(:pay_many)
 
-      if who == :owner do
-        {reply, _calls} = send_and_check(:generic, :transfers, [{:transfer, events}], run)
-        expect_ok(reply, :policy_generic_paid)
-      else
-        policy_refused(events, run, :policy_generic_refused)
-      end
+  defp pay_many_with({debit, credit}, who, amount) do
+    org = owner_org()
+    events = [plain_transfer(debit, credit, amount), plain_transfer(credit, debit, amount)]
 
-      done()
-    else
-      _ -> skipped(:pay_many)
+    run = fn ->
+      Payment
+      |> Ash.ActionInput.for_action(:pay_many, %{organization_id: org.id, transfers: events},
+        actor: actor_of(who)
+      )
+      |> Ash.run_action()
     end
+
+    if who == :owner do
+      {reply, _calls} = send_and_check(:generic, :transfers, [{:transfer, events}], run)
+      expect_ok(reply, :policy_generic_paid)
+    else
+      policy_refused(events, run, :policy_generic_refused)
+    end
+
+    done()
   end
 
   # A policy refusal: Ash.Error.Forbidden (raised or returned), no request, nothing stored.
@@ -2056,7 +2056,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
           %{__exception__: true} = error ->
             group = Enum.find(groups_of(indexed), fn g -> Enum.any?(g, &(elem(&1, 1) == i)) end)
             range = elem(hd(group), 1)..elem(List.last(group), 1)
-            chain? = length(group) > 1 or :linked in flags(elem(hd(group), 0))
+            chain? = chain?(group)
 
             cond do
               not tb_error?(error) ->
@@ -2190,7 +2190,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
           event = Enum.at(events, err.index)
           group = Enum.find(groups, fn g -> Enum.any?(g, &(elem(&1, 1) == err.index)) end)
           range = group && elem(hd(group), 1)..elem(List.last(group), 1)
-          chain? = group != nil and (length(group) > 1 or :linked in flags(elem(hd(group), 0)))
+          chain? = group != nil and chain?(group)
 
           cond do
             event == nil ->
@@ -2279,7 +2279,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     tb = Enum.filter(errors, &tb_error?/1)
     failed_kinds = tb |> Enum.map(&error_kind/1) |> Enum.uniq()
 
-    if length(failed_kinds) > 1,
+    if many?(failed_kinds),
       do: problem("errors of two kinds in one action: #{inspect(summary(tb))}")
 
     failed_at =
@@ -2522,7 +2522,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   defp unknown_groups(events) do
     for group <- groups_of(Enum.with_index(events)) do
       range = elem(hd(group), 1)..elem(List.last(group), 1)
-      chain? = length(group) > 1 or :linked in flags(elem(hd(group), 0))
+      chain? = chain?(group)
 
       %{
         range: range,
@@ -2541,7 +2541,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     |> groups_of()
     |> Enum.map(fn group ->
       range = elem(hd(group), 1)..elem(List.last(group), 1)
-      chain? = length(group) > 1 or :linked in flags(elem(hd(group), 0))
+      chain? = chain?(group)
       stored_at = Enum.find_index(group, fn {e, _} -> stored?(kind, e.id) end)
       # An open chain: its last event is linked (TigerBeetle answers linked_event_chain_open).
       open? = :linked in flags(elem(List.last(group), 0))
@@ -3095,4 +3095,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
       flags: struct(TigerBeetlex.AccountFlags, Enum.map(flags(e), &{&1, true}))
     }
   end
+
+  # True for a list of two or more items, without counting the whole list.
+  defp many?(list), do: match?([_, _ | _], list)
+
+  # A group of events is a chain when it has more than one event, or when its one event is
+  # linked (an open chain at the end of the request).
+  defp chain?([{event, _index} | _] = group), do: many?(group) or :linked in flags(event)
 end

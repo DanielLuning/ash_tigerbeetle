@@ -5,8 +5,8 @@ defmodule AshTigerBeetle.WireFormsTest do
   # ledger above 2^31 and with values above 2^53, where a wrong wire form shows.
   use AshTigerBeetle.Test.DataCase, async: true
 
-  alias AshTigerBeetle.Test.Ledger.{WireNote, WireWallet}
   alias AshTigerBeetle.Test.{DigitAdapter, WireRouter, WireSchema}
+  alias AshTigerBeetle.Test.Ledger.{WireNote, WireWallet}
 
   @u64_max 18_446_744_073_709_551_615
   @amount 2 ** 100 + 1
