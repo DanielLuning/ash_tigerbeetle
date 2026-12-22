@@ -263,27 +263,33 @@ AshPostgres data layer. On a data layer with no transaction, such as ETS, the ro
 
 ### Why the call is inside the transaction
 
-Ash's guide "Multi-Step Actions" gives the general advice for an external service: call it
-in a `before_transaction` or an `after_transaction` hook, so that the database transaction
-stays short. For compensation across services it names Reactor, and for durable work Oban.
+Ash's guide "Multi-Step Actions" says when each hook runs. It names `before_transaction`
+and `after_transaction` for work with external services, and its third example calls a
+service in `before_transaction` so that the transaction stays short. For compensation
+across services it names Reactor, and for durable work Oban. The same example also calls a
+service in `after_action`, inside the transaction.
 
-The changes depart from this advice: they call TigerBeetle in an `after_action` hook,
-inside the transaction. The reason is the rollback. In `before_transaction`, the row is not
-saved yet, so an insert that fails after the call leaves events with no row. In
-`after_transaction`, the row is committed, so a refusal of TigerBeetle leaves a row with no
-events. Inside the transaction, a refusal rolls back the row.
+The changes call TigerBeetle in an `after_action` hook, inside the transaction. The reason
+is the rollback. In `before_transaction`, the row is not saved yet, so an insert that fails
+after the call leaves events with no row. In `after_transaction`, the row is committed, so
+a refusal of TigerBeetle leaves a row with no events. Inside the transaction, a refusal
+rolls back the row.
 
 The cost: the transaction stays open while TigerBeetle answers, and each create holds a
-database connection for that time (see [Throughput](#throughput)). Where that cost is too
-high, other forms keep the call out of the transaction:
+database connection for that time (see [Throughput](#throughput)). Three other forms
+change what the cost and the gap are:
 
-* a generic action, which writes no row and opens no transaction (see
-  [One event on a hot path](#one-event-on-a-hot-path));
-* a row first and the events later, from a background job that reads the row (see
+* A generic action opens no transaction and holds no database connection while it waits.
+  It writes no row, so nothing rolls back (see
+  [One event on a hot path](#one-event-on-a-hot-path)).
+* A background job sends the events after the request: the request commits the row, and
+  the job runs the action with the change later. The call is then inside the transaction
+  of the job, not of the request, and a failed job runs again with the same ids (see
   [A background job with AshOban](#a-background-job-with-ashoban)). The extension has no
-  outbox of its own;
-* a reservation in the action and its post later (see
-  [Reserve, then post or void](ledger-patterns.md#reserve-then-post-or-void)).
+  outbox of its own.
+* A pending Transfer with a `timeout` does not shorten the transaction. It limits the gap:
+  when the row rolls back after TigerBeetle stored the reservation, the `timeout` releases
+  it (see [Reserve, then post or void](ledger-patterns.md#reserve-then-post-or-void)).
 
 ## Patterns that are not all-or-nothing
 
@@ -600,7 +606,8 @@ new ids creates the stored events a second time.
 
 The action opens no transaction and records nothing: your app saves the ids of the
 Accounts and Transfers that it created, and keeps any row of its own in step with the
-events. The recipes in `examples/recipes` show a hold with a status that the app reads back
+events. A list of one event is also a use: see
+[One event on a hot path](#one-event-on-a-hot-path). The recipes in `examples/recipes` show a hold with a status that the app reads back
 from TigerBeetle.
 
 ## Size
