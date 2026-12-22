@@ -3,8 +3,8 @@
 TigerBeetle's documentation shows how to build common ledger patterns from its primitives:
 the eight coding recipes (<https://docs.tigerbeetle.com/coding/recipes/>) and the pages
 "Two-Phase Transfers" and "Linked Events". This project builds each of them as a user of
-ash_tigerbeetle builds them: Ash resources on AshPostgres (two have no data layer, because
-they write no row), with the public API only.
+ash_tigerbeetle builds them: Ash resources on AshPostgres (three have no data layer,
+because they write no row), with the public API only.
 
 Read them. Each recipe is one resource in [`lib/recipes/`](lib/recipes/), short enough
 to read in one sitting, and one test file in [`test/recipes/`](test/recipes/) whose test
@@ -18,7 +18,9 @@ section.
 
 1. [`lib/recipes/account.ex`](lib/recipes/account.ex): an Account with a row. The row's
    id is the Account's id, and the action `:open` creates both with
-   `change create_accounts(...)`. Every recipe opens its Accounts with it.
+   `change create_accounts(...)`. Every recipe opens its Accounts with it. It also reads
+   its Account: the calculation `account` and two balance formulas, which the tests use to
+   check the balances that TigerBeetle's pages state.
 2. [`lib/recipes/currency_exchange.ex`](lib/recipes/currency_exchange.ex): the first full
    recipe. A row action sends a linked chain of Transfers from static specs that read the
    row's attributes, and the Account references are `belongs_to` with foreign keys.
@@ -48,6 +50,24 @@ In every recipe, the shape is the same:
 | [Rate limiting](https://docs.tigerbeetle.com/coding/recipes/rate-limiting/) | [`Recipes.RateLimit`](lib/recipes/rate_limit.ex), [`Recipes.LimitedPayment`](lib/recipes/rate_limit.ex) | [`rate_limit_test.exs`](test/recipes/rate_limit_test.exs) | A leaky bucket of pending Transfers whose `timeout` is the window: request rate and bandwidth through a generic action that writes no row, and a limit on the amount sent in a day through a row action. |
 | [Two-Phase Transfers](https://docs.tigerbeetle.com/coding/two-phase-transfers/) | [`Recipes.Hold`](lib/recipes/hold.ex) | [`hold_test.exs`](test/recipes/hold_test.exs) | A hold: reserve with a pending Transfer, post all of it or a part, void it, or let it expire. The row stores no status; a calculation reads it from TigerBeetle with one lookup. A failed hold is retried with the same ids. |
 | [Linked Events](https://docs.tigerbeetle.com/coding/linked-events/) | [`Recipes.LinkedBatch`](lib/recipes/linked_batch.ex) | [`linked_batch_test.exs`](test/recipes/linked_batch_test.exs) | The page's example in one request: a single event, a chain of three, and another single event. A failure in the chain fails the whole chain and nothing else; an open chain at the end of a request is refused. |
+
+## Two reads
+
+TigerBeetle's Coding section has no page for reads. Two resources show reads that an
+application needs and that no page shows:
+
+* [`Recipes.Statement`](lib/recipes/statement.ex)
+  ([`statement_test.exs`](test/recipes/statement_test.exs)): the statement of one Account,
+  newest first, page by page. The action `:page` reads a page of Transfers, then the
+  balances after them within the timestamps of that page, and joins the two by
+  `timestamp`. The balances need an Account with the flag `history`. A page with no Transfer reads no
+  balance, because an empty balance read sends one more lookup.
+* [`Recipes.Customer`](lib/recipes/customer.ex) and
+  [`Recipes.CustomerAccount`](lib/recipes/customer_account.ex)
+  ([`customer_test.exs`](test/recipes/customer_test.exs)): a customer with any number of
+  Accounts, and the sum of their balances in a `tigerbeetle_sum` with `default: 0`. A page
+  of customers sends one lookup. The tests also show the two lookups of a load that holds
+  the sum and the related rows, and the sort in Elixir.
 
 ## A background job: AshOban
 
@@ -90,15 +110,19 @@ This project depends on `ash_oban` for this recipe only. The library does not.
 | A generic action (no row) and its results | [`RateLimit`](lib/recipes/rate_limit.ex), [`LinkedBatch`](lib/recipes/linked_batch.ex) |
 | The short form of a generic action | [`Hold`](lib/recipes/hold.ex) (`tigerbeetle_lookup_transfers`), [`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex) (`tigerbeetle_create_transfers`, on a resource with no data layer) |
 | State read back from TigerBeetle | [`Hold`](lib/recipes/hold.ex) (the `status` calculation) |
+| The Account calculation and balance formulas | [`Account`](lib/recipes/account.ex), [`CustomerAccount`](lib/recipes/customer_account.ex) |
+| A `tigerbeetle_*` aggregate | [`Customer`](lib/recipes/customer.ex) |
+| The read actions and pages by timestamp | [`Statement`](lib/recipes/statement.ex) |
 | Account references as `belongs_to` with a foreign key | every recipe with a row |
 | `default_accept` | [`CurrencyExchange`](lib/recipes/currency_exchange.ex), [`AccountClosing`](lib/recipes/account_closing.ex), [`ConditionalPayment`](lib/recipes/conditional_payment.ex), [`CheckedTransfer`](lib/recipes/checked_transfer.ex), [`BoundedPayment`](lib/recipes/bounded_payment.ex) |
 | Retries with the same ids | [`CurrencyExchange`](lib/recipes/currency_exchange.ex) (after the row was saved), [`Hold`](lib/recipes/hold.ex) (after the row rolled back), [`Payout`](lib/recipes/payout.ex) (an Oban job that runs again) |
 | A background job (AshOban trigger) | [`Payout`](lib/recipes/payout.ex) |
 
-[`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex)
-have no data layer, because a request writes no row. A resource whose actions save no row
-takes any data layer, also none, so these two use the short form of
-the generic action (`tigerbeetle_create_transfers :create_transfers`).
+[`RateLimit`](lib/recipes/rate_limit.ex), [`LinkedBatch`](lib/recipes/linked_batch.ex)
+and [`Statement`](lib/recipes/statement.ex) have no data layer, because they write no row.
+A resource whose actions save no row takes any data layer, also none, so the first two use
+the short form of the generic action (`tigerbeetle_create_transfers :create_transfers`),
+and `Statement` the short forms of the two Account reads.
 
 The library does not depend on this project, and `mix test` in the root does not run it.
 CI runs it in its own job.

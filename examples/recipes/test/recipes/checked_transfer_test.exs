@@ -42,7 +42,9 @@ defmodule Recipes.CheckedTransferTest do
       assert {{:ok, _}, ids} = send(:credit_with_check, ctx, 123)
       assert_transfer(ids.check_transfer_id, amount: 0)
       assert_account(ctx.destination, debits_posted: 200, credits_posted: 123, debits_pending: 0)
-      assert_account(ctx.control, credits_posted: 0, credits_pending: 0)
+      # The recipe: "The control account will have a 0 balance".
+      assert %{debit_balance: 0, account: %{credits_pending: 0}} =
+               Recipes.get_account!(ctx.control)
     end
 
     test "credits past the debits: the check fails the chain", ctx do
@@ -73,6 +75,9 @@ defmodule Recipes.CheckedTransferTest do
       assert {{:ok, _}, ids} = send(:debit_with_check, ctx, 123)
       assert_transfer(ids.check_transfer_id, amount: 0)
       assert_account(ctx.destination, debits_posted: 123, credits_posted: 200)
+
+      assert %{credit_balance: 0, account: %{debits_pending: 0}} =
+               Recipes.get_account!(ctx.control)
     end
 
     test "debits past the credits: the check fails the chain", ctx do
