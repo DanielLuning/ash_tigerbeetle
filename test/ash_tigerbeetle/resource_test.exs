@@ -690,6 +690,16 @@ defmodule AshTigerBeetle.ResourceTest do
     end
   end
 
+  # A delivery that would run listeners later (in a job, for example). It is never called: the
+  # check refuses the listener whatever its delivery is.
+  defmodule LaterDelivery do
+    @moduledoc false
+    @behaviour Ash.Signals.Delivery
+
+    @impl true
+    def deliver(_signals, _listeners, _opts, _context), do: :ok
+  end
+
   @transfer_change quote(
                      do:
                        change(
@@ -893,6 +903,110 @@ defmodule AshTigerBeetle.ResourceTest do
 
   defp with_global_change({:__block__, meta, body}, change) do
     {:__block__, meta, body ++ [quote(do: changes(do: unquote(change)))]}
+  end
+
+  # Ash runs a create or update listener of a signal as a bulk action, and the changes refuse
+  # bulk actions, so an action with a change of the extension cannot be the action of a
+  # listener. A generic action listener runs with Ash.run_action and compiles.
+  describe "a signal listener" do
+    defp listening(actions, on) do
+      {:__block__, meta, body} = postgres_resource(actions)
+
+      signals_in =
+        quote do
+          signals_in do
+            from AshTigerBeetle.ResourceTest.Signals do
+              unquote(on)
+            end
+          end
+        end
+
+      {:__block__, meta, body ++ [signals_in]}
+    end
+
+    for {label, change} <- [
+          {"the Transfer change", @transfer_change},
+          {"the Account change", @account_change}
+        ] do
+      test "a create listener on an action with #{label} is a compile error" do
+        change = unquote(Macro.escape(change))
+
+        body =
+          listening(
+            quote(do: create(:c, do: unquote(change))),
+            quote(do: on(:paid, :c))
+          )
+
+        assert_raise Spark.Error.DslError,
+                     ~r/the listener :c of AshTigerBeetle.ResourceTest.Signals :paid runs this create action, which holds an AshTigerBeetle change.*Ash runs a create listener as a bulk action.*Listen with a generic action instead/s,
+                     fn -> compile(body) end
+      end
+    end
+
+    test "a create listener with a delivery that runs it later is a compile error too" do
+      body =
+        listening(
+          quote(do: create(:c, do: unquote(@transfer_change))),
+          quote(do: on(:paid, :c, delivery: {AshTigerBeetle.ResourceTest.LaterDelivery, []}))
+        )
+
+      assert_raise Spark.Error.DslError, ~r/the listener :c of .* runs this create action/, fn ->
+        compile(body)
+      end
+    end
+
+    test "an update listener on an action with the Transfer change is a compile error" do
+      body =
+        listening(
+          quote do
+            defaults([:read])
+
+            update :u do
+              argument(:transfer_id, AshTigerBeetle.Type.ID, allow_nil?: false)
+
+              change(
+                {AshTigerBeetle.Changes.CreateTransfers,
+                 transfers: [[id: {:argument, :transfer_id}, amount: 1]]}
+              )
+            end
+          end,
+          quote(do: on(:paid, :bump, action: :u, get_by: [id: :id], inputs: [transfer_id: :id]))
+        )
+
+      assert_raise Spark.Error.DslError,
+                   ~r/the listener :bump of AshTigerBeetle.ResourceTest.Signals :paid runs this update action.*Ash.update once for each signal/s,
+                   fn -> compile(body) end
+    end
+
+    test "a create listener on an action with no change of the extension compiles" do
+      body =
+        listening(
+          quote do
+            create(:c, do: unquote(@transfer_change))
+            create(:log, accept: [:id])
+          end,
+          quote(do: on(:paid, :log))
+        )
+
+      assert {{:module, _, _, _}, _} = compile(body)
+    end
+
+    test "a generic action listener compiles beside an action with the Transfer change" do
+      body =
+        listening(
+          quote do
+            create(:c, do: unquote(@transfer_change))
+
+            action :seen do
+              argument(:signal, AshTigerBeetle.ResourceTest.Signals.Paid, allow_nil?: false)
+              run(fn _input, _context -> :ok end)
+            end
+          end,
+          quote(do: on(:paid, :seen))
+        )
+
+      assert {{:module, _, _, _}, _} = compile(body)
+    end
   end
 
   describe "one Account change for each action" do

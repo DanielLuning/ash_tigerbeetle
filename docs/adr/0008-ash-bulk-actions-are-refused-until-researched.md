@@ -99,3 +99,23 @@ refusal and a warning were considered. Its other form is a function that reads
 a warning would name a reason that cannot occur while each bulk action is refused. The
 research into a bulk path decides again. One way with no break for applications, not
 verified: the bulk path keeps the refusal for an action whose fields use `context/1`.
+
+## Update 2026-12-22: a signal listener
+
+Ash runs a create, update or destroy listener of a signal (`signals_in`) as a bulk action
+(`Ash.Signals.run_listener/3`, Ash 3.42.1): `Ash.bulk_create`, or `Ash.bulk_update` and
+`Ash.bulk_destroy` with the strategies `[:atomic, :atomic_batches, :stream]`. The inline
+delivery calls that function, and Ash documents it as the function that a delivery which
+runs listeners later calls (read in the source; only the inline delivery was run). So the
+refusal makes every emit fail when the action
+of a listener holds the Account change or the Transfer change (measured on Postgres for a
+create listener with each change and for an update listener with the Transfer change; the
+refusal came before any request, and the emitter rolled back).
+
+A listener that fails at each emit is a fault of the resource, so the compile step now
+refuses it: an action with a change of the extension cannot be the action of a listener,
+whatever the delivery of the listener is.
+The message names the listener and the fix, a generic action listener, which runs with
+`Ash.run_action` and can call the row action with `Ash.create` or `Ash.update`, or send the
+events with a generic create action. When the bulk path is researched, the check is
+decided again.

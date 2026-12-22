@@ -4,8 +4,8 @@ defmodule AshTigerBeetle.Resource.Compile.RowChanges do
   # or the Transfer change. This part of the compile step
   #
   #   * refuses such an action on every data layer but AshPostgres (a resource with no such
-  #     change takes any data layer, also none), in a destroy action, and with
-  #     `transaction? false`;
+  #     change takes any data layer, also none), in a destroy action, with
+  #     `transaction? false`, and as the action of a signal listener;
   #   * refuses a change in the resource-level `changes` section, which would get no plan;
   #   * compiles the field plan of each change into the options of the change, so that an
   #     error in a spec stops the build and the run step reads a finished plan;
@@ -110,6 +110,7 @@ defmodule AshTigerBeetle.Resource.Compile.RowChanges do
 
     if Enum.any?(changes, &ours?/1) do
       with :ok <- check_row_action(dsl, action),
+           :ok <- check_listeners(dsl, action),
            {:ok, compiled} <- compile_changes(dsl, action, changes) do
         check_transfer_changes(resource, action, compiled)
       else
@@ -140,6 +141,43 @@ defmodule AshTigerBeetle.Resource.Compile.RowChanges do
       true ->
         :ok
     end
+  end
+
+  # Ash runs a create or update listener of a signal as a bulk action
+  # (`Ash.Signals.run_listener/3`), and the changes refuse every bulk action. Such a listener
+  # could never run: each emit would fail. The inline delivery calls that function, and Ash
+  # documents it as the function that a delivery which runs listeners later calls, so the
+  # check refuses the listener whatever its delivery is. A destroy action cannot hold a
+  # change, and a generic action listener runs with `Ash.run_action`, so it can write events.
+  #
+  # The listeners are read from the `signals_in` entities, as Ash's `DefineSignalListeners`
+  # reads them. That module is a persister, and Spark runs every persister after all
+  # transformers, this one included, so `Ash.Resource.Info.signal_listeners/1` is still empty
+  # here (Ash 3.42.1). A listener's action is its name unless it sets `action`.
+  defp check_listeners(dsl, action) do
+    listeners =
+      for source <- Transformer.get_entities(dsl, [:signals_in]),
+          listener <- source.listeners,
+          (listener.action || listener.name) == action.name,
+          do: %{listener | signal_module: source.signal_module}
+
+    case listeners do
+      [] -> :ok
+      [listener | _] -> {:error, listener_message(listener, action)}
+    end
+  end
+
+  defp listener_message(listener, action) do
+    """
+    the listener #{inspect(listener.name)} of #{inspect(listener.signal_module)} \
+    #{inspect(listener.signal)} runs this #{action.type} action, which holds an AshTigerBeetle \
+    change. Ash runs a #{action.type} listener as a bulk action, and the changes refuse bulk \
+    actions (AshTigerBeetle.Error.BulkNotSupported), so every emit of the signal would fail. \
+    Listen with a generic action instead. It can call this action with Ash.#{action.type} \
+    once for each signal, or send the events with a generic create action \
+    (tigerbeetle_create_transfers). A generic create action gives a refused event as a \
+    result, not as an error, so the listener must check the results and return an error.\
+    """
   end
 
   defp compile_changes(dsl, action, changes) do
