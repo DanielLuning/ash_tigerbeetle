@@ -50,8 +50,10 @@ defmodule Recipes.ConditionalPaymentTest do
       assert_transfer(ids.void_transfer_id, pending_id: ids.check_transfer_id)
       # The recipe: the source had the threshold, so the payment left its net balance at
       # 100 - 30; the void returned the threshold, so the control Account is empty.
-      assert %{credit_balance: 70, account: %{debits_pending: 0}} =
-               Recipes.get_account!(ctx.source)
+      assert %{
+               credit_balance: 70,
+               account: %{debits_posted: 30, credits_posted: 100, debits_pending: 0}
+             } = Recipes.get_account!(ctx.source)
 
       assert %{
                credit_balance: 0,
@@ -83,8 +85,10 @@ defmodule Recipes.ConditionalPaymentTest do
     test "balance at the threshold: the payment goes through", ctx do
       assert {{:ok, _}, _ids} = pay(:pay_from_debit_balance, ctx, ctx.source, 100, 30)
 
-      assert %{debit_balance: 70, account: %{credits_pending: 0}} =
-               Recipes.get_account!(ctx.source)
+      assert %{
+               debit_balance: 70,
+               account: %{debits_posted: 100, credits_posted: 30, credits_pending: 0}
+             } = Recipes.get_account!(ctx.source)
 
       assert_account(ctx.destination, debits_posted: 30)
     end

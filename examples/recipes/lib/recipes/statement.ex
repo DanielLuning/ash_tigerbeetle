@@ -6,9 +6,10 @@ defmodule Recipes.Statement do
   TigerBeetle gives the two halves in two reads. `get_account_transfers` gives the
   Transfers, and `get_account_balances` gives the balances of the Account after each
   Transfer. The balances need an Account with the flag `history`. One balance has the
-  `timestamp` of its Transfer, so the action `:page` joins the two by `timestamp`. Both
-  reads take the same filter, so a page of Transfers and its page of balances hold the same
-  timestamps.
+  `timestamp` of its Transfer, so the action `:page` joins the two by `timestamp`. The
+  balance read takes the timestamps of the page of Transfers as its bounds: a Transfer that
+  arrives between the two reads is then outside both, and the two pages hold the same
+  timestamps. The same filter is not enough on the newest page, which has no upper bound.
 
   The model: money comes in as credits and goes out as debits, so the balance is the
   credit balance and a credit is a positive amount.
@@ -64,7 +65,7 @@ defmodule Recipes.Statement.Page do
     opts = Ash.Context.to_opts(context)
 
     with {:ok, transfers} <- read(:transfers, filter, opts),
-         {:ok, balances} <- balances(transfers, filter, opts) do
+         {:ok, balances} <- balances(transfers, account_id, limit, opts) do
       by_timestamp = Map.new(balances, &{&1.timestamp, &1})
       lines = Enum.map(transfers, &line(&1, Map.fetch!(by_timestamp, &1.timestamp), account_id))
       {:ok, %{lines: lines, next: next(transfers, limit)}}
@@ -74,8 +75,21 @@ defmodule Recipes.Statement.Page do
   # A page with no Transfer needs no balance. The balance read would also send one more
   # request: on an empty answer it looks the Account up, to tell "no Transfer" from "no
   # history flag" and "no Account".
-  defp balances([], _filter, _opts), do: {:ok, []}
-  defp balances(_transfers, filter, opts), do: read(:balances, filter, opts)
+  defp balances([], _account_id, _limit, _opts), do: {:ok, []}
+
+  # The bounds are the newest and the oldest Transfer of the page, newest first.
+  defp balances([newest | _] = transfers, account_id, limit, opts) do
+    read(
+      :balances,
+      %{
+        account_id: account_id,
+        limit: limit,
+        timestamp_min: List.last(transfers).timestamp,
+        timestamp_max: newest.timestamp
+      },
+      opts
+    )
+  end
 
   defp read(action, filter, opts) do
     Recipes.Statement

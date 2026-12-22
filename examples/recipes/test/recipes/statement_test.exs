@@ -81,6 +81,34 @@ defmodule Recipes.StatementTest do
              end)
   end
 
+  test "a Transfer between the two reads: the bounds of the page keep the join" do
+    ledger = fresh_ledger()
+    bank = open!(ledger)
+    account = open!(ledger, [:history])
+    for _ <- 1..4, do: fund!(bank, account, ledger, 10)
+
+    read = fn action, args ->
+      Recipes.Statement |> Ash.ActionInput.for_action(action, args) |> Ash.run_action!()
+    end
+
+    newest = %{account_id: account, limit: 3}
+    transfers = read.(:transfers, newest)
+    fund!(bank, account, ledger, 10)
+    timestamps = Enum.map(transfers, & &1.timestamp)
+
+    # The same filter, read later: the new Transfer moves the page of balances by one.
+    refute Enum.map(read.(:balances, newest), & &1.timestamp) == timestamps
+
+    # Bounded by the page of Transfers, as `:page` reads them: the same timestamps.
+    bounded =
+      Map.merge(newest, %{
+        timestamp_min: List.last(timestamps),
+        timestamp_max: hd(timestamps)
+      })
+
+    assert Enum.map(read.(:balances, bounded), & &1.timestamp) == timestamps
+  end
+
   test "an Account without the flag history has no balances: the page fails on account_id" do
     account = account_with_transfers!(2, [])
 

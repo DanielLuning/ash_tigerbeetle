@@ -501,10 +501,12 @@ In the long form, the option goes on the run module:
 `run {AshTigerBeetle.Actions.GetAccountBalances, check_empty: false}`.
 
 A statement joins the two reads: each Transfer with the balance of the Account after it.
-Give both reads the same filter: they then hold the same timestamps, and a balance has the
-`timestamp` of its Transfer, so `timestamp` is the key of the join. Read the balances only
-for a page with Transfers: a page past the last Transfer is empty, and an empty balance
-read sends the lookup. The recipes in `examples/recipes` have a statement page by page
+A balance has the `timestamp` of its Transfer, so `timestamp` is the key of the join. Read
+the Transfers first, then the balances with the oldest and the newest timestamp of that
+page as `timestamp_min` and `timestamp_max`. The same filter for both reads is not enough:
+a Transfer that arrives between the two reads moves a page with no upper bound by one.
+Read the balances only for a page with Transfers: a page past the last Transfer is empty,
+and an empty balance read sends the lookup. The recipes in `examples/recipes` have a statement page by page
 (`Recipes.Statement`).
 
 A resource with a tenant check (the guide "Multitenancy") looks the Account up before it reads the

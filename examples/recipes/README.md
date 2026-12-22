@@ -58,9 +58,9 @@ application needs and that no page shows:
 
 * [`Recipes.Statement`](lib/recipes/statement.ex)
   ([`statement_test.exs`](test/recipes/statement_test.exs)): the statement of one Account,
-  newest first, page by page. The action `:page` reads a page of Transfers and the
-  balances after them with the same filter, and joins the two by `timestamp`. The
-  balances need an Account with the flag `history`. A page with no Transfer reads no
+  newest first, page by page. The action `:page` reads a page of Transfers, then the
+  balances after them within the timestamps of that page, and joins the two by
+  `timestamp`. The balances need an Account with the flag `history`. A page with no Transfer reads no
   balance, because an empty balance read sends one more lookup.
 * [`Recipes.Customer`](lib/recipes/customer.ex) and
   [`Recipes.CustomerAccount`](lib/recipes/customer_account.ex)
@@ -118,10 +118,11 @@ This project depends on `ash_oban` for this recipe only. The library does not.
 | Retries with the same ids | [`CurrencyExchange`](lib/recipes/currency_exchange.ex) (after the row was saved), [`Hold`](lib/recipes/hold.ex) (after the row rolled back), [`Payout`](lib/recipes/payout.ex) (an Oban job that runs again) |
 | A background job (AshOban trigger) | [`Payout`](lib/recipes/payout.ex) |
 
-[`RateLimit`](lib/recipes/rate_limit.ex) and [`LinkedBatch`](lib/recipes/linked_batch.ex)
-have no data layer, because a request writes no row. A resource whose actions save no row
-takes any data layer, also none, so these two use the short form of
-the generic action (`tigerbeetle_create_transfers :create_transfers`).
+[`RateLimit`](lib/recipes/rate_limit.ex), [`LinkedBatch`](lib/recipes/linked_batch.ex)
+and [`Statement`](lib/recipes/statement.ex) have no data layer, because they write no row.
+A resource whose actions save no row takes any data layer, also none, so the first two use
+the short form of the generic action (`tigerbeetle_create_transfers :create_transfers`),
+and `Statement` the short forms of the two Account reads.
 
 The library does not depend on this project, and `mix test` in the root does not run it.
 CI runs it in its own job.
