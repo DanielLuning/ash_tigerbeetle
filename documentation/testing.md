@@ -48,6 +48,28 @@ On Linux, `/dev/shm` is in memory:
 export TIGERBEETLE_TEST_DATA_DIR=/dev/shm/tigerbeetle_test
 ```
 
+## Run the replica in a container
+
+The default runner runs the TigerBeetle binary on your machine. To run it in a container
+with podman or Docker instead, set the runner in the config, or give it for one call:
+
+```elixir
+config :ash_tigerbeetle, :dev_cluster, runner: :podman
+```
+
+```sh
+MIX_ENV=test mix ash_tigerbeetle.start --detach --runner docker
+```
+
+The container runs TigerBeetle's image of the pinned version, on the same data file as the
+native runner, and the engine publishes the configured address, so the client config does
+not change. `mix ash_tigerbeetle.stop` and `mix ash_tigerbeetle.reset` find the replica
+whichever runner started it. TigerBeetle needs io_uring, which the default seccomp profile
+of a container blocks, so the container runs with `seccomp=unconfined` and
+`label=disable`. On macOS the engine runs in a Linux machine that shares only some folders
+of your Mac (podman: `/Users`, `/private` and `/var/folders`), so a RAM disk under
+`/Volumes` works with the native runner only.
+
 ## Check the replica before the run
 
 A request to a replica that does not run waits forever, without an error. Call

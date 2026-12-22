@@ -1,8 +1,12 @@
 defmodule AshTigerBeetle.DevCluster do
   @moduledoc false
   # The single-replica TigerBeetle cluster for development and tests, behind
-  # `mix ash_tigerbeetle.start`, `mix ash_tigerbeetle.stop` and `mix ash_tigerbeetle.reset`
-  # Only the `:native` runner exists so far.
+  # `mix ash_tigerbeetle.start`, `mix ash_tigerbeetle.stop` and `mix ash_tigerbeetle.reset`.
+  # The `:native` runner runs the pinned binary on the host; `:podman` and `:docker` run the
+  # pinned image (`DevCluster.Container`). Every runner uses the same data file, and `start`,
+  # `stop` and `reset` see a replica of either kind, whatever the configured runner is.
+
+  alias AshTigerBeetle.DevCluster.Container
 
   @version "0.18.1"
 
@@ -32,15 +36,21 @@ defmodule AshTigerBeetle.DevCluster do
   Builds the settings for one environment from the app config.
 
   Options override the derived values (used by tests): `:env`, `:cluster_id`, `:addresses`,
-  `:data_dir`, `:binary`, and `:version` with `:checksums` (a map from target to sha256)
-  for another TigerBeetle release than the pinned one.
+  `:data_dir`, `:binary`, `:runner`, `:container`, and `:version` with `:checksums` (a map
+  from target to sha256) for another TigerBeetle release than the pinned one.
   """
   def settings(opts \\ []) do
     env = Keyword.get_lazy(opts, :env, &Mix.env/0)
+    build_root = Path.dirname(Mix.Project.build_path())
+
+    data_dir =
+      Keyword.get_lazy(opts, :data_dir, fn ->
+        data_dir(env, build_root, env_value(Map.get(@data_dir_env, env)))
+      end)
+
     cluster_id = Keyword.get_lazy(opts, :cluster_id, fn -> config!(:cluster_id) end)
     addresses = Keyword.get_lazy(opts, :addresses, fn -> config!(:addresses) end)
     {host, port} = parse_address(List.first(List.wrap(addresses)))
-    build_root = Path.dirname(Mix.Project.build_path())
     version = Keyword.get(opts, :version, @version)
 
     %{
@@ -52,9 +62,11 @@ defmodule AshTigerBeetle.DevCluster do
       port: port,
       port_env: Map.get(@port_env, env),
       data_dir_env: Map.get(@data_dir_env, env),
-      data_dir:
-        Keyword.get_lazy(opts, :data_dir, fn ->
-          data_dir(env, build_root, env_value(Map.get(@data_dir_env, env)))
+      data_dir: data_dir,
+      runner: Keyword.get_lazy(opts, :runner, &configured_runner/0),
+      container:
+        Keyword.get_lazy(opts, :container, fn ->
+          Container.name(Mix.Project.config()[:app], env, data_dir)
         end),
       binary:
         Keyword.get_lazy(opts, :binary, fn ->
@@ -157,33 +169,35 @@ defmodule AshTigerBeetle.DevCluster do
   @runner_names %{"native" => :native, "podman" => :podman, "docker" => :docker}
 
   @doc """
-  Checks the runner from `--runner` or `config :ash_tigerbeetle, :dev_cluster, runner: ...`.
-  Only `:native` exists so far; the `:podman` and `:docker` runners are not built
-  yet.
+  The runner from `--runner`, else from `config :ash_tigerbeetle, :dev_cluster, runner: ...`,
+  else `:native`. Raises for an unknown runner, and for a container runner whose engine is
+  not installed.
   """
   def check_runner!(flag) do
     runner =
       case flag do
-        nil ->
-          :ash_tigerbeetle
-          |> Application.get_env(:dev_cluster, [])
-          |> Keyword.get(:runner, :native)
-
+        nil -> configured_runner()
         # A name from the command line becomes an atom only when it is a runner.
-        text ->
-          Map.get(@runner_names, text, text)
+        text -> Map.get(@runner_names, text, text)
       end
 
     case runner do
       :native ->
         :native
 
-      other when other in [:podman, :docker] ->
-        Mix.raise("the #{other} runner is not available yet; use :native")
+      engine when engine in [:podman, :docker] ->
+        Container.executable!(engine)
+        engine
 
       other ->
-        Mix.raise("unknown runner #{inspect(other)}; use :native")
+        Mix.raise("unknown runner #{inspect(other)}; use :native, :podman or :docker")
     end
+  end
+
+  defp configured_runner do
+    :ash_tigerbeetle
+    |> Application.get_env(:dev_cluster, [])
+    |> Keyword.get(:runner, :native)
   end
 
   ## Binary
@@ -263,36 +277,53 @@ defmodule AshTigerBeetle.DevCluster do
     refuse_windows!()
     refuse_if_running!(settings)
     refuse_if_port_taken!(settings)
-    binary = ensure_binary!(settings)
-    format!(settings, binary)
+    detach? = Keyword.get(opts, :detach, false)
 
-    if Keyword.get(opts, :detach, false),
-      do: start_detached!(settings, binary),
-      else: start_foreground!(settings, binary)
+    case settings.runner do
+      :native ->
+        binary = ensure_binary!(settings)
+        format!(settings, fn -> native_format!(settings, binary) end)
+
+        if detach?,
+          do: start_detached!(settings, binary),
+          else: start_foreground!(settings, binary)
+
+      engine ->
+        Container.executable!(engine)
+        Container.prepare!(settings, engine)
+        format!(settings, fn -> Container.format!(settings, engine) end)
+
+        if detach?,
+          do: Container.start_detached!(settings, engine),
+          else: start_foreground!(settings, Container.foreground(settings, engine))
+    end
   end
 
   # Test reformats at each start, so each test run starts empty; dev keeps its data.
-  defp format!(settings, binary) do
+  defp format!(settings, run_format) do
     make_data_dir!(settings)
     file = data_file(settings)
     if settings.env == :test, do: File.rm(file)
 
     unless File.exists?(file) do
       Mix.shell().info("Formatting #{file}")
+      run_format.()
+    end
+  end
 
-      args = [
-        "format",
-        "--cluster=#{settings.cluster_id}",
-        "--replica=0",
-        "--replica-count=1",
-        "--development",
-        file
-      ]
+  defp native_format!(settings, binary) do
+    args = [
+      "format",
+      "--cluster=#{settings.cluster_id}",
+      "--replica=0",
+      "--replica-count=1",
+      "--development",
+      data_file(settings)
+    ]
 
-      case System.cmd(binary, args, stderr_to_stdout: true) do
-        {_, 0} -> :ok
-        {out, code} -> Mix.raise("tigerbeetle format failed (exit #{code}):\n#{out}")
-      end
+    case System.cmd(binary, args, stderr_to_stdout: true) do
+      {_, 0} -> :ok
+      {out, code} -> Mix.raise("tigerbeetle format failed (exit #{code}):\n#{out}")
     end
   end
 
@@ -359,16 +390,31 @@ defmodule AshTigerBeetle.DevCluster do
   exit "$status"
   """
 
-  defp start_foreground!(settings, binary) do
+  defp start_foreground!(settings, binary) when is_binary(binary) do
     pid_file = pid_file(settings)
 
+    program =
+      {System.find_executable("sh"), ["-c", @foreground_wrapper, binary | start_args(settings)],
+       [{~c"PID_FILE", String.to_charlist(pid_file)}]}
+
+    try do
+      run_foreground(settings, program)
+    after
+      File.rm(pid_file)
+    end
+  end
+
+  defp start_foreground!(settings, {_executable, _args, _env} = program),
+    do: run_foreground(settings, program)
+
+  defp run_foreground(settings, {executable, args, env}) do
     port =
-      Port.open({:spawn_executable, System.find_executable("sh")}, [
+      Port.open({:spawn_executable, executable}, [
         :binary,
         :exit_status,
         :stderr_to_stdout,
-        args: ["-c", @foreground_wrapper, binary | start_args(settings)],
-        env: [{~c"PID_FILE", String.to_charlist(pid_file)}]
+        args: args,
+        env: env
       ])
 
     Mix.shell().info(
@@ -376,11 +422,7 @@ defmodule AshTigerBeetle.DevCluster do
         "#{settings.host}:#{settings.port}. Press Ctrl+C twice to stop it."
     )
 
-    try do
-      stream_until_exit(port)
-    after
-      File.rm(pid_file)
-    end
+    stream_until_exit(port)
   end
 
   defp stream_until_exit(port) do
@@ -425,8 +467,9 @@ defmodule AshTigerBeetle.DevCluster do
   end
 
   @doc """
-  Stops the replica that `start` started for this environment, by SIGTERM. It never
-  stops a process it did not start.
+  Stops the replica that `start` started for this environment: a native process by
+  SIGTERM, a container with the engine's `stop`. It never stops a process or a container
+  it did not start.
   """
   def stop!(settings) do
     refuse_windows!()
@@ -438,6 +481,16 @@ defmodule AshTigerBeetle.DevCluster do
         File.rm(pid_file(settings))
         wait_for_port(settings, System.monotonic_time(:millisecond) + @port_release_ms)
         Mix.shell().info("Stopped TigerBeetle for MIX_ENV=#{settings.env} (pid #{pid})")
+        :stopped
+
+      {:container, engine} ->
+        Container.stop!(settings, engine)
+        wait_for_port(settings, System.monotonic_time(:millisecond) + @port_release_ms)
+
+        Mix.shell().info(
+          "Stopped TigerBeetle for MIX_ENV=#{settings.env} (#{engine} container #{settings.container})"
+        )
+
         :stopped
 
       :stopped ->
@@ -491,6 +544,12 @@ defmodule AshTigerBeetle.DevCluster do
             MIX_ENV=#{settings.env} mix ash_tigerbeetle.stop
         """)
 
+      {:container, engine} ->
+        Mix.raise("""
+        TigerBeetle runs for MIX_ENV=#{settings.env} (#{engine} container #{settings.container}). Stop it first:
+            MIX_ENV=#{settings.env} mix ash_tigerbeetle.stop
+        """)
+
       :stopped ->
         File.rm(pid_file(settings))
         file = data_file(settings)
@@ -504,14 +563,23 @@ defmodule AshTigerBeetle.DevCluster do
     end
   end
 
-  @doc "`{:running, os_pid}` when the pid file names a live process of our binary."
+  @doc """
+  `{:running, os_pid}` when the pid file names a live process of our binary,
+  `{:container, engine}` when a container of this data file runs, else `:stopped`. It looks
+  for both kinds whatever the configured runner is, so a task never misses a replica that
+  the other kind of runner started.
+  """
   def status(settings) do
     with {:ok, text} <- File.read(pid_file(settings)),
          pid = String.trim(text),
          true <- ours_alive?(settings, pid) do
       {:running, pid}
     else
-      _ -> :stopped
+      _ ->
+        case Container.status(settings) do
+          {:running, engine} -> {:container, engine}
+          :stopped -> :stopped
+        end
     end
   end
 
@@ -542,11 +610,21 @@ defmodule AshTigerBeetle.DevCluster do
   end
 
   defp refuse_if_running!(settings) do
-    with {:running, pid} <- status(settings) do
-      Mix.raise("""
-      TigerBeetle already runs for MIX_ENV=#{settings.env} (pid #{pid}, data #{settings.data_dir}).
-      Stop it with: MIX_ENV=#{settings.env} mix ash_tigerbeetle.stop
-      """)
+    case status(settings) do
+      :stopped ->
+        :ok
+
+      running ->
+        which =
+          case running do
+            {:running, pid} -> "pid #{pid}"
+            {:container, engine} -> "#{engine} container #{settings.container}"
+          end
+
+        Mix.raise("""
+        TigerBeetle already runs for MIX_ENV=#{settings.env} (#{which}, data #{settings.data_dir}).
+        Stop it with: MIX_ENV=#{settings.env} mix ash_tigerbeetle.stop
+        """)
     end
   end
 
