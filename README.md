@@ -19,22 +19,66 @@ Work in progress. Not released.
 
 ## Installation
 
-The package is not on Hex yet. Add it to the dependencies in `mix.exs` as a git
-dependency:
+The package is not on Hex yet. The application needs Ash and AshPostgres. With
+[Igniter](https://hexdocs.pm/igniter), one command adds the dependency and does the steps
+below:
 
-```elixir
-def deps do
-  [
-    {:ash_tigerbeetle, github: "DanielLuning/ash_tigerbeetle"}
-  ]
-end
+```sh
+mix igniter.install ash_tigerbeetle@github:DanielLuning/ash_tigerbeetle
 ```
 
-Then do these steps:
+For a new Phoenix application, install the three packages in this order:
 
-1. Add `:ash_tigerbeetle` to `import_deps` in `.formatter.exs`, so `mix format` writes the
-   helpers of the extension without parentheses.
-2. Add `AshTigerBeetle.Client` to your supervision tree, after the Repo:
+```sh
+mix igniter.new my_app --with phx.new \
+  --install ash,ash_postgres,ash_tigerbeetle@github:DanielLuning/ash_tigerbeetle
+```
+
+The installer never changes a resource. You can run it again: each step keeps what is
+already there. It does these steps, which you can also do by hand:
+
+1. Add the dependency to `mix.exs`:
+
+   ```elixir
+   {:ash_tigerbeetle, github: "DanielLuning/ash_tigerbeetle"}
+   ```
+
+2. Add `:ash_tigerbeetle` to `import_deps` in `.formatter.exs`, so `mix format` writes the
+   helpers of the extension without parentheses. Add `:tigerbeetle` to the front of the
+   section order of `Ash.Resource` in the Spark formatter config.
+3. Configure the client for development (`config/dev.exs`) and tests (`config/test.exs`).
+   Each environment has a local replica on its own port, so a test run never touches the
+   data of development:
+
+   ```elixir
+   config :ash_tigerbeetle,
+     cluster_id: 0,
+     addresses: ["127.0.0.1:" <> System.get_env("TIGERBEETLE_DEV_PORT", "3000")],
+     request_events_max: 253
+   ```
+
+   In `config/test.exs` the variable is `TIGERBEETLE_TEST_PORT` and the default is 3001.
+   The local replica takes 253 events in one request, not the default of 8189; the
+   creating guide gives the two limits ("Size").
+4. Configure production in `config/runtime.exs`, in the `config_env() == :prod` block. There
+   is no default, so a missing variable stops the boot:
+
+   ```elixir
+   config :ash_tigerbeetle,
+     cluster_id:
+       String.to_integer(
+         System.get_env("TIGERBEETLE_CLUSTER_ID") ||
+           raise("environment variable TIGERBEETLE_CLUSTER_ID is missing")
+       ),
+     addresses:
+       String.split(
+         System.get_env("TIGERBEETLE_ADDRESSES") ||
+           raise("environment variable TIGERBEETLE_ADDRESSES is missing (comma-separated host:port)"),
+         ","
+       )
+   ```
+
+5. Add `AshTigerBeetle.Client` to your supervision tree, after the Repo:
 
    ```elixir
    children = [
@@ -43,21 +87,18 @@ Then do these steps:
    ]
    ```
 
-3. Configure the client:
+6. Call `AshTigerBeetle.Test.ensure_replica!()` in `test/test_helper.exs`, before
+   `ExUnit.start()`. A test run with no replica then stops at once and says how to start
+   one, and does not hang.
+7. Add `"ash-functions"` to the `installed_extensions/0` of the repo, and run
+   `mix ash.codegen add_ash_functions` and the migration. The atomic range check of
+   `AshTigerBeetle.Type.Amount` needs it. Without it, set
+   `constraints: [atomic_range_check?: false]` on each amount attribute. The installer
+   skips this step with `--no-ash-functions`.
 
-   ```elixir
-   config :ash_tigerbeetle, cluster_id: 0, addresses: ["127.0.0.1:3000"]
-   ```
-
-4. For development, run a local replica with `mix ash_tigerbeetle.start`. This replica
-   takes 253 events in one request, not the default of 8189, so set the request size in
-   the config of each environment that uses it (`config/dev.exs`, `config/test.exs`):
-
-   ```elixir
-   config :ash_tigerbeetle, request_events_max: 253
-   ```
-
-   The creating guide gives the two limits ("Size").
+Then start a local replica for development with `mix ash_tigerbeetle.start`, and one for
+tests with `MIX_ENV=test mix ash_tigerbeetle.start --detach`. The testing guide describes
+the tasks and the container runners.
 
 The dependency `tigerbeetlex` builds the TigerBeetle client as a native library at the
 first compile. It downloads its own Zig compiler for that, so you do not install Zig.

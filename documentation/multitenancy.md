@@ -21,13 +21,13 @@ defmodule MyApp.Wallet do
     data_layer: AshPostgres.DataLayer,
     extensions: [AshTigerBeetle.Resource]
 
+  tigerbeetle do
+    tenant_check MyApp.TenantLedgers
+  end
+
   multitenancy do
     strategy :attribute
     attribute :org_id
-  end
-
-  tigerbeetle do
-    tenant_check MyApp.TenantLedgers
   end
 
   # ... the changes and the actions

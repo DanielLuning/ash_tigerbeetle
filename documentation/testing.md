@@ -75,7 +75,7 @@ of your Mac (podman: `/Users`, `/private` and `/var/folders`), so a RAM disk und
 A request to a replica that does not run waits forever, without an error. Call
 `AshTigerBeetle.Test.ensure_replica!/0` in `test/test_helper.exs`, after your application
 started the client, so a missing replica fails at once with the address and the start
-command:
+command. The installer adds the call before `ExUnit.start()`:
 
 ```elixir
 AshTigerBeetle.Test.ensure_replica!()
