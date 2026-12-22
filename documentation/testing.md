@@ -172,6 +172,30 @@ works in async tests. The names are TigerBeetle's operations (`lookup_accounts`,
 calculation `lookup_account`); another name raises before the block runs. On a mismatch,
 `left` is the calls that ran and `right` is the calls that the test expected.
 
+## Pending Transfers with a timeout
+
+A pending Transfer expires exactly at its `timestamp` plus its `timeout`: from then on, a
+post or a void gets `pending_transfer_expired`. TigerBeetle removes the pending balance of
+an expired Transfer later, as a best effort, so a read soon after the expiry can still see
+the amount in `debits_pending` or `credits_pending`. A test that waits for the expiry
+needs a margin:
+
+```elixir
+# One pending Transfer with timeout: 1, then:
+Process.sleep(2_500)
+assert_account(user_account_id, debits_pending: 0)
+```
+
+* The `timeout` is in whole seconds, so the shortest is 1. The tests of this library and of
+  the recipes in `examples/recipes` wait 2.5 seconds for a `timeout` of 1.
+* The clock of the cluster decides the expiry, not the clock of the test. In place of a
+  fixed wait, a test can read again every 200 ms until the amount is back, with a limit of
+  some seconds, as the hold test of the recipes does.
+* The time counts from the arrival of each Transfer at the cluster. With a short `timeout`,
+  send one call before the wait: a test that sends several holds with a `timeout` of 1 and
+  then checks that they still reserve can see the first one expire on a slow runner. For a
+  test that checks a reservation, use a long `timeout`, for example 60.
+
 ## One replica, many worktrees
 
 Each git worktree has its own `_build`, so it gets its own replica. Set

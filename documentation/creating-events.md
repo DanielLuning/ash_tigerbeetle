@@ -261,6 +261,30 @@ AshPostgres data layer. On a data layer with no transaction, such as ETS, the ro
   behind it (measured with Ash 3.38.1). The extension cannot see this option, and it is
   your explicit choice: use it only when your code handles such a row.
 
+### Why the call is inside the transaction
+
+Ash's guide "Multi-Step Actions" gives the general advice for an external service: call it
+in a `before_transaction` or an `after_transaction` hook, so that the database transaction
+stays short. For compensation across services it names Reactor, and for durable work Oban.
+
+The changes depart from this advice: they call TigerBeetle in an `after_action` hook,
+inside the transaction. The reason is the rollback. In `before_transaction`, the row is not
+saved yet, so an insert that fails after the call leaves events with no row. In
+`after_transaction`, the row is committed, so a refusal of TigerBeetle leaves a row with no
+events. Inside the transaction, a refusal rolls back the row.
+
+The cost: the transaction stays open while TigerBeetle answers, and each create holds a
+database connection for that time (see [Throughput](#throughput)). Where that cost is too
+high, other forms keep the call out of the transaction:
+
+* a generic action, which writes no row and opens no transaction (see
+  [One event on a hot path](#one-event-on-a-hot-path));
+* a row first and the events later, from a background job that reads the row (see
+  [A background job with AshOban](#a-background-job-with-ashoban)). The extension has no
+  outbox of its own;
+* a reservation in the action and its post later (see
+  [Reserve, then post or void](ledger-patterns.md#reserve-then-post-or-void)).
+
 ## Patterns that are not all-or-nothing
 
 These patterns can still leave stored events without a row. The extension detects only
@@ -617,6 +641,51 @@ error: lower the value. The error gives the count of events of the request in it
 When a generic action splits its list, a later request can fail as a whole after an
 earlier one was stored, for example when the client stops. The action then returns
 `{:error, _}`. Retry the same list with the same ids: the stored events answer `exists`.
+
+## One event on a hot path
+
+A generic action also suits one event that runs often, for example a rate limiter that
+reserves a unit for each request with a pending Transfer (TigerBeetle's recipe "Rate
+Limiting"). It writes no row and opens no transaction, so no database connection waits for
+TigerBeetle, and the size of the Ecto pool does not limit how many calls the client can
+merge (see [Throughput](#throughput)).
+
+The action takes a list, so build the list in a function of your own:
+
+```elixir
+def take(user_account_id, units) do
+  transfer = %{
+    id: AshTigerBeetle.ID.generate(),
+    debit_account_id: user_account_id,
+    credit_account_id: @operator_account_id,
+    amount: units,
+    ledger: @limit_ledger,
+    code: 1,
+    flags: [:pending],
+    timeout: 60
+  }
+
+  case MyApp.RateLimit
+       |> Ash.ActionInput.for_action(:send_transfers, %{transfers: [transfer]})
+       |> Ash.run_action() do
+    {:ok, [%AshTigerBeetle.CreateTransferResult{}]} -> :ok
+    {:ok, [%AshTigerBeetle.Error.CreateTransfer{status: :exceeds_credits}]} -> :limited
+    other -> other
+  end
+end
+```
+
+`MyApp.RateLimit`, `@operator_account_id` and `@limit_ledger` are examples. The user
+Account has the flag `debits_must_not_exceed_credits` and got its limit from the operator
+Account once. Nothing posts or voids the reservation: when the `timeout` ends, the units
+return.
+
+* A new id on each call is safe here because the reservation expires. A retry after a lost
+  reply then reserves the units twice, until the `timeout` ends. For an event that must
+  happen once, store the id before the send (see
+  [Store the id before the send](ids.md#store-the-id-before-the-send)).
+* The recipes in `examples/recipes` have this limiter for the request rate and for
+  bandwidth (`Recipes.RateLimit`).
 
 ## Throughput
 
