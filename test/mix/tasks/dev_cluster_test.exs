@@ -2,6 +2,7 @@ defmodule AshTigerBeetle.DevClusterTest do
   use ExUnit.Case, async: true
 
   alias AshTigerBeetle.DevCluster
+  alias AshTigerBeetle.DevCluster.Container
   alias AshTigerBeetle.Test.Facts
   alias AshTigerBeetle.Test.Replica
 
@@ -64,11 +65,73 @@ defmodule AshTigerBeetle.DevClusterTest do
     end
   end
 
-  test "check_runner!/1 accepts only :native so far" do
+  test "check_runner!/1 takes the three runners; a container runner needs its engine" do
     assert DevCluster.check_runner!(nil) == :native
     assert DevCluster.check_runner!("native") == :native
-    assert_raise Mix.Error, ~r/not available yet/, fn -> DevCluster.check_runner!("podman") end
-    assert_raise Mix.Error, ~r/unknown runner/, fn -> DevCluster.check_runner!("lxc") end
+
+    for engine <- ["podman", "docker"] do
+      if System.find_executable(engine) do
+        assert DevCluster.check_runner!(engine) == String.to_existing_atom(engine)
+      else
+        assert_raise Mix.Error,
+                     ~r/the #{engine} runner needs `#{engine}`, which is not on the PATH/,
+                     fn ->
+                       DevCluster.check_runner!(engine)
+                     end
+      end
+    end
+
+    assert_raise Mix.Error, ~r/unknown runner "lxc"; use :native, :podman or :docker/, fn ->
+      DevCluster.check_runner!("lxc")
+    end
+  end
+
+  describe "the container runners" do
+    test "the image is the pinned version, by digest" do
+      assert Container.image() =~
+               ~r|\Aghcr\.io/tigerbeetle/tigerbeetle:#{Regex.escape(DevCluster.version())}@sha256:[0-9a-f]{64}\z|
+    end
+
+    test "the container name has the app, the env and a hash of the data directory" do
+      name = Container.name(:my_app, :dev, "/w1/_build/tigerbeetle/dev")
+      assert name =~ ~r/\Aash_tigerbeetle-my_app-dev-[0-9a-f]{8}\z/
+      assert name == Container.name(:my_app, :dev, "/w1/_build/tigerbeetle/dev")
+      refute name == Container.name(:my_app, :dev, "/w2/_build/tigerbeetle/dev")
+    end
+
+    test "the container listens on every address, and the engine publishes the configured one" do
+      settings = DevCluster.settings(data_dir: "/d", addresses: ["127.0.0.1:3555"])
+      args = Container.start_args(settings, :podman)
+
+      assert ["--security-opt", "seccomp=unconfined", "--security-opt", "label=disable" | _] =
+               args
+
+      assert Enum.take(args, -4) == [
+               "start",
+               "--addresses=0.0.0.0:3555",
+               "--development",
+               "/data/0_0.tigerbeetle"
+             ]
+
+      assert ["-p", "127.0.0.1:3555:3555"] in Enum.chunk_every(args, 2, 1)
+      assert ["-v", "/d:/data"] in Enum.chunk_every(args, 2, 1)
+
+      assert ["--label", "ash_tigerbeetle.data_file=/d/0_0.tigerbeetle"] in Enum.chunk_every(
+               args,
+               2,
+               1
+             )
+
+      refute "--user" in args
+    end
+
+    test "docker runs the container as the user, so the data file is the user's" do
+      settings = DevCluster.settings(data_dir: "/d", addresses: ["127.0.0.1:3555"])
+      {uid, 0} = System.cmd("id", ["-u"])
+      {gid, 0} = System.cmd("id", ["-g"])
+      user = "#{String.trim(uid)}:#{String.trim(gid)}"
+      assert ["--user", user] in Enum.chunk_every(Container.start_args(settings, :docker), 2, 1)
+    end
   end
 
   test "settings/1 reads the config of the environment and derives the paths" do
@@ -83,6 +146,8 @@ defmodule AshTigerBeetle.DevClusterTest do
              DevCluster.data_dir(:test, build_root, System.get_env("TIGERBEETLE_TEST_DATA_DIR"))
 
     assert settings.binary =~ ~r{_build/tigerbeetle-0\.18\.1-}
+    assert settings.runner == :native
+    assert settings.container == Container.name(:ash_tigerbeetle, :test, settings.data_dir)
 
     assert DevCluster.start_args(settings) ==
              [

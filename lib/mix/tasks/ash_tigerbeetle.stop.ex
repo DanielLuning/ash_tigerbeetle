@@ -9,7 +9,9 @@ defmodule Mix.Tasks.AshTigerbeetle.Stop do
       MIX_ENV=test mix ash_tigerbeetle.stop
 
   The task stops only the process named in its own pid file, and only when that process
-  is the TigerBeetle binary the start task installed. It never stops another process.
+  is the TigerBeetle binary the start task installed, or the container that the start
+  task named for this data file (`podman stop` or `docker stop`), whatever the configured
+  runner is. It never stops another process or container.
   """
 
   use Mix.Task

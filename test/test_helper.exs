@@ -16,4 +16,5 @@ end
 # The ledgers that DataCase.fresh_ledger/0 gave out in this run.
 :ets.new(:fresh_ledgers, [:named_table, :public, :set])
 
-ExUnit.start(capture_log: true)
+# The container runners need podman or docker: `mix test --only container:podman` runs them.
+ExUnit.start(capture_log: true, exclude: [:container])

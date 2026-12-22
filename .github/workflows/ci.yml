@@ -105,6 +105,10 @@ jobs:
           PROPERTY_COVERAGE: ${{ github.event_name == 'schedule' && '1' || '0' }}
           PROPERTY_SHRINKS: "20"
 
+      # The container runners against real engines: the runner image has docker and podman.
+      # The default run excludes these tests.
+      - run: mix test --warnings-as-errors --only container:docker --only container:podman
+
       - name: TigerBeetle log on failure
         if: failure()
         run: cat "$TIGERBEETLE_TEST_DATA_DIR/tigerbeetle.log" || true
