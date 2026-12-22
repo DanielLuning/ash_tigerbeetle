@@ -11,6 +11,8 @@ name: CI
 #     Credo --strict with the checks of ExSlop, with no finding, and Reach, with no layer
 #     violation of .reach.exs, no code smell and no dead code;
 #   * the library compiles with no optional dependency (job no-optional-deps);
+#   * the installer sets up a new Phoenix application whose tests then pass against the
+#     local replica (job new-app);
 #   * the newest versions of all dependencies still pass the suite (job latest-deps, each
 #     night), so a break by an upstream release shows before a user finds it. Dependabot
 #     (.github/dependabot.yml) opens a pull request each week for the versions that are
@@ -205,6 +207,61 @@ jobs:
           restore-keys: no-optional-${{ runner.os }}-
       - run: mix deps.get
       - run: mix compile --no-optional-deps --warnings-as-errors
+
+  new-app:
+    # The installer on a new Phoenix application with Ash and AshPostgres, as a user runs it:
+    # the newest archives and packages. It is the one job with the newest Igniter, which the
+    # lock of this project holds back. The app's own tests run against the replica of the
+    # start task; a second run of the installer changes no file; a test run with no replica
+    # stops at once.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+      - run: mix archive.install hex igniter_new --force
+      - run: mix archive.install hex phx_new --force
+      - run: mix archive
+      # igniter.new commits the new app.
+      - run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+      - run: |
+          cd "$RUNNER_TEMP"
+          mix igniter.new demo --with phx.new \
+            --install "ash,ash_postgres,ash_tigerbeetle@path:$GITHUB_WORKSPACE" --yes
+      - name: The versions that the app resolved
+        run: |
+          grep -E '^  "(igniter|ash|ash_postgres|phoenix|tigerbeetlex)":' "$RUNNER_TEMP/demo/mix.lock" |
+            cut -d, -f1-3
+      - name: A second run of the installer changes no file
+        run: |
+          cd "$RUNNER_TEMP/demo"
+          mix ash_tigerbeetle.install --yes
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+      - run: cd "$RUNNER_TEMP/demo" && mix format --check-formatted
+      - run: cd "$RUNNER_TEMP/demo" && mix compile --warnings-as-errors
+      - run: cd "$RUNNER_TEMP/demo" && MIX_ENV=test mix ash_tigerbeetle.start --detach
+      - run: cd "$RUNNER_TEMP/demo" && MIX_ENV=test mix test --warnings-as-errors
+      - name: With no replica, the test run stops at once
+        run: |
+          cd "$RUNNER_TEMP/demo"
+          MIX_ENV=test mix ash_tigerbeetle.stop
+          if MIX_ENV=test mix test > no_replica.log 2>&1; then cat no_replica.log; exit 1; fi
+          grep "TigerBeetle did not answer" no_replica.log
 
   latest-deps:
     # The newest version of every dependency, not the locked one. It runs each night and

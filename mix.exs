@@ -86,6 +86,12 @@ defmodule AshTigerBeetle.MixProject do
       {:nimble_options, "~> 1.2"},
       # Optional: AshTigerBeetle.Amount (Money and amounts) compiles only when it is present.
       {:ex_money, "~> 6.3", optional: true},
+      # Optional: the installer (mix ash_tigerbeetle.install) runs only when the application
+      # has Igniter, as with Ash's and AshPostgres's installers. The lower bound is
+      # AshPostgres's; the functions that the installer calls are the same in 0.6.29. The
+      # lock holds 0.8.4: Igniter 0.8.5 and later need ex_ast 0.16, and Reach (dev and test)
+      # needs ex_ast 0.12. The new-app job of CI installs into an app with the newest Igniter.
+      {:igniter, ">= 0.6.29 and < 1.0.0", optional: true},
       # ex_money reads digital tokens (crypto currencies) with it; the tests of Amount use one.
       {:digital_token, "~> 2.1", only: :test},
       {:telemetry, "~> 1.3"},
