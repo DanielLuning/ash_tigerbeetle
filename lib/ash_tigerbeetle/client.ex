@@ -60,7 +60,11 @@ defmodule AshTigerBeetle.Client do
   blocks: it stops the connection, and every call fails at once with
   `AshTigerBeetle.Error.Client` and the release status, without sending anything. It polls
   the cluster with a new client, first after 1 second and then at doubling intervals up to
-  30 seconds. A poll that gets an answer starts the connection again and opens the client.
+  30 seconds. A poll waits up to 10 seconds for an answer. A poll with no answer keeps its
+  client, and the next poll waits for the answer to the same request: a TigerBeetle client
+  with a request in flight cannot be closed, so a cluster that does not answer gets one
+  poll client, not one for each poll. A poll that gets an answer starts the connection
+  again and opens the client.
   `:client_release_too_high` ends when the cluster is upgraded; `:client_release_too_low`
   only when a newer client is deployed.
 
@@ -161,12 +165,24 @@ defmodule AshTigerBeetle.Client do
        name: name, supervisor: self(), connection: connection_opts, poll: opts[:release_poll]},
       %{
         id: :connection,
-        start: {TigerBeetlex.Connection, :start_link, [connection_opts]},
+        start: {__MODULE__, :start_connection, [connection_opts]},
         type: :supervisor
       }
     ]
 
     Supervisor.init(children, strategy: :rest_for_one, max_restarts: 3, max_seconds: 5)
+  end
+
+  # `TigerBeetlex.Connection.start_link/1` makes the TigerBeetle client in the calling
+  # process, this supervisor, and the client stays on the supervisor's heap as garbage. A
+  # TigerBeetle client lives, with a native thread and its connections to the cluster, until
+  # no process holds it. So without a collection, a connection that a block or an eviction
+  # stops leaves its client alive until the next garbage collection of an idle supervisor.
+  @doc false
+  def start_connection(opts) do
+    started = TigerBeetlex.Connection.start_link(opts)
+    :erlang.garbage_collect()
+    started
   end
 
   @doc "Sends `create_accounts` with a list of `TigerBeetlex.Account` structs."

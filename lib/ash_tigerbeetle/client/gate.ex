@@ -5,6 +5,18 @@ defmodule AshTigerBeetle.Client.Gate do
   # status on every request, and a new client gets the same refusal, so a restart would
   # loop. The gate blocks the client, stops the connection, and polls the cluster with a new
   # bare client until a poll gets an answer.
+  #
+  # A poll with no answer keeps its client: tigerbeetlex has no close, and a client with a
+  # request in flight lives until the cluster answers, then registers a session. So the next
+  # poll waits for the answer to that request and makes no new client: at most one poll
+  # client is alive. With a new client for each poll, each poll with no answer leaves a live
+  # client, and when the cluster answers again, more than 64 of them (the cluster's
+  # clients_max) evict the sessions of other clients. When the gate stops while a poll has
+  # no answer, the stop ends the poll process, but its client stays alive until the cluster
+  # answers: one client for each stop.
+  #
+  # Each timer message carries a token, and only the token of the last timer counts, so a
+  # timer of an earlier poll or block does nothing.
 
   use GenServer
 
@@ -57,6 +69,8 @@ defmodule AshTigerBeetle.Client.Gate do
        since: nil,
        delay: nil,
        task: nil,
+       started: nil,
+       timer: nil,
        logged: nil
      }}
   end
@@ -82,53 +96,66 @@ defmodule AshTigerBeetle.Client.Gate do
       %{client: state.client, reason: reason}
     )
 
-    Process.send_after(self(), :poll, state.min)
-    {:reply, :ok, %{state | reason: reason, since: since, delay: state.min, logged: since}}
+    # A poll client that `open/1` kept can answer before the first poll: its poll time
+    # starts at the block.
+    state = %{
+      state
+      | reason: reason,
+        since: since,
+        delay: state.min,
+        started: since,
+        logged: since
+    }
+
+    {:reply, :ok, schedule(state, :poll, state.min)}
   end
 
   def handle_call(:open, _from, %{reason: nil} = state), do: {:reply, :ok, state}
 
-  def handle_call(:open, _from, state) do
-    state =
-      case state.task do
-        {task, _started} ->
-          Task.shutdown(task, :brutal_kill)
-          %{state | task: nil}
-
-        nil ->
-          state
-      end
-
-    {:reply, :ok, open(state, System.monotonic_time())}
-  end
+  # A poll client with no answer stays: the next block polls with it.
+  def handle_call(:open, _from, state),
+    do: {:reply, :ok, open(state, System.monotonic_time())}
 
   @impl true
-  # A poll that was scheduled before `open/1` opened the client, or a poll of an earlier
-  # block when the client was blocked again before it fired: another poll runs.
-  def handle_info(:poll, %{reason: nil} = state), do: {:noreply, state}
-  def handle_info(:poll, %{task: {_task, _started}} = state), do: {:noreply, state}
+  def handle_info({:poll, token}, %{timer: token} = state) do
+    task =
+      case state.task do
+        nil ->
+          connection = state.connection
+          Task.async(fn -> check(connection) end)
 
-  def handle_info(:poll, state) do
-    connection = state.connection
-    task = Task.async(fn -> check(connection) end)
-    Process.send_after(self(), {:poll_timeout, task.ref}, state.timeout)
-    {:noreply, %{state | task: {task, System.monotonic_time()}}}
+        waiting ->
+          waiting
+      end
+
+    state = %{state | task: task, started: System.monotonic_time()}
+    {:noreply, schedule(state, :poll_timeout, state.timeout)}
   end
 
-  def handle_info({:poll_timeout, ref}, %{task: {%Task{ref: ref} = task, _}} = state) do
-    Task.shutdown(task, :brutal_kill)
-    {:noreply, polled(:no_answer, state)}
-  end
+  def handle_info({:poll_timeout, token}, %{timer: token} = state),
+    do: {:noreply, polled(:no_answer, state)}
 
-  def handle_info({ref, result}, %{task: {%Task{ref: ref}, _}} = state) do
+  # The answer of the poll client, also when it comes between two polls.
+  def handle_info({ref, result}, %{task: %Task{ref: ref}} = state) do
     Process.demonitor(ref, [:flush])
-    {:noreply, polled(result, state)}
+    state = %{state | task: nil}
+
+    case state.reason do
+      nil -> {:noreply, state}
+      _blocked -> {:noreply, polled(result, state)}
+    end
   end
 
   def handle_info(_message, state), do: {:noreply, state}
 
+  defp schedule(state, message, ms) do
+    token = make_ref()
+    Process.send_after(self(), {message, token}, ms)
+    %{state | timer: token}
+  end
+
   defp polled(result, state) do
-    {_task, started} = state.task
+    started = state.started
     now = System.monotonic_time()
 
     {result, reason} =
@@ -139,7 +166,7 @@ defmodule AshTigerBeetle.Client.Gate do
         :no_answer -> {:no_answer, state.reason}
       end
 
-    state = %{state | task: nil, reason: reason}
+    state = %{state | reason: reason}
     blocked = {:blocked, reason, state.since}
 
     # A put copies the term to every process heap on change, so only on a change.
@@ -175,7 +202,7 @@ defmodule AshTigerBeetle.Client.Gate do
           %{client: state.client, reason: state.reason}
         )
 
-        %{state | reason: nil, since: nil, delay: nil, logged: nil}
+        %{state | reason: nil, since: nil, delay: nil, started: nil, timer: nil, logged: nil}
     end
   end
 
@@ -193,8 +220,7 @@ defmodule AshTigerBeetle.Client.Gate do
       end
 
     delay = min(state.delay * 2, state.max)
-    Process.send_after(self(), :poll, delay)
-    %{state | delay: delay, logged: logged}
+    schedule(%{state | delay: delay, logged: logged}, :poll, delay)
   end
 
   defp remedy(:client_release_too_high),
