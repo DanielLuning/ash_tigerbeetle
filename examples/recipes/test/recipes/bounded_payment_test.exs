@@ -51,7 +51,12 @@ defmodule Recipes.BoundedPaymentTest do
       # The pending check took the destination's whole balance, 100, and was voided.
       assert_transfer(ids.check_transfer_id, amount: 100)
       assert_account(ctx.destination, credits_posted: 100, debits_posted: 0, debits_pending: 0)
-      assert_account(ctx.control, debits_posted: 100, credits_posted: 100, credits_pending: 0)
+      # The recipe: the fifth Transfer "resets the Control Account's net balance to zero".
+      assert %{
+               debit_balance: 0,
+               account: %{debits_posted: 100, credits_posted: 100, credits_pending: 0}
+             } = Recipes.get_account!(ctx.control)
+
       assert_account(ctx.operator, debits_posted: 100, credits_posted: 100)
     end
 
@@ -79,7 +84,11 @@ defmodule Recipes.BoundedPaymentTest do
     test "a payment up to the limit goes through", ctx do
       assert {{:ok, _}, _ids} = pay(:pay_to_debit_balance, ctx, 50, 100)
       assert_account(ctx.destination, debits_posted: 100, credits_posted: 0, credits_pending: 0)
-      assert_account(ctx.control, debits_posted: 100, credits_posted: 100, debits_pending: 0)
+
+      assert %{
+               credit_balance: 0,
+               account: %{debits_posted: 100, credits_posted: 100, debits_pending: 0}
+             } = Recipes.get_account!(ctx.control)
     end
 
     test "a payment past the limit stores nothing", ctx do

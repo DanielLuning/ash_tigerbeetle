@@ -7,6 +7,11 @@ defmodule Recipes do
   resources do
     resource Recipes.Account do
       define :open_account, action: :open
+
+      define :get_account,
+        action: :read,
+        get_by: [:id],
+        default_options: [load: [:account, :credit_balance, :debit_balance]]
     end
 
     resource Recipes.CurrencyExchange do

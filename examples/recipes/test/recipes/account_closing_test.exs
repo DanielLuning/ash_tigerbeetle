@@ -57,19 +57,17 @@ defmodule Recipes.AccountClosingTest do
     assert_transfer(closing_b.balancing_transfer_id, amount: 25)
     assert_transfer(closing_a.id, amount: 0, flags: [:pending, :closing_debit])
 
-    assert_account(ctx.a,
-      debits_posted: 20,
-      credits_posted: 20,
-      flags: [:debits_must_not_exceed_credits, :closed]
-    )
+    # The recipe's table after the closing: A and B closed with a net balance of zero, C
+    # holds what they had.
+    a = Recipes.get_account!(ctx.a)
+    assert %{credit_balance: 0, account: %{debits_posted: 20, credits_posted: 20}} = a
+    assert Enum.sort(a.account.flags) == [:closed, :debits_must_not_exceed_credits]
 
-    assert_account(ctx.b,
-      debits_posted: 30,
-      credits_posted: 30,
-      flags: [:credits_must_not_exceed_debits, :closed]
-    )
+    b = Recipes.get_account!(ctx.b)
+    assert %{debit_balance: 0, account: %{debits_posted: 30, credits_posted: 30}} = b
+    assert Enum.sort(b.account.flags) == [:closed, :credits_must_not_exceed_debits]
 
-    assert_account(ctx.c, debits_posted: 25, credits_posted: 10)
+    assert %{account: %{debits_posted: 25, credits_posted: 10}} = Recipes.get_account!(ctx.c)
 
     assert {:error, %Ash.Error.Invalid{errors: [%Error.CreateTransfer{status: status}]}} =
              pay(ctx, ctx.bank, ctx.a)
@@ -84,13 +82,15 @@ defmodule Recipes.AccountClosingTest do
                end)
     end
 
-    assert_account(ctx.a,
-      debits_posted: 20,
-      credits_posted: 20,
-      flags: [:debits_must_not_exceed_credits]
-    )
+    # The recipe's table after the void: open again, and the net balance stays zero.
+    a = Recipes.get_account!(ctx.a)
+    assert %{credit_balance: 0, account: %{debits_posted: 20, credits_posted: 20}} = a
+    assert a.account.flags == [:debits_must_not_exceed_credits]
 
-    assert_account(ctx.b, flags: [:credits_must_not_exceed_debits])
+    b = Recipes.get_account!(ctx.b)
+    assert %{debit_balance: 0, account: %{debits_posted: 30, credits_posted: 30}} = b
+    assert b.account.flags == [:credits_must_not_exceed_debits]
+    assert %{account: %{debits_posted: 25, credits_posted: 10}} = Recipes.get_account!(ctx.c)
     assert {:ok, _} = pay(ctx, ctx.bank, ctx.a)
   end
 
