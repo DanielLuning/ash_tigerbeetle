@@ -41,7 +41,13 @@ defmodule AshTigerBeetle.GatePollClientTest do
     # The connection's client is alive; the block stops it, and the poll client takes its place.
     before = threads(os_pid)
     :ok = StderrPeer.call(peer, Gate, :block, [name, :client_release_too_high])
-    await(peer, &(Enum.count(&1, fn event -> event == @poll end) >= @polls), 10_000)
+    await_polls(peer, @polls)
+    assert threads(os_pid) - before <= 0
+
+    # An open with a poll in flight keeps the poll client, and the next block polls with it.
+    :ok = StderrPeer.call(peer, Gate, :open, [name])
+    :ok = StderrPeer.call(peer, Gate, :block, [name, :client_release_too_high])
+    await_polls(peer, 2 * @polls)
     assert threads(os_pid) - before <= 0
 
     # The cluster answers: the request of the one poll client gets its answer, and the
@@ -50,7 +56,8 @@ defmodule AshTigerBeetle.GatePollClientTest do
     replica = Replica.start!(port: port)
     on_exit(fn -> Replica.stop!(replica) end)
 
-    await(peer, &(@unblocked in &1), 30_000)
+    # The second open: the first was `Gate.open/1`.
+    await(peer, &(Enum.count(&1, fn event -> event == @unblocked end) >= 2), 30_000)
     assert StderrPeer.call(peer, Gate, :state, [name]) == :open
     assert threads(os_pid) - before <= 0
   end
@@ -65,6 +72,9 @@ defmodule AshTigerBeetle.GatePollClientTest do
         length(String.split(out, "\n", trim: true)) - 1
     end
   end
+
+  defp await_polls(peer, n),
+    do: await(peer, &(Enum.count(&1, fn event -> event == @poll end) >= n), 10_000)
 
   defp await(peer, done?, ms) do
     events = StderrPeer.events(peer)

@@ -96,7 +96,17 @@ defmodule AshTigerBeetle.Client.Gate do
       %{client: state.client, reason: reason}
     )
 
-    state = %{state | reason: reason, since: since, delay: state.min, logged: since}
+    # A poll client that `open/1` kept can answer before the first poll: its poll time
+    # starts at the block.
+    state = %{
+      state
+      | reason: reason,
+        since: since,
+        delay: state.min,
+        started: since,
+        logged: since
+    }
+
     {:reply, :ok, schedule(state, :poll, state.min)}
   end
 
