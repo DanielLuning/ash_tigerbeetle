@@ -60,7 +60,11 @@ defmodule AshTigerBeetle.Client do
   blocks: it stops the connection, and every call fails at once with
   `AshTigerBeetle.Error.Client` and the release status, without sending anything. It polls
   the cluster with a new client, first after 1 second and then at doubling intervals up to
-  30 seconds. A poll that gets an answer starts the connection again and opens the client.
+  30 seconds. A poll waits up to 10 seconds for an answer. A poll with no answer keeps its
+  client, and the next poll waits for the answer to the same request: a TigerBeetle client
+  with a request in flight cannot be closed, so a cluster that does not answer gets one
+  poll client, not one for each poll. A poll that gets an answer starts the connection
+  again and opens the client.
   `:client_release_too_high` ends when the cluster is upgraded; `:client_release_too_low`
   only when a newer client is deployed.
 
