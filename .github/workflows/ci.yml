@@ -243,7 +243,9 @@ jobs:
           mix igniter.new demo --with phx.new \
             --install "ash,ash_postgres,ash_tigerbeetle@path:$GITHUB_WORKSPACE" --yes
       - name: The versions that the app resolved
-        run: grep -E '^  "(igniter|ash|ash_postgres|phoenix|tigerbeetlex)":' "$RUNNER_TEMP/demo/mix.lock"
+        run: |
+          grep -E '^  "(igniter|ash|ash_postgres|phoenix|tigerbeetlex)":' "$RUNNER_TEMP/demo/mix.lock" |
+            cut -d, -f1-3
       - name: A second run of the installer changes no file
         run: |
           cd "$RUNNER_TEMP/demo"
