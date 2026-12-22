@@ -260,7 +260,8 @@ The example assumes that `MyApp.CustomerAccount` has a formula `balance` of type
   (about 1.1 KB each), which the load reads before any TigerBeetle value.
 * A read that loads the aggregate and the same relationship, for example
   `load([:total_balance, accounts: [:balance]])`, reads the related rows and looks up their
-  Accounts twice when it runs with authorization. Ash shares a relationship that a
+  Accounts twice when it runs with authorization. A read runs with authorization by
+  default, also on a resource with no policies. Ash shares a relationship that a
   calculation needs with the query's own load of it only when the read has
   `authorize?: false`. To read the rows once, load the relationship and compute the total
   from the loaded rows, or read with `authorize?: false` where that is allowed. A third
@@ -498,6 +499,13 @@ tigerbeetle_get_account_balances :balance_poll, check_empty: false
 
 In the long form, the option goes on the run module:
 `run {AshTigerBeetle.Actions.GetAccountBalances, check_empty: false}`.
+
+A statement joins the two reads: each Transfer with the balance of the Account after it.
+Give both reads the same filter: they then hold the same timestamps, and a balance has the
+`timestamp` of its Transfer, so `timestamp` is the key of the join. Read the balances only
+for a page with Transfers: a page past the last Transfer is empty, and an empty balance
+read sends the lookup. The recipes in `examples/recipes` have a statement page by page
+(`Recipes.Statement`).
 
 A resource with a tenant check (the guide "Multitenancy") looks the Account up before it reads the
 balances, because the balances have no ledger to check. That is one lookup for every call, and a

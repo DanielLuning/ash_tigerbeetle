@@ -1,6 +1,8 @@
 defmodule Recipes do
   @moduledoc """
-  The domain of the recipe demos. One resource for each recipe, plus `Recipes.Account`.
+  The domain of the recipe demos. One resource for each recipe, plus `Recipes.Account` and
+  the resources of two reads: `Recipes.Statement`, and `Recipes.Customer` with
+  `Recipes.CustomerAccount`.
   """
   use Ash.Domain
 
@@ -60,6 +62,18 @@ defmodule Recipes do
 
     resource Recipes.LinkedBatch do
       define :linked_transfers, action: :create_transfers, args: [:transfers]
+    end
+
+    resource Recipes.Statement do
+      define :statement_page, action: :page, args: [:account_id]
+    end
+
+    resource Recipes.Customer do
+      define :create_customer, action: :create, args: [:name]
+    end
+
+    resource Recipes.CustomerAccount do
+      define :open_customer_account, action: :open, args: [:customer_id, :ledger]
     end
 
     resource Recipes.Payout do
