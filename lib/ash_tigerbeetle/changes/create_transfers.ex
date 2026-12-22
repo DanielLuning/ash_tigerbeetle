@@ -108,6 +108,12 @@ defmodule AshTigerBeetle.Changes.CreateTransfers do
   request. This includes a bulk update, a code interface called with a list of inputs, and
   `manage_relationship` with its option `bulk?: true`. Use `Ash.create` for each record.
 
+  Ash runs a create or update listener of a signal (`signals_in`) as a bulk action, so an
+  action with this change cannot be the action of a listener: it does not compile. Listen
+  with a generic action, which calls this action with `Ash.create` or `Ash.update`, or
+  sends the events with a generic create action (the guide "Creating Accounts and
+  Transfers", section "Ash signals").
+
   ## Update actions
 
   The change also works in update actions, which stay atomic (Ash's default

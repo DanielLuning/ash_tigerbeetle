@@ -285,6 +285,8 @@ the order of changes in the second one.
   name (Ash then never runs it there), or move it into the action before the Transfer
   change. The check reads the order of the changes, the phase of an `emit`, and this
   `where` form only.
+* **A listener of an Ash signal that writes events.** The rows of the emitter and the
+  listener can roll back while the events stay. See "Ash signals".
 * **A commit that fails** after TigerBeetle answered. TigerBeetle cannot roll back, so the
   Transfer stays and the row is gone. This is rare.
 
@@ -342,6 +344,64 @@ a payout that a trigger sends (`Recipes.Payout`), with tests of the three rules.
   use `undo :always`: Reactor runs the undo before the rollback, so the reversing Transfer
   is stored, and the two Transfers cancel out. Or put the events in one action as a linked
   chain, which TigerBeetle stores or refuses as a whole.
+
+### Ash signals
+
+An action with the Account change or the Transfer change cannot listen to an Ash signal.
+Ash runs a create or update listener as a bulk action, and the changes refuse bulk actions,
+so such a listener does not compile. The check does not depend on the delivery: Ash tells
+a delivery that runs listeners later, in a job for example, to run them with the same
+function as the default delivery. Listen with a generic action, and write the events in it:
+
+```elixir
+signals_in do
+  from MyApp.Shop.Signals do
+    on :order_paid, :record_payment
+  end
+end
+
+actions do
+  action :record_payment do
+    argument :signal, MyApp.Shop.Signals.OrderPaid, allow_nil?: false
+
+    run fn input, context ->
+      signal = input.arguments.signal
+      payment = %{id: signal.payment_id, amount: signal.amount, from: signal.customer_account_id}
+
+      MyApp.Payment
+      |> Ash.Changeset.for_create(:pay, payment, Ash.Context.to_opts(context))
+      |> Ash.create()
+      |> case do
+        {:ok, _payment} -> :ok
+        {:error, error} -> {:error, error}
+      end
+    end
+  end
+end
+```
+
+* `Ash.Context.to_opts(context)` gives the call the actor and the tenant of the emitter, so
+  the tenant check runs on the events of the listener.
+* A listener can also send the events with a generic create action. That action gives a
+  refused event as a result, not as an error (see "Many events without a row"), so the
+  listener must find it in the results and return an error. A listener that returns `:ok`
+  for any `{:ok, results}` hides the refusal, and the emit succeeds. With `batch?: true`, the
+  listener gets every signal of one `Ash.Signals.emit_many/5` call at once, and can send
+  their events in one request.
+* The emitter and the listener are never one all-or-nothing write. A signal of phase
+  `:after_action` (Ash's default) runs the listener inside the emitter's transaction: a
+  refused event in the listener fails the emitter, and its row rolls back. When the emitter
+  fails after the listener ran, for example in a later change or in a second listener of the
+  same signal, the rows roll back and the events of the listener stay. A signal of phase
+  `:after_transaction` runs the listener after the commit: a refused event gives the
+  emitter an error, and its row stays. Inside an outer transaction, that listener runs
+  while the outer transaction is still open, so a rollback of it leaves the events. A
+  signal of phase `:before_action` runs the listener before the emitter writes its row,
+  so when that write fails, the events of the listener stay.
+* Take the ids of the events from the signal's data, which the emitter fills from its row
+  or its arguments. A retry of the emitter then sends the same ids, and a stored event
+  answers `exists`, which is a success. Do not take an id from `signal_id`: Ash makes a new
+  one for each emit, so a retry stores a second event.
 
 ## Update actions
 
