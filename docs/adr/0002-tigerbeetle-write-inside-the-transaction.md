@@ -75,3 +75,14 @@ is the opposite of the gap above: the row stays, with no Transfer or no Account 
 
 Ash bulk actions are refused since 2026-11-28 (ADR 0008), so no `after_batch` call exists.
 The two changes call TigerBeetle in the `after_action` hook only.
+
+## Update 2026-12-22: the general advice of Ash
+
+Ash's guide "Multi-Step Actions" (ash 3.42.1, `documentation/topics/advanced/multi-step-actions.md`)
+names `before_transaction` and `after_transaction` for work with external services, and
+its third example calls a service in `before_transaction` so that the transaction stays
+short. It names Reactor for compensation and Oban for durable work. The same example also
+calls a service in `after_action`. This decision takes the `after_action` form on purpose:
+only a call inside the transaction lets a refusal of TigerBeetle roll back the row, and the
+cost is the open transaction above. The guide `documentation/creating-events.md` names the
+advice, the reason, and the forms that change the cost or the gap.

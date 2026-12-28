@@ -69,6 +69,29 @@ A Transfer with `flags.pending` that reserves an amount until a post or void Tra
 resolves it, or its `timeout` expires.
 [TigerBeetle docs: two-phase transfers](https://docs.tigerbeetle.com/coding/two-phase-transfers/)
 
+**balancing Transfer**:
+A Transfer with `flags.balancing_debit` or `flags.balancing_credit`. TigerBeetle moves at
+most `amount`, and less where needed so that the Account stays within its balance; the
+stored Transfer has the amount that it moved.
+[TigerBeetle docs: Transfer reference](https://docs.tigerbeetle.com/reference/transfer/)
+
+**closing Transfer**:
+A pending Transfer with `flags.closing_debit` or `flags.closing_credit`. It closes its debit
+or credit Account; a void of it opens the Account again.
+[TigerBeetle docs: closing accounts](https://docs.tigerbeetle.com/coding/recipes/close-account/)
+
+**credit balance / debit balance**:
+The two ways to read the balance of an Account: credits minus debits, or debits minus
+credits, of the posted amounts. Which one applies depends on what the Account stands for.
+TigerBeetle stores the four fields, not a balance. "Net balance" is the same number.
+[TigerBeetle docs: data modeling](https://docs.tigerbeetle.com/coding/data-modeling/)
+
+**control Account**:
+An Account that only passes amounts through or checks them inside a chain, for example the
+target of a balancing Transfer when an Account closes. It is a term of TigerBeetle's
+recipes, not a flag.
+[TigerBeetle docs: recipes](https://docs.tigerbeetle.com/coding/recipes/)
+
 **linked events**:
 Events chained by `flags.linked` inside one request. The chain succeeds or fails as a whole.
 This documentation also says "linked chain" or "chain".

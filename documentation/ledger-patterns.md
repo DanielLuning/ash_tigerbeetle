@@ -1,7 +1,8 @@
 # Ledger patterns
 
 This guide shows three patterns built from TigerBeetle features: reserve an amount and
-post or void it later, close an Account, and migrate existing balances with `imported`.
+post or void it later, close an Account (also with its balance moved in the same chain),
+and migrate existing balances with `imported`.
 The extension adds no mode for them; each is an ordinary list of events.
 
 The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
@@ -65,13 +66,57 @@ Account. Afterwards TigerBeetle refuses new Transfers on it with
  amount: 0, ledger: 1, code: 9, flags: [:pending, :closing_debit]]
 ```
 
-* The closing Transfer must be pending. It can move an amount too, for example the last
-  balance, or 0.
+* The closing Transfer must be pending. It can move an amount too, or 0.
 * To open the Account again, void the closing Transfer:
   `[id: new_id, pending_id: closing_id, amount: 0, flags: [:void_pending_transfer]]`.
 * Give the closing Transfer no `timeout` unless the Account should open again by itself.
 * A retry of the identical Account create after the close gets
   `exists_with_different_flags`: the stored Account has the `closed` flag.
+
+### Move the balance, then close
+
+TigerBeetle's recipe "Closing Accounts" moves the net balance to a control Account in the
+same chain as the close. A balancing Transfer with the largest amount moves what the
+Account has, so the application needs no lookup of the balance first. The closing
+Transfer, linked after it, moves 0. For an Account with a credit balance (credits are more
+than debits):
+
+```elixir
+create :close_credit_balance do
+  accept [:id, :balancing_transfer_id, :account_id, :control_account_id, :ledger]
+
+  change create_transfers(
+           defaults: [ledger: {:attribute, :ledger}, code: 9],
+           transfers: [
+             [id: {:attribute, :balancing_transfer_id},
+              debit_account_id: {:attribute, :account_id},
+              credit_account_id: {:attribute, :control_account_id},
+              amount: AshTigerBeetle.Type.Amount.amount_max(),
+              flags: [:linked, :balancing_debit]],
+             [id: {:attribute, :id},
+              debit_account_id: {:attribute, :account_id},
+              credit_account_id: {:attribute, :control_account_id},
+              amount: 0, flags: [:pending, :closing_debit]]
+           ]
+         )
+end
+```
+
+* `balancing_debit` makes TigerBeetle move less than `amount`: at most what keeps the
+  debits of the Account at or below its credits. After the chain the Account has a net
+  balance of zero and is closed.
+* For an Account with a debit balance, swap the two Accounts and use `balancing_credit`
+  and `closing_credit`.
+* The stored balancing Transfer has the amount that TigerBeetle moved. The result of the
+  create has no amount, so look the Transfer up to read it (see
+  [The amount of a balancing Transfer](reading.md#the-amount-of-a-balancing-transfer)).
+* The two Transfers are one chain. A close of an Account that is already closed fails at
+  the balancing Transfer with `debit_account_already_closed` (or
+  `credit_account_already_closed`), and TigerBeetle stores neither Transfer.
+* A void of the closing Transfer opens the Account again and does not move the balance
+  back.
+
+The recipes in `examples/recipes` have both sides and the void (`Recipes.AccountClosing`).
 
 ## Migrate balances with `imported`
 
