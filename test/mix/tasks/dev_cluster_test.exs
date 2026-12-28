@@ -248,6 +248,31 @@ defmodule AshTigerBeetle.DevClusterTest do
       assert {:ok, _pid} = DevCluster.start!(settings, detach: true)
     end
 
+    # The port program loses its stdin when its owner dies, as when the BEAM exits: the
+    # wrapper stops the replica. Log lines after the close are writes to a closed pipe, which
+    # can kill the replica itself; either way no process stays.
+    test "a foreground start stops the replica when the BEAM side goes away",
+         %{settings: settings} do
+      {:ok, io} = StringIO.open("")
+
+      runner =
+        spawn(fn ->
+          Process.group_leader(self(), io)
+          DevCluster.start!(settings)
+        end)
+
+      assert wait_until(fn -> match?({:running, _pid}, DevCluster.status(settings)) end)
+      assert wait_until(fn -> DevCluster.port_open?(settings) end)
+      {:running, pid} = DevCluster.status(settings)
+
+      Process.exit(runner, :kill)
+      # Connections make the replica write log lines.
+      for _ <- 1..5, do: DevCluster.port_open?(settings)
+
+      assert wait_until(fn -> DevCluster.status(settings) == :stopped end)
+      assert wait_until(fn -> not alive?(pid) end)
+    end
+
     test "a pid file that names another process is not a running replica",
          %{settings: settings} do
       File.mkdir_p!(settings.data_dir)
@@ -283,4 +308,20 @@ defmodule AshTigerBeetle.DevClusterTest do
     :gen_tcp.close(socket)
     port
   end
+
+  defp wait_until(check, tries \\ 300) do
+    cond do
+      check.() ->
+        true
+
+      tries == 0 ->
+        false
+
+      true ->
+        Process.sleep(100)
+        wait_until(check, tries - 1)
+    end
+  end
+
+  defp alive?(pid), do: match?({_, 0}, System.cmd("kill", ["-0", pid], stderr_to_stdout: true))
 end
