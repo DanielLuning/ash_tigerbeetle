@@ -89,6 +89,12 @@ defmodule AshTigerBeetle.Type.Named do
       def dump_to_native(value, _constraints),
         do: Named.dump_to_native(value, @tb_table)
 
+      # A keyset of a page sorted by this field holds the embedded form (the integer), and
+      # the client sends it back. Only an integer in range is accepted: no name, no atom.
+      @impl Ash.Type
+      def cast_from_untrusted_embedded(value, _constraints),
+        do: Named.cast_stored(value, @tb_table)
+
       # A literal is cast as usual; an expression passes as it is, for the database.
       @impl Ash.Type
       def cast_atomic(value, _constraints),

@@ -179,6 +179,25 @@ query($ledger: String!, $timestampMin: String!) {
 }
 ```
 
+## Keyset pages
+
+A keyset page gives each record a keyset, and the client sends it back as `after` or `before`
+to get the next page. The keyset holds the sort values of the record. With no
+`config :ash, :keyset_signing_secret`, Ash writes a keyset as JSON, and only for a sort on
+types that implement `cast_from_untrusted_embedded/2`; for any other type the keyset is `nil`.
+Each type of the extension implements it, so a resource with
+`tigerbeetle_id :id, primary_key?: true` pages by keyset, and streams by keyset
+(`Ash.stream!/2` with `stream_with: :keyset`), with no secret.
+
+The client can send any keyset back, so each type accepts only the form that it writes:
+
+* an id: the string of 36 characters, in either case;
+* an amount: a string of decimal digits, in range;
+* a ledger, an Account code or a Transfer code: the integer, in range, and not a name;
+* `Unsigned32` and `Unsigned64`: the integer, in range.
+
+With a secret, Ash encrypts the keyset, and the client cannot read the values in it.
+
 ## Errors
 
 AshJsonApi, AshGraphql and AshPhoenix show an error only when the error implements their

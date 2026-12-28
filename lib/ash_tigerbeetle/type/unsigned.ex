@@ -44,6 +44,33 @@ defmodule AshTigerBeetle.Type.Unsigned do
   def check_range(value, max) when value >= 0 and value <= max, do: {:ok, value}
   def check_range(_value, max), do: {:error, message: "must be from 0 to #{max}"}
 
+  @doc """
+  Defines the casts of an unsigned integer type: `cast_input/2`, with the check of a string
+  before the conversion of the integer type (its `super`) and the range after it; and
+  `cast_from_untrusted_embedded/2`, for a keyset that a client sends back. That one takes
+  only an integer in range: the callback of the integer type, which a new type inherits,
+  does not check the range.
+  """
+  defmacro casts(max_digits, max) do
+    quote do
+      @impl true
+      def cast_input(value, constraints),
+        do:
+          unquote(__MODULE__).cast_input(
+            value,
+            unquote(max_digits),
+            unquote(max),
+            &super(&1, constraints)
+          )
+
+      @impl true
+      def cast_from_untrusted_embedded(value, _constraints) when is_integer(value),
+        do: unquote(__MODULE__).check_range(value, unquote(max))
+
+      def cast_from_untrusted_embedded(_value, _constraints), do: :error
+    end
+  end
+
   @doc "The schema of a value that the API writes as a JSON number."
   def read_schema(description, extra \\ %{}) do
     Map.merge(%{"type" => "integer", "minimum" => 0, "description" => description}, extra)

@@ -75,10 +75,15 @@ defmodule AshTigerBeetle.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      # 3.42.1 fixes the advisories that `mix hex.audit` reports for 3.40.1 (policies and
-      # filter checks without the actor, the tenant or the as_of of the action; read policies
-      # skipped by an atomic bulk destroy and lateral-join loads; hooks before authorization).
-      {:ash, ">= 3.42.1 and < 4.0.0"},
+      # 3.43.0 fixes the advisories that `mix hex.audit` reports for 3.42.1 (filter checks
+      # on the actor decided up front for a nil actor; field policies and private fields not
+      # applied to keysets, records of bulk actions and of an atomic update_many, records
+      # returned as structs, and at_path filter input). The types of the extension implement
+      # cast_from_untrusted_embedded/2, which 3.43.0 added for keysets. 3.42.1 fixed the
+      # earlier ones (policies without the actor, the tenant or the as_of of the action; read
+      # policies skipped by an atomic bulk destroy and lateral-join loads; hooks before
+      # authorization).
+      {:ash, ">= 3.43.0 and < 4.0.0"},
       {:ash_postgres, "~> 2.16"},
       {:spark, "~> 2.7"},
       # Pinned to one version: the extension builds and tests against TigerBeetle 0.18.1.
@@ -100,7 +105,8 @@ defmodule AshTigerBeetle.MixProject do
       # (AshTigerBeetle.Error) only when the application has them. Mix compiles a dependency
       # with the code paths of its declared dependencies only, so a test-only entry would
       # leave the implementations out of every application.
-      {:ash_json_api, "~> 1.8", optional: true},
+      # 1.9.0 fixes the advisory that `mix hex.audit` reports for 1.8.0.
+      {:ash_json_api, "~> 1.9", optional: true},
       {:ash_graphql, "~> 1.13", optional: true},
       {:ash_phoenix, "~> 2.3", optional: true},
       # AshJsonApi builds its OpenAPI schema with it.
