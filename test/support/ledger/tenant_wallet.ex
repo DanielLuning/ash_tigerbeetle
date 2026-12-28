@@ -56,6 +56,12 @@ defmodule AshTigerBeetle.Test.Ledger.TenantWallet do
     calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id),
       public?: true
 
+    # The same Account calculation with Ash's `multitenancy :bypass`: Ash marks only the
+    # calculation's own context, and the tenant check still runs.
+    calculate :bypass_account, AshTigerBeetle.Account, lookup_account(account_id: :account_id),
+      public?: true,
+      multitenancy: :bypass
+
     calculate :credits_posted, AshTigerBeetle.Type.Amount, expr(account[:credits_posted]),
       public?: true,
       filterable?: false,

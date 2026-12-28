@@ -284,6 +284,18 @@ defmodule AshTigerBeetle.AggregateBypassTest do
                |> Ash.read()
     end
 
+    # Ash writes its mark for a calculation with `multitenancy :bypass` into the calculation's
+    # own context, which does not reach the Account calculation: the check still runs.
+    test "runs for an Account calculation declared with multitenancy :bypass", ctx do
+      assert {:error, %Ash.Error.Forbidden{errors: [%TenantCheck{}]}} =
+               Ash.load(ctx.globex, :bypass_account, tenant: "acme")
+
+      TenantLedgers.allow("acme", [])
+
+      assert {:error, %Ash.Error.Forbidden{errors: [%TenantCheck{}]}} =
+               TenantWallet |> Ash.Query.load(:bypass_account) |> Ash.read(tenant: "acme")
+    end
+
     test "runs in a read with the tenant, which reads the rows of the tenant only", ctx do
       assert [%{credits_posted: 5}] =
                TenantWallet
