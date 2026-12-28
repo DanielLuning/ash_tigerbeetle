@@ -244,12 +244,19 @@ defmodule AshTigerBeetle.DevCluster.Container do
   # does not reach the engine. As in the native runner, a watcher reads the BEAM's end of
   # stdin through fd 3; when the BEAM exits, stdin closes and the watcher stops the
   # container. `--rm` removes it after the stop.
+  #
+  # The engine's client can exit before the container: when the BEAM has closed the port,
+  # the next log line of the replica is a write to a closed pipe, and the client dies of
+  # SIGPIPE. The wrapper then kills the watcher, maybe before the watcher sent its stop, and
+  # the container would run on. So the wrapper stops the container after the client exits,
+  # whatever the reason; for a container that has stopped already, the stop does nothing.
   @foreground_wrapper ~S"""
   exec 3<&0
   "$ENGINE" "$@" </dev/null & run=$!
   (cat <&3 >/dev/null; "$ENGINE" stop -t 5 "$NAME") >/dev/null 2>&1 & watcher=$!
   wait "$run"; status=$?
   kill "$watcher" 2>/dev/null
+  "$ENGINE" stop -t 5 "$NAME" >/dev/null 2>&1
   exit "$status"
   """
 

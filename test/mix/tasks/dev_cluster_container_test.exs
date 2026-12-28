@@ -130,10 +130,58 @@ defmodule AshTigerBeetle.DevClusterContainerTest do
         # The port program loses its stdin when its owner dies, as when the BEAM exits.
         Process.exit(runner, :kill)
 
-        assert wait_until(fn -> DevCluster.status(settings) == :stopped end)
+        assert wait_until(fn -> DevCluster.status(settings) == :stopped end),
+               containers(engine)
+
         assert wait_until(fn -> not DevCluster.port_open?(settings) end)
       end
+
+      # The engine's client dies first, as it does of SIGPIPE when it writes a log line after
+      # the BEAM closed the port: the wrapper still stops the container. The BEAM side stays,
+      # so the watcher of stdin cannot be what stops it.
+      test "a foreground start stops its container when the engine's client exits first",
+           %{settings: settings, engine: engine} do
+        {:ok, io} = StringIO.open("")
+
+        runner =
+          spawn(fn ->
+            Process.group_leader(self(), io)
+            DevCluster.start!(settings)
+          end)
+
+        assert wait_until(fn -> DevCluster.status(settings) == {:container, engine} end)
+        assert wait_until(fn -> DevCluster.port_open?(settings) end)
+
+        {_, 0} = System.cmd("kill", ["-KILL", client_pid(settings.container, engine)])
+
+        assert wait_until(fn -> DevCluster.status(settings) == :stopped end),
+               containers(engine)
+
+        Process.exit(runner, :kill)
+      end
     end
+  end
+
+  # The OS pid of the engine's client that the foreground wrapper started for `container`:
+  # the engine's executable, with `run` and the name of the container.
+  defp client_pid(container, engine) do
+    {out, 0} = System.cmd("ps", ["-A", "-o", "pid=,command="])
+
+    [pid] =
+      for line <- String.split(out, "\n", trim: true),
+          [pid, command] <- [String.split(String.trim(line), ~r/\s+/, parts: 2)],
+          [executable, "run" | args] <- [String.split(command)],
+          Path.basename(executable) == to_string(engine),
+          container in args,
+          do: pid
+
+    pid
+  end
+
+  # The containers of the engine, for the message of a failed wait.
+  defp containers(engine) do
+    {out, _} = System.cmd(to_string(engine), ["ps", "-a"], stderr_to_stdout: true)
+    "the container did not stop. #{engine} ps -a:\n#{out}"
   end
 
   defp wait_until(check, tries \\ 300) do
