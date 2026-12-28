@@ -137,6 +137,8 @@ jobs:
           restore-keys: quality-${{ runner.os }}-
       - run: mix deps.get --check-locked
       - run: mix compile --warnings-as-errors
+      # The reference page of the DSL must match the extension: run `mix spark.cheat_sheets`.
+      - run: mix spark.cheat_sheets --check
       - run: mix dialyzer
       - run: mix ex_dna --max-clones 0
       - run: mix credo --strict

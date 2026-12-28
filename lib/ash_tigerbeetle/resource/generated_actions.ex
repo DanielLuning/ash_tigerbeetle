@@ -52,11 +52,13 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
 
   @doc "The entities, one for each TigerBeetle operation."
   def entities do
+    ash_action = link_to_hexdocs(@ash_action)
+
     for {op, module, returns, what} <- @operations do
       name = :"tigerbeetle_#{op}"
 
       %{
-        @ash_action
+        ash_action
         | name: name,
           args: [:name],
           describe: """
@@ -73,6 +75,38 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
       }
     end
   end
+
+  # Ash's texts link to Ash's guides by their path in Ash's repository (for example the
+  # `sensitive?` option of an argument). On the reference page of this package that path does
+  # not exist, so each such link goes to the guide on hexdocs.pm instead.
+  defp link_to_hexdocs(%Spark.Dsl.Entity{} = entity) do
+    %{
+      entity
+      | describe: hexdocs_links(entity.describe),
+        schema: Enum.map(entity.schema, &option_link_to_hexdocs/1),
+        entities:
+          Enum.map(entity.entities, fn {key, nested} ->
+            {key, Enum.map(nested, &link_to_hexdocs/1)}
+          end)
+    }
+  end
+
+  defp option_link_to_hexdocs({name, opts}) do
+    case Keyword.fetch(opts, :doc) do
+      {:ok, doc} -> {name, Keyword.put(opts, :doc, hexdocs_links(doc))}
+      :error -> {name, opts}
+    end
+  end
+
+  defp hexdocs_links(text) when is_binary(text),
+    do:
+      Regex.replace(
+        ~r{\]\(/documentation/(?:[^)#]*/)?([^/)#]+)\.md(#[^)]*)?\)},
+        text,
+        "](https://hexdocs.pm/ash/\\1.html\\2)"
+      )
+
+  defp hexdocs_links(other), do: other
 
   # A lookup gives nil for an id that no record has, so its list can hold nil. AshGraphql types
   # the items of the list from this constraint, and a non-null item makes the whole response
