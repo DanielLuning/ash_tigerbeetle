@@ -29,17 +29,8 @@ defmodule AshTigerBeetle.Type.Unsigned32 do
   @max_digits 10
   @description "An unsigned 32-bit integer, from 0 to 4294967295."
 
-  @impl true
-  def cast_input(value, constraints),
-    do: Unsigned.cast_input(value, @max_digits, @max, &super(&1, constraints))
-
-  # A keyset of a page sorted by this field holds the integer, and the client sends it back.
-  # The cast of the integer type does not check the range, so this one does.
-  @impl true
-  def cast_from_untrusted_embedded(value, _constraints) when is_integer(value),
-    do: Unsigned.check_range(value, @max)
-
-  def cast_from_untrusted_embedded(_, _), do: :error
+  # Input, and the value of a keyset that a client sends back.
+  Unsigned.casts(@max_digits, @max)
 
   # AshJsonApi reads the JSON schemas for the OpenAPI document and for the check of a request
   # body. The wire form in GraphQL is a string, in both directions.

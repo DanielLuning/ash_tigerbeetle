@@ -48,7 +48,8 @@ defmodule AshTigerBeetle.Type.KeysetTest do
     test "goes on by an amount" do
       ledger = fresh_ledger()
       from = account!(ledger)
-      ids = for deposit <- [3, 1, 2, 5, 4], do: open_wallet!(ledger, from, deposit).id
+      # The keyset holds an amount as a string: these sort differently as strings.
+      ids = for deposit <- [100, 9, 2, 11, 10], do: open_wallet!(ledger, from, deposit).id
 
       read =
         Wallet
@@ -56,7 +57,7 @@ defmodule AshTigerBeetle.Type.KeysetTest do
         |> Ash.Query.sort([:deposit, :id])
         |> read_all_pages()
 
-      assert Enum.map(read, & &1.deposit) == [1, 2, 3, 4, 5]
+      assert Enum.map(read, & &1.deposit) == [2, 9, 10, 11, 100]
     end
 
     test "goes on by a named type" do

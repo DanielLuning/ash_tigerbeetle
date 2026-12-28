@@ -191,7 +191,7 @@ Each type of the extension implements it, so a resource with
 
 The client can send any keyset back, so each type accepts only the form that it writes:
 
-* an id: the string of 36 characters;
+* an id: the string of 36 characters, in either case;
 * an amount: a string of decimal digits, in range;
 * a ledger, an Account code or a Transfer code: the integer, in range, and not a name;
 * `Unsigned32` and `Unsigned64`: the integer, in range.
