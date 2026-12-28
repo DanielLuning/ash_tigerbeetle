@@ -52,11 +52,13 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
 
   @doc "The entities, one for each TigerBeetle operation."
   def entities do
+    ash_action = link_to_hexdocs(@ash_action)
+
     for {op, module, returns, what} <- @operations do
       name = :"tigerbeetle_#{op}"
 
       %{
-        @ash_action
+        ash_action
         | name: name,
           args: [:name],
           describe: """
@@ -66,13 +68,50 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
           It takes the options and the nested entities of `d:Ash.Resource.Dsl.actions.action`,
           except `returns`, `constraints` and `run`. #{arguments_doc(op)}
           """,
-          examples: ["#{name} :#{op}"],
+          examples: examples(name, op),
           schema: Keyword.drop(@ash_action.schema, [:returns, :constraints, :run]) ++ options(op),
           auto_set_fields: [returns: returns, constraints: constraints(op)] ++ run(op, module),
           transform: {__MODULE__, :transform, [op]}
       }
     end
   end
+
+  # Ash's texts link to Ash's guides by their path in Ash's repository (for example the
+  # `sensitive?` option of an argument). On the reference page of this package that path does
+  # not exist, so each such link goes to the guide on hexdocs.pm instead.
+  defp link_to_hexdocs(%Spark.Dsl.Entity{} = entity) do
+    %{
+      entity
+      | describe: hexdocs_links(entity.describe),
+        schema: Enum.map(entity.schema, &option_link_to_hexdocs/1),
+        entities:
+          Enum.map(entity.entities, fn {key, nested} ->
+            {key, Enum.map(nested, &link_to_hexdocs/1)}
+          end)
+    }
+  end
+
+  defp option_link_to_hexdocs({name, opts}) do
+    case Keyword.fetch(opts, :doc) do
+      {:ok, doc} -> {name, Keyword.put(opts, :doc, hexdocs_links(doc))}
+      :error -> {name, opts}
+    end
+  end
+
+  defp hexdocs_links(text) when is_binary(text),
+    do:
+      Regex.replace(
+        ~r{\]\(/documentation/(?:[^)#]*/)?([^/)#]+)\.md(#[^)]*)?\)},
+        text,
+        "](https://hexdocs.pm/ash/\\1.html\\2)"
+      )
+
+  defp hexdocs_links(other), do: other
+
+  defp examples(name, :get_account_balances),
+    do: ["#{name} :get_account_balances", "#{name} :poll_balances, check_empty: false"]
+
+  defp examples(name, op), do: ["#{name} :#{op}"]
 
   # A lookup gives nil for an id that no record has, so its list can hold nil. AshGraphql types
   # the items of the list from this constraint, and a non-null item makes the whole response
@@ -156,20 +195,28 @@ defmodule AshTigerBeetle.Resource.GeneratedActions do
           "list sends no request)."
 
       arguments ->
-        needed =
-          for({name, _type, false} <- arguments, do: name) |> Enum.map_join(", ", &"`#{&1}`")
+        needed = for {name, _type, false} <- arguments, do: name
+        optional = for {name, _type, true} <- arguments, do: name
 
-        optional =
-          for({name, _type, true} <- arguments, do: name) |> Enum.map_join(", ", &"`#{&1}`")
+        needed_doc =
+          case needed do
+            [one] ->
+              "`#{one}` is never nil and has no default: TigerBeetle returns nothing without it."
+
+            many ->
+              "#{names_doc(many)} are never nil and have no default: TigerBeetle returns " <>
+                "nothing without them."
+          end
 
         "It adds an argument for each filter field, with TigerBeetle's name and its type (the " <>
           "types `AshTigerBeetle.Type.Unsigned32` and `AshTigerBeetle.Type.Unsigned64` for the u32 and u64 " <>
           "fields). " <>
-          "#{needed} are never nil and have no default: TigerBeetle returns " <>
-          "nothing without them. #{optional} may be nil, which is no " <>
+          "#{needed_doc} #{names_doc(optional)} may be nil, which is no " <>
           "filter on that field. Declare an argument again in the do block to give it " <>
-          "another type (a `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for " <>
+          "another type (an `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for " <>
           "`flags`), a default or `allow_nil?`; it replaces the generated one."
     end
   end
+
+  defp names_doc(names), do: Enum.map_join(names, ", ", &"`#{&1}`")
 end

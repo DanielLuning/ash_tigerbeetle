@@ -15,8 +15,11 @@ defmodule AshTigerBeetle.Resource do
   change, a generic action or the Account calculation on a resource without the extension
   raises when it runs, before any request.
 
-  It adds no DSL section of its own. It adds one entity, `tigerbeetle_id`, to Ash's
-  `attributes` section, for an id attribute:
+  It adds one section, `tigerbeetle`, with one option: `tenant_check`, the module that
+  tells which ledgers and codes belong to a tenant (see the multitenancy guide). The
+  [DSL reference](DSL-AshTigerBeetle.Resource.md) lists each entity with all its options.
+
+  It adds one entity, `tigerbeetle_id`, to Ash's `attributes` section, for an id attribute:
 
       attributes do
         tigerbeetle_id :id, primary_key?: true
@@ -171,15 +174,62 @@ defmodule AshTigerBeetle.Resource do
   # aggregate reads; count, exists and avg have a type that does not depend on the field.
   @typed_kinds [:sum, :min, :max, :first, :list]
 
+  # One example for each kind, for the reference page. `wallets` is a relationship, and
+  # `credits_posted` a calculation of the related resource over its Account.
+  @aggregate_examples %{
+    count: """
+    tigerbeetle_count :funded_wallets, :wallets do
+      filter expr(credits_posted > 0)
+    end
+    """,
+    exists: """
+    tigerbeetle_exists :has_funded_wallet, :wallets do
+      filter expr(credits_posted > 0)
+    end
+    """,
+    sum:
+      "tigerbeetle_sum :balance, :wallets, :credits_posted, type: AshTigerBeetle.Type.Amount, default: 0",
+    min:
+      "tigerbeetle_min :smallest_balance, :wallets, :credits_posted, type: AshTigerBeetle.Type.Amount",
+    max:
+      "tigerbeetle_max :largest_balance, :wallets, :credits_posted, type: AshTigerBeetle.Type.Amount",
+    avg: "tigerbeetle_avg :average_balance, :wallets, :credits_posted",
+    first: """
+    tigerbeetle_first :newest_balance, :wallets, :credits_posted do
+      type AshTigerBeetle.Type.Amount
+      sort opened_at: :desc
+    end
+    """,
+    list: """
+    tigerbeetle_list :balances, :wallets, :credits_posted do
+      type AshTigerBeetle.Type.Amount
+      sort :opened_at
+    end
+    """
+  }
+
   @aggregate_entities (for section <- Ash.Resource.Dsl.sections(),
                            section.name == :aggregates,
                            entity <- section.entities,
                            entity.name in [:count, :sum, :min, :max, :avg, :exists, :first, :list] do
                          kind = entity.name
 
+                         # Ash also takes a resource module (an aggregate over a resource with
+                         # no relationship); the compile step refuses one, so the text says so.
                          schema =
                            entity.schema
                            |> Keyword.drop([:filterable?, :sortable?])
+                           |> Keyword.update!(
+                             :relationship_path,
+                             &Keyword.put(
+                               &1,
+                               :doc,
+                               "The relationship or relationship path to use for the aggregate. " <>
+                                 "A resource module, which Ash takes for an aggregate with no " <>
+                                 "relationship, is refused: the aggregate loads its rows through " <>
+                                 "a relationship."
+                             )
+                           )
 
                          schema =
                            if kind in @typed_kinds do
@@ -202,22 +252,48 @@ defmodule AshTigerBeetle.Resource do
                              schema
                            end
 
+                         # Ash's text of a join filter points to "the aggregates guide", which
+                         # is Ash's guide, not a page of this package.
+                         nested =
+                           for {key, entities} <- entity.entities do
+                             {key,
+                              for nested_entity <- entities do
+                                if nested_entity.name == :join_filter,
+                                  do: %{
+                                    nested_entity
+                                    | describe: """
+                                      Declares a join filter on the aggregate: a filter on the
+                                      rows of one step of the relationship path. See
+                                      [the aggregates guide of Ash](https://hexdocs.pm/ash/aggregates.html).
+                                      """
+                                  },
+                                  else: nested_entity
+                              end}
+                           end
+
                          %{
                            entity
                            | name: :"tigerbeetle_#{kind}",
+                             entities: nested,
                              describe: """
                              Declares a `#{kind}` aggregate that runs in memory instead of as
-                             SQL, for an aggregate that reads a value from TigerBeetle: a
-                             `lookup_account` calculation, or a field that refers to one.
+                             SQL, for an aggregate that reads a value from TigerBeetle: the
+                             Account calculation (`lookup_account`) of the related resource, or
+                             a field that refers to it, in the field, the filter or the sort.
 
                              It takes the arguments and options of
-                             `d:Ash.Resource.Dsl.aggregates.#{kind}`#{if kind in @typed_kinds, do: ", plus `type`", else: ""}.
+                             `d:Ash.Resource.Dsl.aggregates.#{kind}`#{if kind in @typed_kinds, do: ", plus `type` and its `constraints`", else: ""}.
                              The extension changes it into a calculation with the same name,
                              which loads the related rows (one lookup for all rows of a read)
                              and computes the value as Ash computes the aggregate. No data
                              layer has the value, so a filter or a sort by it is refused.
+
+                             Each load reads all related rows into memory, so the cost grows
+                             with their number. A value that the actor may not see (a field
+                             policy of the related resource) makes the aggregate an
+                             `Ash.ForbiddenField` for that record. See the reading guide.
                              """,
-                             examples: [],
+                             examples: [Map.fetch!(@aggregate_examples, kind)],
                              schema: schema,
                              auto_set_fields:
                                entity.auto_set_fields ++
