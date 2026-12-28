@@ -217,7 +217,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   def command(state) do
     frequency([
       {2, {:call, __MODULE__, :open_accounts, [account_specs(), boolean()]}},
-      {2, {:call, __MODULE__, :retry_accounts, [nat(), account_variant()]}},
+      {1, {:call, __MODULE__, :retry_accounts, [nat(), account_variant()]}},
+      # A new chain of two Accounts, retried at once: the only path where the lookup of a
+      # chain answered `exists` compares an Account (a retry of a stored batch reaches it only
+      # for a linked batch, and changes one field in five).
+      {3, {:call, __MODULE__, :account_chain_retry, [account_variant()]}},
       {5,
        {:call, __MODULE__, :open_wallet, [nat(), amount(), frequency([{5, false}, {1, true}])]}},
       {4, {:call, __MODULE__, :hold_wallet, [nat(), amount()]}},
@@ -295,11 +299,11 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   defp account_specs,
     do: let(s <- non_empty(list(frequency([{4, :plain}, {1, :limited}]))), do: Enum.take(s, 6))
 
-  # :same is 3 of 8: :account_chain_retry_exists needs it and a chain.
+  # :same is 2 of 7: :account_chain_retry_exists needs it and a chain.
   defp account_variant,
     do:
       frequency([
-        {3, :same},
+        {2, :same},
         {1, :code},
         {1, :user_data_64},
         {1, :user_data_32},
@@ -470,16 +474,27 @@ defmodule AshTigerBeetle.Test.PropertyModel do
         run_generic(:create_accounts, :accounts, changed)
       end)
 
-    # The lookup compares only the events after an `exists` cause in a chain.
-    chain? = many?(accounts)
-
-    for g <- confirmed, chain?, g.cause_status == :exists do
+    # The lookup compares only the events after an `exists` cause in a chain. A batch that is
+    # not linked has a group for each Account, and TigerBeetle compares each one itself.
+    for g <- confirmed, g.chain?, g.cause_status == :exists, g.cause < g.range.last do
       if variant == :same,
         do: outcome(:account_chain_retry_exists),
         else: outcome(:account_chain_retry_changed)
     end
 
     done()
+  end
+
+  # A chain of two new Accounts, sent and then retried at once with a variant, which changes
+  # the second Account: the one after the cause, which the lookup compares.
+  def account_chain_retry(variant) do
+    before = length(run_state().account_batches)
+    open_accounts([:plain, :plain], true)
+
+    case Enum.drop(run_state().account_batches, before) do
+      [chain] -> retry_accounts_on(chain, variant)
+      [] -> done()
+    end
   end
 
   defp change_account(a, :code), do: %{a | code: 2}
