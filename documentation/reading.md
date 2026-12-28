@@ -10,6 +10,8 @@ An aggregate over such a value runs in memory instead (see
 
 The [glossary](glossary.md) defines the TigerBeetle terms and the Ash terms that this guide
 uses.
+The [DSL reference](dsls/DSL-AshTigerBeetle.Resource.md) lists every option of the read
+actions and the aggregates that this guide names, such as `check_empty` and `type`.
 
 ## The Account of a row
 

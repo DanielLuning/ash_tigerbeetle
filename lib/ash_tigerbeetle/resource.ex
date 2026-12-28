@@ -214,9 +214,22 @@ defmodule AshTigerBeetle.Resource do
                            entity.name in [:count, :sum, :min, :max, :avg, :exists, :first, :list] do
                          kind = entity.name
 
+                         # Ash also takes a resource module (an aggregate over a resource with
+                         # no relationship); the compile step refuses one, so the text says so.
                          schema =
                            entity.schema
                            |> Keyword.drop([:filterable?, :sortable?])
+                           |> Keyword.update!(
+                             :relationship_path,
+                             &Keyword.put(
+                               &1,
+                               :doc,
+                               "The relationship or relationship path to use for the aggregate. " <>
+                                 "A resource module, which Ash takes for an aggregate with no " <>
+                                 "relationship, is refused: the aggregate loads its rows through " <>
+                                 "a relationship."
+                             )
+                           )
 
                          schema =
                            if kind in @typed_kinds do
@@ -239,9 +252,29 @@ defmodule AshTigerBeetle.Resource do
                              schema
                            end
 
+                         # Ash's text of a join filter points to "the aggregates guide", which
+                         # is Ash's guide, not a page of this package.
+                         nested =
+                           for {key, entities} <- entity.entities do
+                             {key,
+                              for nested_entity <- entities do
+                                if nested_entity.name == :join_filter,
+                                  do: %{
+                                    nested_entity
+                                    | describe: """
+                                      Declares a join filter on the aggregate: a filter on the
+                                      rows of one step of the relationship path. See
+                                      [the aggregates guide of Ash](https://hexdocs.pm/ash/aggregates.html).
+                                      """
+                                  },
+                                  else: nested_entity
+                              end}
+                           end
+
                          %{
                            entity
                            | name: :"tigerbeetle_#{kind}",
+                             entities: nested,
                              describe: """
                              Declares a `#{kind}` aggregate that runs in memory instead of as
                              SQL, for an aggregate that reads a value from TigerBeetle: the

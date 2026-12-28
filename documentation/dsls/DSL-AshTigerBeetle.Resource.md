@@ -243,7 +243,7 @@ end
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`name`](#aggregates-tigerbeetle_count-name){: #aggregates-tigerbeetle_count-name .spark-required} | `atom` |  | The field to place the aggregate in |
-| [`relationship_path`](#aggregates-tigerbeetle_count-relationship_path){: #aggregates-tigerbeetle_count-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate, or a resource module for resource-based aggregates |
+| [`relationship_path`](#aggregates-tigerbeetle_count-relationship_path){: #aggregates-tigerbeetle_count-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate. A resource module, which Ash takes for an aggregate with no relationship, is refused: the aggregate loads its rows through a relationship. |
 ### Options
 
 | Name | Type | Default | Docs |
@@ -266,7 +266,9 @@ join_filter relationship_path, filter
 ```
 
 
-Declares a join filter on an aggregate. See the aggregates guide for more.
+Declares a join filter on the aggregate: a filter on the
+rows of one step of the relationship path. See
+[the aggregates guide of Ash](https://hexdocs.pm/ash/aggregates.html).
 
 
 
@@ -347,7 +349,7 @@ end
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`name`](#aggregates-tigerbeetle_exists-name){: #aggregates-tigerbeetle_exists-name .spark-required} | `atom` |  | The field to place the aggregate in |
-| [`relationship_path`](#aggregates-tigerbeetle_exists-relationship_path){: #aggregates-tigerbeetle_exists-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate, or a resource module for resource-based aggregates |
+| [`relationship_path`](#aggregates-tigerbeetle_exists-relationship_path){: #aggregates-tigerbeetle_exists-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate. A resource module, which Ash takes for an aggregate with no relationship, is refused: the aggregate loads its rows through a relationship. |
 ### Options
 
 | Name | Type | Default | Docs |
@@ -368,7 +370,9 @@ join_filter relationship_path, filter
 ```
 
 
-Declares a join filter on an aggregate. See the aggregates guide for more.
+Declares a join filter on the aggregate: a filter on the
+rows of one step of the relationship path. See
+[the aggregates guide of Ash](https://hexdocs.pm/ash/aggregates.html).
 
 
 
@@ -450,7 +454,7 @@ end
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`name`](#aggregates-tigerbeetle_first-name){: #aggregates-tigerbeetle_first-name .spark-required} | `atom` |  | The field to place the aggregate in |
-| [`relationship_path`](#aggregates-tigerbeetle_first-relationship_path){: #aggregates-tigerbeetle_first-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate, or a resource module for resource-based aggregates |
+| [`relationship_path`](#aggregates-tigerbeetle_first-relationship_path){: #aggregates-tigerbeetle_first-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate. A resource module, which Ash takes for an aggregate with no relationship, is refused: the aggregate loads its rows through a relationship. |
 | [`field`](#aggregates-tigerbeetle_first-field){: #aggregates-tigerbeetle_first-field } | `atom` |  | The field to aggregate. Defaults to the first field in the primary key of the resource |
 ### Options
 
@@ -476,7 +480,9 @@ join_filter relationship_path, filter
 ```
 
 
-Declares a join filter on an aggregate. See the aggregates guide for more.
+Declares a join filter on the aggregate: a filter on the
+rows of one step of the relationship path. See
+[the aggregates guide of Ash](https://hexdocs.pm/ash/aggregates.html).
 
 
 
@@ -554,7 +560,7 @@ tigerbeetle_sum :balance, :wallets, :credits_posted, type: AshTigerBeetle.Type.A
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`name`](#aggregates-tigerbeetle_sum-name){: #aggregates-tigerbeetle_sum-name .spark-required} | `atom` |  | The field to place the aggregate in |
-| [`relationship_path`](#aggregates-tigerbeetle_sum-relationship_path){: #aggregates-tigerbeetle_sum-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate, or a resource module for resource-based aggregates |
+| [`relationship_path`](#aggregates-tigerbeetle_sum-relationship_path){: #aggregates-tigerbeetle_sum-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate. A resource module, which Ash takes for an aggregate with no relationship, is refused: the aggregate loads its rows through a relationship. |
 | [`field`](#aggregates-tigerbeetle_sum-field){: #aggregates-tigerbeetle_sum-field } | `atom` |  | The field to aggregate. Defaults to the first field in the primary key of the resource |
 ### Options
 
@@ -578,7 +584,9 @@ join_filter relationship_path, filter
 ```
 
 
-Declares a join filter on an aggregate. See the aggregates guide for more.
+Declares a join filter on the aggregate: a filter on the
+rows of one step of the relationship path. See
+[the aggregates guide of Ash](https://hexdocs.pm/ash/aggregates.html).
 
 
 
@@ -660,7 +668,7 @@ end
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`name`](#aggregates-tigerbeetle_list-name){: #aggregates-tigerbeetle_list-name .spark-required} | `atom` |  | The field to place the aggregate in |
-| [`relationship_path`](#aggregates-tigerbeetle_list-relationship_path){: #aggregates-tigerbeetle_list-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate, or a resource module for resource-based aggregates |
+| [`relationship_path`](#aggregates-tigerbeetle_list-relationship_path){: #aggregates-tigerbeetle_list-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate. A resource module, which Ash takes for an aggregate with no relationship, is refused: the aggregate loads its rows through a relationship. |
 | [`field`](#aggregates-tigerbeetle_list-field){: #aggregates-tigerbeetle_list-field } | `atom` |  | The field to aggregate. Defaults to the first field in the primary key of the resource |
 ### Options
 
@@ -687,7 +695,9 @@ join_filter relationship_path, filter
 ```
 
 
-Declares a join filter on an aggregate. See the aggregates guide for more.
+Declares a join filter on the aggregate: a filter on the
+rows of one step of the relationship path. See
+[the aggregates guide of Ash](https://hexdocs.pm/ash/aggregates.html).
 
 
 
@@ -765,7 +775,7 @@ tigerbeetle_max :largest_balance, :wallets, :credits_posted, type: AshTigerBeetl
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`name`](#aggregates-tigerbeetle_max-name){: #aggregates-tigerbeetle_max-name .spark-required} | `atom` |  | The field to place the aggregate in |
-| [`relationship_path`](#aggregates-tigerbeetle_max-relationship_path){: #aggregates-tigerbeetle_max-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate, or a resource module for resource-based aggregates |
+| [`relationship_path`](#aggregates-tigerbeetle_max-relationship_path){: #aggregates-tigerbeetle_max-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate. A resource module, which Ash takes for an aggregate with no relationship, is refused: the aggregate loads its rows through a relationship. |
 | [`field`](#aggregates-tigerbeetle_max-field){: #aggregates-tigerbeetle_max-field } | `atom` |  | The field to aggregate. Defaults to the first field in the primary key of the resource |
 ### Options
 
@@ -789,7 +799,9 @@ join_filter relationship_path, filter
 ```
 
 
-Declares a join filter on an aggregate. See the aggregates guide for more.
+Declares a join filter on the aggregate: a filter on the
+rows of one step of the relationship path. See
+[the aggregates guide of Ash](https://hexdocs.pm/ash/aggregates.html).
 
 
 
@@ -867,7 +879,7 @@ tigerbeetle_min :smallest_balance, :wallets, :credits_posted, type: AshTigerBeet
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`name`](#aggregates-tigerbeetle_min-name){: #aggregates-tigerbeetle_min-name .spark-required} | `atom` |  | The field to place the aggregate in |
-| [`relationship_path`](#aggregates-tigerbeetle_min-relationship_path){: #aggregates-tigerbeetle_min-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate, or a resource module for resource-based aggregates |
+| [`relationship_path`](#aggregates-tigerbeetle_min-relationship_path){: #aggregates-tigerbeetle_min-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate. A resource module, which Ash takes for an aggregate with no relationship, is refused: the aggregate loads its rows through a relationship. |
 | [`field`](#aggregates-tigerbeetle_min-field){: #aggregates-tigerbeetle_min-field } | `atom` |  | The field to aggregate. Defaults to the first field in the primary key of the resource |
 ### Options
 
@@ -891,7 +903,9 @@ join_filter relationship_path, filter
 ```
 
 
-Declares a join filter on an aggregate. See the aggregates guide for more.
+Declares a join filter on the aggregate: a filter on the
+rows of one step of the relationship path. See
+[the aggregates guide of Ash](https://hexdocs.pm/ash/aggregates.html).
 
 
 
@@ -969,7 +983,7 @@ tigerbeetle_avg :average_balance, :wallets, :credits_posted
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`name`](#aggregates-tigerbeetle_avg-name){: #aggregates-tigerbeetle_avg-name .spark-required} | `atom` |  | The field to place the aggregate in |
-| [`relationship_path`](#aggregates-tigerbeetle_avg-relationship_path){: #aggregates-tigerbeetle_avg-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate, or a resource module for resource-based aggregates |
+| [`relationship_path`](#aggregates-tigerbeetle_avg-relationship_path){: #aggregates-tigerbeetle_avg-relationship_path .spark-required} | `list(atom) \| atom` |  | The relationship or relationship path to use for the aggregate. A resource module, which Ash takes for an aggregate with no relationship, is refused: the aggregate loads its rows through a relationship. |
 | [`field`](#aggregates-tigerbeetle_avg-field){: #aggregates-tigerbeetle_avg-field } | `atom` |  | The field to aggregate. Defaults to the first field in the primary key of the resource |
 ### Options
 
@@ -991,7 +1005,9 @@ join_filter relationship_path, filter
 ```
 
 
-Declares a join filter on an aggregate. See the aggregates guide for more.
+Declares a join filter on the aggregate: a filter on the
+rows of one step of the relationship path. See
+[the aggregates guide of Ash](https://hexdocs.pm/ash/aggregates.html).
 
 
 
@@ -2243,7 +2259,7 @@ A generic action that reads the Transfers of one Account, with one argument for 
 `{:array, AshTigerBeetle.Transfer}` and `run AshTigerBeetle.Actions.GetAccountTransfers`. See `AshTigerBeetle.Actions.GetAccountTransfers`.
 
 It takes the options and the nested entities of `d:Ash.Resource.Dsl.actions.action`,
-except `returns`, `constraints` and `run`. It adds an argument for each filter field, with TigerBeetle's name and its type (the types `AshTigerBeetle.Type.Unsigned32` and `AshTigerBeetle.Type.Unsigned64` for the u32 and u64 fields). `account_id`, `limit`, `flags` are never nil and have no default: TigerBeetle returns nothing without them. `user_data_128`, `user_data_64`, `user_data_32`, `code`, `timestamp_min`, `timestamp_max` may be nil, which is no filter on that field. Declare an argument again in the do block to give it another type (a `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for `flags`), a default or `allow_nil?`; it replaces the generated one.
+except `returns`, `constraints` and `run`. It adds an argument for each filter field, with TigerBeetle's name and its type (the types `AshTigerBeetle.Type.Unsigned32` and `AshTigerBeetle.Type.Unsigned64` for the u32 and u64 fields). `account_id`, `limit`, `flags` are never nil and have no default: TigerBeetle returns nothing without them. `user_data_128`, `user_data_64`, `user_data_32`, `code`, `timestamp_min`, `timestamp_max` may be nil, which is no filter on that field. Declare an argument again in the do block to give it another type (an `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for `flags`), a default or `allow_nil?`; it replaces the generated one.
 
 
 ### Nested DSLs
@@ -2544,7 +2560,7 @@ A generic action that reads the balance history of one Account, with one argumen
 `{:array, AshTigerBeetle.AccountBalance}` and `run AshTigerBeetle.Actions.GetAccountBalances`. See `AshTigerBeetle.Actions.GetAccountBalances`.
 
 It takes the options and the nested entities of `d:Ash.Resource.Dsl.actions.action`,
-except `returns`, `constraints` and `run`. It adds an argument for each filter field, with TigerBeetle's name and its type (the types `AshTigerBeetle.Type.Unsigned32` and `AshTigerBeetle.Type.Unsigned64` for the u32 and u64 fields). `account_id`, `limit`, `flags` are never nil and have no default: TigerBeetle returns nothing without them. `user_data_128`, `user_data_64`, `user_data_32`, `code`, `timestamp_min`, `timestamp_max` may be nil, which is no filter on that field. Declare an argument again in the do block to give it another type (a `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for `flags`), a default or `allow_nil?`; it replaces the generated one.
+except `returns`, `constraints` and `run`. It adds an argument for each filter field, with TigerBeetle's name and its type (the types `AshTigerBeetle.Type.Unsigned32` and `AshTigerBeetle.Type.Unsigned64` for the u32 and u64 fields). `account_id`, `limit`, `flags` are never nil and have no default: TigerBeetle returns nothing without them. `user_data_128`, `user_data_64`, `user_data_32`, `code`, `timestamp_min`, `timestamp_max` may be nil, which is no filter on that field. Declare an argument again in the do block to give it another type (an `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for `flags`), a default or `allow_nil?`; it replaces the generated one.
 
 
 ### Nested DSLs
@@ -2558,6 +2574,10 @@ except `returns`, `constraints` and `run`. It adds an argument for each filter f
 ### Examples
 ```
 tigerbeetle_get_account_balances :get_account_balances
+```
+
+```
+tigerbeetle_get_account_balances :poll_balances, check_empty: false
 ```
 
 
@@ -2846,7 +2866,7 @@ A generic action that reads the Accounts that match a filter, with one argument 
 `{:array, AshTigerBeetle.Account}` and `run AshTigerBeetle.Actions.QueryAccounts`. See `AshTigerBeetle.Actions.QueryAccounts`.
 
 It takes the options and the nested entities of `d:Ash.Resource.Dsl.actions.action`,
-except `returns`, `constraints` and `run`. It adds an argument for each filter field, with TigerBeetle's name and its type (the types `AshTigerBeetle.Type.Unsigned32` and `AshTigerBeetle.Type.Unsigned64` for the u32 and u64 fields). `limit` are never nil and have no default: TigerBeetle returns nothing without them. `user_data_128`, `user_data_64`, `user_data_32`, `ledger`, `code`, `timestamp_min`, `timestamp_max`, `flags` may be nil, which is no filter on that field. Declare an argument again in the do block to give it another type (a `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for `flags`), a default or `allow_nil?`; it replaces the generated one.
+except `returns`, `constraints` and `run`. It adds an argument for each filter field, with TigerBeetle's name and its type (the types `AshTigerBeetle.Type.Unsigned32` and `AshTigerBeetle.Type.Unsigned64` for the u32 and u64 fields). `limit` is never nil and has no default: TigerBeetle returns nothing without it. `user_data_128`, `user_data_64`, `user_data_32`, `ledger`, `code`, `timestamp_min`, `timestamp_max`, `flags` may be nil, which is no filter on that field. Declare an argument again in the do block to give it another type (an `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for `flags`), a default or `allow_nil?`; it replaces the generated one.
 
 
 ### Nested DSLs
@@ -3147,7 +3167,7 @@ A generic action that reads the Transfers that match a filter, with one argument
 `{:array, AshTigerBeetle.Transfer}` and `run AshTigerBeetle.Actions.QueryTransfers`. See `AshTigerBeetle.Actions.QueryTransfers`.
 
 It takes the options and the nested entities of `d:Ash.Resource.Dsl.actions.action`,
-except `returns`, `constraints` and `run`. It adds an argument for each filter field, with TigerBeetle's name and its type (the types `AshTigerBeetle.Type.Unsigned32` and `AshTigerBeetle.Type.Unsigned64` for the u32 and u64 fields). `limit` are never nil and have no default: TigerBeetle returns nothing without them. `user_data_128`, `user_data_64`, `user_data_32`, `ledger`, `code`, `timestamp_min`, `timestamp_max`, `flags` may be nil, which is no filter on that field. Declare an argument again in the do block to give it another type (a `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for `flags`), a default or `allow_nil?`; it replaces the generated one.
+except `returns`, `constraints` and `run`. It adds an argument for each filter field, with TigerBeetle's name and its type (the types `AshTigerBeetle.Type.Unsigned32` and `AshTigerBeetle.Type.Unsigned64` for the u32 and u64 fields). `limit` is never nil and has no default: TigerBeetle returns nothing without it. `user_data_128`, `user_data_64`, `user_data_32`, `ledger`, `code`, `timestamp_min`, `timestamp_max`, `flags` may be nil, which is no filter on that field. Declare an argument again in the do block to give it another type (an `Ash.Type.NewType` of the base type, or an `Ash.Type.Enum` for `flags`), a default or `allow_nil?`; it replaces the generated one.
 
 
 ### Nested DSLs

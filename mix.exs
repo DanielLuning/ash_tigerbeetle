@@ -50,8 +50,8 @@ defmodule AshTigerBeetle.MixProject do
          search_data: Spark.Docs.search_data_for(AshTigerBeetle.Resource)}
       ],
       groups_for_extras: [
-        Reference: ~r{documentation/dsls/},
-        Guides: ~r{documentation/[^/]+\.md}
+        Guides: ~r{documentation/[^/]+\.md},
+        Reference: ~r{documentation/dsls/}
       ]
     ]
   end
