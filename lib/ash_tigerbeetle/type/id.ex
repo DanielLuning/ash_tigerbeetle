@@ -88,6 +88,14 @@ defmodule AshTigerBeetle.Type.ID do
   @impl true
   def dump_to_embedded(value, constraints), do: cast_input(value, constraints)
 
+  # A keyset of a page sorted by the id holds the embedded form, and the client sends it
+  # back. Only that form is accepted here: the string of 36 characters, not an integer.
+  @impl true
+  def cast_from_untrusted_embedded(value, _) when is_binary(value) and byte_size(value) == 36,
+    do: parse(value)
+
+  def cast_from_untrusted_embedded(_, _), do: :error
+
   # The wire forms, as plain functions: AshJsonApi and AshGraphql call them by name, and the
   # type needs neither package. An id is a string in both APIs, because a u128 is more than
   # a JSON number can hold. The schema is the same for a read and a write: a request that

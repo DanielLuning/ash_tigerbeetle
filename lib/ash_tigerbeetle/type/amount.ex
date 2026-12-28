@@ -120,6 +120,14 @@ defmodule AshTigerBeetle.Type.Amount do
   @impl true
   def cast_from_embedded(value, constraints), do: cast_input(value, constraints)
 
+  # A keyset of a page sorted by an amount holds the embedded form, and the client sends it
+  # back. Only that form is accepted here: a string of decimal digits, checked as input is.
+  @impl true
+  def cast_from_untrusted_embedded(value, constraints) when is_binary(value),
+    do: cast_input(value, constraints)
+
+  def cast_from_untrusted_embedded(_, _), do: :error
+
   @impl true
   def dump_to_native(nil, _), do: {:ok, nil}
 
