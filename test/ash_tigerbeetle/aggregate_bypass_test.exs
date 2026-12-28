@@ -60,6 +60,92 @@ defmodule AshTigerBeetle.AggregateBypassTest do
     end
   end
 
+  defmodule Link do
+    @moduledoc false
+    # The join rows of `Region.linked`.
+    use Ash.Resource, domain: ContextDomain, data_layer: Ash.DataLayer.Ets
+
+    attributes do
+      uuid_primary_key :id
+      attribute :region_id, :uuid, public?: true
+      attribute :wallet_id, AshTigerBeetle.Type.ID, public?: true
+    end
+
+    actions do
+      defaults [:read, create: [:region_id, :wallet_id]]
+    end
+  end
+
+  defmodule Zone do
+    @moduledoc false
+    use Ash.Resource, domain: ContextDomain, data_layer: Ash.DataLayer.Ets
+
+    attributes do
+      uuid_primary_key :id
+      attribute :region_id, :uuid, public?: true
+      attribute :ledger, :integer, public?: true
+    end
+
+    relationships do
+      has_many :wallets, TenantWallet,
+        source_attribute: :ledger,
+        destination_attribute: :ledger,
+        domain: AshTigerBeetle.Test.Ledger
+    end
+
+    actions do
+      defaults [:read, create: [:region_id, :ledger]]
+    end
+  end
+
+  defmodule Region do
+    @moduledoc false
+    # A resource with no multitenancy over the wallets of every tenant: by a foreign key, by
+    # two steps, and through a join resource. Each pair is the aggregate without and with
+    # the bypass.
+    use Ash.Resource,
+      domain: ContextDomain,
+      data_layer: Ash.DataLayer.Ets,
+      extensions: [AshTigerBeetle.Resource]
+
+    attributes do
+      uuid_primary_key :id
+      attribute :ledger, :integer, public?: true
+    end
+
+    relationships do
+      has_many :wallets, TenantWallet,
+        source_attribute: :ledger,
+        destination_attribute: :ledger,
+        domain: AshTigerBeetle.Test.Ledger
+
+      has_many :zones, Zone, destination_attribute: :region_id, domain: ContextDomain
+
+      many_to_many :linked, TenantWallet,
+        through: Link,
+        source_attribute_on_join_resource: :region_id,
+        destination_attribute_on_join_resource: :wallet_id,
+        domain: AshTigerBeetle.Test.Ledger
+    end
+
+    aggregates do
+      for {name, path} <- [key: :wallets, steps: [:zones, :wallets], join: :linked] do
+        tigerbeetle_sum :"#{name}_tenant", path, :credits_posted,
+          type: AshTigerBeetle.Type.Amount,
+          default: 0
+
+        tigerbeetle_sum :"#{name}_all", path, :credits_posted,
+          type: AshTigerBeetle.Type.Amount,
+          default: 0,
+          multitenancy: :bypass
+      end
+    end
+
+    actions do
+      defaults [:read, create: [:ledger]]
+    end
+  end
+
   setup do
     acme_ledger = fresh_ledger()
     globex_ledger = fresh_ledger()
@@ -69,7 +155,7 @@ defmodule AshTigerBeetle.AggregateBypassTest do
 
     # Each tenant owns its own ledger only, so a check of an Account of the other tenant
     # refuses.
-    %{acme: acme, globex: globex}
+    %{acme: acme, globex: globex, acme_ledger: acme_ledger, globex_ledger: globex_ledger}
   end
 
   defp wallet!(tenant, ledger, deposit) do
@@ -107,6 +193,60 @@ defmodule AshTigerBeetle.AggregateBypassTest do
     test "gives the same values when each is loaded alone", ctx do
       assert %{all_credits: 12} = Ash.load!(ctx.acme, :all_credits, tenant: "acme")
       assert %{tenant_credits: 5} = Ash.load!(ctx.acme, :tenant_credits, tenant: "acme")
+    end
+
+    test "reads every tenant by a foreign key, by two steps and through a join resource" do
+      # Two wallets of two tenants on one ledger, both linked to the region.
+      ledger = fresh_ledger()
+      TenantLedgers.allow("acme", [ledger])
+      TenantLedgers.allow("globex", [ledger])
+      wallets = [wallet!("acme", ledger, 5), wallet!("globex", ledger, 7)]
+
+      region = Region |> Ash.Changeset.for_create(:create, %{ledger: ledger}) |> Ash.create!()
+
+      Zone
+      |> Ash.Changeset.for_create(:create, %{region_id: region.id, ledger: ledger})
+      |> Ash.create!()
+
+      for wallet <- wallets do
+        Link
+        |> Ash.Changeset.for_create(:create, %{region_id: region.id, wallet_id: wallet.id})
+        |> Ash.create!()
+      end
+
+      names =
+        for name <- [:key, :steps, :join], suffix <- [:tenant, :all], do: :"#{name}_#{suffix}"
+
+      assert region |> Ash.load!(names, tenant: "acme") |> Map.take(names) ==
+               %{
+                 key_tenant: 5,
+                 key_all: 12,
+                 steps_tenant: 5,
+                 steps_all: 12,
+                 join_tenant: 5,
+                 join_all: 12
+               }
+    end
+
+    # The load of its own of a bypass aggregate gives each parent row its value, in the order
+    # of the rows. Ash's `:bypass` scopes the loads to the tenant of the caller, and
+    # `:bypass_all` scopes no load, so the aggregate without the option reads every tenant too.
+    test "gives each parent row of a read of every tenant its value", ctx do
+      TenantLedgers.allow("acme", [ctx.acme_ledger, ctx.globex_ledger])
+
+      for {action, tenant_credits} <- [every_tenant: 5, every_tenant_all: 12] do
+        rows =
+          TenantWallet
+          |> Ash.Query.for_read(action, %{}, tenant: "acme")
+          |> Ash.Query.load([:all_credits, :tenant_credits])
+          |> Ash.read!()
+
+        assert rows |> Enum.map(&{&1.id, &1.tenant_credits, &1.all_credits}) |> Enum.sort() ==
+                 Enum.sort([
+                   {ctx.acme.id, tenant_credits, 12},
+                   {ctx.globex.id, tenant_credits, 12}
+                 ])
+      end
     end
 
     test "is refused when a resource on the path has the :context strategy" do
