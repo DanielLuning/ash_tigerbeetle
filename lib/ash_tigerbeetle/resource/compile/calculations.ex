@@ -97,6 +97,7 @@ defmodule AshTigerBeetle.Resource.Compile.Calculations do
                default: aggregate.default,
                read_action: aggregate.read_action,
                authorize?: aggregate.authorize?,
+               multitenancy: aggregate.multitenancy,
                join_filters: Values.join_filters(aggregate.join_filters)}
           ],
           &is_nil(elem(&1, 1))

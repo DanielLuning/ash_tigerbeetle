@@ -11,7 +11,8 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
   # every related row into memory: the cost grows with the number of related rows.
   #
   # Options: :name, :kind, :relationship_path, :field, :filter, :sort, :uniq?, :include_nil?,
-  # :default, :read_action, :authorize?, :join_filters (a list of {path, filter}).
+  # :default, :read_action, :authorize?, :multitenancy, :join_filters (a list of
+  # {path, filter}).
   #
   # Rows that Ash did not load. Two aggregates of one record that go through the same first
   # relationship step can have their loads merged by Ash, and the merge can drop the nested
@@ -37,6 +38,7 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
 
   use Ash.Resource.Calculation
 
+  alias Ash.Error.Query.InvalidQuery
   alias Ash.Filter.Runtime
   alias Ash.Resource.Info
   alias AshTigerBeetle.Resource.Values
@@ -44,10 +46,17 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
   @impl true
   def init(opts), do: {:ok, opts}
 
+  # An aggregate with `multitenancy :bypass` asks for no load: Ash merges the loads of one
+  # relationship into one, so the rows of every tenant would reach an aggregate of the same
+  # relationship without the option, or the reverse. `complete/5` loads its rows instead.
   @impl true
   def load(_query, opts, context) do
-    [first | _] = path = opts[:relationship_path]
-    [{first, related_query(opts[:resource], path, [], opts, context)}]
+    if opts[:multitenancy] == :bypass do
+      []
+    else
+      [first | _] = path = opts[:relationship_path]
+      [{first, related_query(opts[:resource], path, [], opts, context)}]
+    end
   end
 
   # The query for the rows at the end of `prefix ++ [name]`, with the loads that the join
@@ -66,6 +75,7 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
       else
         Ash.Query.new(destination)
       end
+      |> bypass(opts)
 
     join_filter = join_filter(opts, step)
 
@@ -88,6 +98,15 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
       [next | _] ->
         Ash.Query.load(query, [{next, related_query(destination, rest, step, opts, context)}])
     end
+  end
+
+  # `multitenancy :bypass` reads the related rows of every tenant, as Ash does for its own
+  # aggregate: the query keeps the tenant, and the shared context tells the read (and each
+  # nested read) to add no tenant filter.
+  defp bypass(query, opts) do
+    if opts[:multitenancy] == :bypass,
+      do: Ash.Query.set_context(query, %{shared: %{private: %{multitenancy: :bypass_all}}}),
+      else: query
   end
 
   # A dependency query can select only some attributes, so each attribute that the
@@ -181,8 +200,38 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
       hidden: %Ash.ForbiddenField{field: opts[:name], type: :calculation}
     }
 
-    with {:ok, records} <- complete(records, opts, context, read_names, join_names) do
+    with :ok <- bypass_strategies(opts),
+         {:ok, records} <- complete(records, opts, context, read_names, join_names) do
       map_ok(records, &record_value(&1, walk))
+    end
+  end
+
+  # Ash refuses `multitenancy :bypass` on its own aggregate when the resource, or a resource
+  # on the path, has the `:context` strategy: the tenant of such a resource is a schema, and
+  # one read cannot reach the rows of every schema. The same refusal, with Ash's error.
+  defp bypass_strategies(opts) do
+    if opts[:multitenancy] == :bypass,
+      do: bypass_strategies(opts[:resource], opts[:relationship_path], nil, opts[:name]),
+      else: :ok
+  end
+
+  defp bypass_strategies(resource, path, relationship, name) do
+    if Info.multitenancy_strategy(resource) == :context do
+      location = relationship && " in relationship `#{relationship}`"
+
+      {:error,
+       InvalidQuery.exception(
+         field: name,
+         message:
+           "Aggregate `#{name}` uses `multitenancy: :bypass` but resource " <>
+             "`#{inspect(resource)}`#{location} uses `:context` multitenancy strategy. " <>
+             "Multitenancy bypass only supports `:attribute` strategy."
+       )}
+    else
+      case path do
+        [] -> :ok
+        [next | rest] -> bypass_strategies(Info.related(resource, [next]), rest, next, name)
+      end
     end
   end
 
@@ -229,12 +278,18 @@ defmodule AshTigerBeetle.Calculations.Aggregate do
   # The records, with the related rows loaded for each of them. A record that lacks rows that
   # the aggregate needs gets them from a load of its own, with the actor, the tenant and the
   # authorisation of this calculation (the query is the one `load/3` gives). Records that are
-  # complete stay as they are, so the usual case costs one walk over the rows.
+  # complete stay as they are, so the usual case costs one walk over the rows. With
+  # `multitenancy :bypass` every record gets the load of its own: the rows that it holds are
+  # those of another load (`load/3`).
   defp complete(records, opts, context, read_names, join_names) do
     resource = opts[:resource]
     path = opts[:relationship_path]
     check = &loaded?(&1, resource, path, [], read_names, join_names)
-    flags = Enum.map(records, check)
+
+    flags =
+      if opts[:multitenancy] == :bypass,
+        do: Enum.map(records, fn _record -> false end),
+        else: Enum.map(records, check)
 
     if Enum.all?(flags) do
       {:ok, records}

@@ -117,3 +117,29 @@ so it cannot allow a read of a shared ledger and refuse a write. A third argumen
 function which one it is can be added later with no break. The repair load of a `tigerbeetle_*`
 aggregate gets the tenant of the read, and the function of the related resource sees it.
 
+
+## Update 2026-12-28: a read of every tenant
+
+A `tigerbeetle_*` aggregate takes `multitenancy :bypass` from Ash's aggregate, and the extension
+now does what Ash does: the aggregate reads the related rows of every tenant. Those rows point to
+Accounts on the ledgers of other tenants. The Account calculation of the related resource runs
+with the tenant of the query, so the function refused the whole read, and the function cannot see
+that the read is a bypass.
+
+- **The Account calculation does not call the function in a read that Ash marks as
+  `:bypass_all`.** Ash sets the mark for an aggregate with `multitenancy :bypass` and for a read
+  action with `multitenancy :bypass_all`. Such a read has no tenant to check against. The
+  developer declares the bypass in the code, and the policies decide who may make the read, as
+  for any `:bypass` or global action.
+- **A read action with `multitenancy :bypass` keeps the check.** Ash sets no mark for it: it does
+  not filter the rows of the action by the tenant, and the loads keep the tenant. The function
+  gets the tenant of the caller, as before.
+- **Considered options.** Keep the check with the tenant of the query: rejected, because a bypass
+  aggregate over Accounts then works only if the function allows every ledger for one tenant, so
+  the two features do not work together. Call the function once for each tenant of the rows, with
+  the value of the tenant attribute: not chosen. It needs more code, and the function would get the
+  attribute value, not the tenant as a caller gives it (a struct that implements `Ash.ToTenant`
+  stays a struct only for the caller).
+
+Consequence: a read that Ash marks as `:bypass_all` reads the Accounts of every tenant, and only
+the policies protect them.

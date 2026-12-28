@@ -21,8 +21,23 @@ defmodule AshTigerBeetle.Test.Ledger.TenantLedgers do
         :not_ok
 
       _other ->
-        check_ledgers(Process.get({__MODULE__, tenant}), tenant, pairs)
+        check_ledgers(ledgers(tenant), tenant, pairs)
     end
+  end
+
+  # Ash can run a load in a task of the test process (two calculations of one read run in
+  # parallel), so the ledgers are looked up in the callers too.
+  defp ledgers(tenant) do
+    Enum.find_value([self() | Process.get(:"$callers", [])], fn pid ->
+      case Process.info(pid, :dictionary) do
+        {:dictionary, dictionary} -> List.keyfind(dictionary, {__MODULE__, tenant}, 0)
+        nil -> nil
+      end
+      |> case do
+        {_key, ledgers} -> ledgers
+        nil -> nil
+      end
+    end)
   end
 
   defp check_ledgers(nil, tenant, _pairs),
