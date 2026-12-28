@@ -118,11 +118,23 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
     meta = AshTigerBeetle.Telemetry.meta(resource, nil, :calculation)
 
     AshTigerBeetle.Telemetry.action_span(meta, context.tracer, fn ->
-      accounts(records, opts, resource, context.tenant)
+      accounts(records, opts, resource, context.tenant, bypass_all?(context))
     end)
   end
 
-  defp accounts(records, opts, resource, tenant) do
+  # Ash marks a read that reads every tenant with `:bypass_all`: an aggregate with
+  # `multitenancy :bypass` (in the private context) and a read action with
+  # `multitenancy :bypass_all` (in the context). Such a read has no tenant to check
+  # against, so the tenant check does not run, and the policies decide who may make it.
+  defp bypass_all?(context) do
+    case context.source_context do
+      %{private: %{multitenancy: :bypass_all}} -> true
+      %{multitenancy: :bypass_all} -> true
+      _other -> false
+    end
+  end
+
+  defp accounts(records, opts, resource, tenant, bypass_all?) do
     # Keyed by the 16-byte form, so two spellings of one id are one Account.
     wires = Enum.map(records, &wire(Map.get(&1, opts[:account_id])))
     wanted = wires |> Enum.reject(&is_nil/1) |> Enum.uniq()
@@ -130,7 +142,7 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
     # The tenant check of the resource that holds the calculation runs on the raw Accounts,
     # once for each run of the calculation: every record of the read, in one call.
     with {:ok, raw} <- lookup(wanted),
-         :ok <- AshTigerBeetle.Tenant.check_records(resource, tenant, :account, raw) do
+         :ok <- check(bypass_all?, resource, tenant, raw) do
       accounts = Map.new(raw, &{&1.id, Read.account(&1)})
 
       case Enum.reject(wanted, &Map.has_key?(accounts, &1)) do
@@ -146,6 +158,11 @@ defmodule AshTigerBeetle.Calculations.LookupAccount do
       end
     end
   end
+
+  defp check(true, _resource, _tenant, _raw), do: :ok
+
+  defp check(false, resource, tenant, raw),
+    do: AshTigerBeetle.Tenant.check_records(resource, tenant, :account, raw)
 
   defp wire(nil), do: nil
   defp wire(id), do: ID.to_wire(id)

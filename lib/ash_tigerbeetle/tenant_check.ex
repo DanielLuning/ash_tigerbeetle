@@ -82,6 +82,12 @@ defmodule AshTigerBeetle.TenantCheck do
   or `{:ok, []}` with the option `check_empty: false`, as without a check; both make no read.
   An action with no tenant check sends the same requests as before.
 
+  The Account calculation does not call the function in a read that Ash marks as reading
+  every tenant (`:bypass_all`): a `tigerbeetle_*` aggregate with `multitenancy :bypass`, and
+  a read action with `multitenancy :bypass_all`. Such a read has no tenant to check against,
+  and your policies decide who may make it. A read action with `multitenancy :bypass` keeps
+  the check, with the tenant of the caller. See the guide "Multitenancy".
+
   Every read except `get_account_balances` fetches the records before it checks them: a
   record of another tenant reaches the memory of the process, and the caller gets nothing.
 

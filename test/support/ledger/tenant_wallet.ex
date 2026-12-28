@@ -33,6 +33,24 @@ defmodule AshTigerBeetle.Test.Ledger.TenantWallet do
     attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
   end
 
+  relationships do
+    # Every row of the table. A read of a related resource adds the tenant filter, so the
+    # rows are those of the tenant of the query, unless an aggregate bypasses the tenant.
+    has_many :all_wallets, __MODULE__, no_attributes?: true
+  end
+
+  aggregates do
+    # The credits of the rows of the tenant, and of the rows of every tenant.
+    tigerbeetle_sum :tenant_credits, :all_wallets, :credits_posted,
+      type: AshTigerBeetle.Type.Amount,
+      default: 0
+
+    tigerbeetle_sum :all_credits, :all_wallets, :credits_posted,
+      type: AshTigerBeetle.Type.Amount,
+      default: 0,
+      multitenancy: :bypass
+  end
+
   calculations do
     # The Account of the row, read from TigerBeetle: the tenant check runs on what it reads.
     calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id),
@@ -46,6 +64,16 @@ defmodule AshTigerBeetle.Test.Ledger.TenantWallet do
 
   actions do
     defaults [:read]
+
+    # Ash reads every tenant, also in the reads of the loads: the tenant check does not run.
+    read :every_tenant_all do
+      multitenancy :bypass_all
+    end
+
+    # Ash reads every tenant for the rows only: the tenant check runs.
+    read :every_tenant do
+      multitenancy :bypass
+    end
 
     # The read actions, in their short form: the tenant check runs on what each one reads.
     tigerbeetle_lookup_accounts :lookup_accounts

@@ -112,7 +112,8 @@ no row.
   call. The formulas over it follow it. A `tigerbeetle_*` aggregate reads the Accounts through the
   Account calculation of the related resource, so it follows the function of the **related**
   resource, not the function of the resource that holds the aggregate. A resource with no function
-  is not checked, whatever its parent declares.
+  is not checked, whatever its parent declares. A read of every tenant does not call it (see "A
+  read of every tenant").
 * `get_account_balances`: the result of TigerBeetle has no ledger, so with a function the action
   looks the Account up first and calls the function with the Account. It reads the balances only
   if the function allows. That is one more request for a call that finds balances, and for an
@@ -149,6 +150,37 @@ function above does: `Map.get(@ledgers, nil, [])` is `[]`, so every pair is outs
 that allows a global call allows `nil` on purpose. An action with `multitenancy :bypass` behaves
 the same way: the function gets `nil` when the caller gives no tenant, and the tenant when the
 caller gives one, although Ash does not scope the row.
+
+## A read of every tenant
+
+A `tigerbeetle_*` aggregate takes the option `multitenancy :bypass`, as an aggregate of Ash does.
+With it, the aggregate reads the related rows of every tenant, not only the rows of the tenant of
+the query:
+
+```elixir
+aggregates do
+  # The credits of the wallets of every tenant.
+  tigerbeetle_sum :all_credits, :wallets, :credits_posted,
+    type: AshTigerBeetle.Type.Amount,
+    default: 0,
+    multitenancy: :bypass
+end
+```
+
+Those rows point to Accounts on the ledgers of other tenants. Ash marks such a read as reading
+every tenant (`:bypass_all`), and the Account calculation **does not call your function** in it:
+there is no tenant to check against. Ash sets the same mark for a read action with
+`multitenancy :bypass_all`, so its Account calculation does not call your function either. A read
+action with `multitenancy :bypass` keeps the check: Ash reads the rows of every tenant, the loads
+keep the tenant of the caller, and your function gets that tenant.
+
+You declare a bypass in your code, so decide in your policies who may load such an aggregate or
+call such an action. The tenant check does not protect it.
+
+Ash refuses `multitenancy :bypass` on an aggregate when the resource, or a resource on the
+relationship path, has the `:context` strategy: the tenant of such a resource is a schema, and
+one read cannot reach every schema. The extension gives the same error
+(`Ash.Error.Query.InvalidQuery`) when the aggregate is loaded.
 
 ## A post or a void with ledger 0 or code 0
 
