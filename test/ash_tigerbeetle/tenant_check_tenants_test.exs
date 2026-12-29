@@ -1,11 +1,13 @@
 defmodule AshTigerBeetle.TenantCheckTenantsTest do
   # The tenant that the tenant check gets, in the forms that only a probe held: a struct that
   # implements `Ash.ToTenant` stays the struct on every path, the `:context` strategy gives the
-  # tenant that the caller gave, and a create with Ash's `multitenancy :bypass` gives `nil` with
+  # tenant that the caller gave (on ETS and on Postgres, where the row goes to the tenant's
+  # schema), and a create with Ash's `multitenancy :bypass` gives `nil` with
   # no tenant and the tenant when the caller gives one (Ash does not scope the row).
   use AshTigerBeetle.Test.DataCase, async: true
 
   alias AshTigerBeetle.Test.Ledger.{TenantLedgers, TenantWallet}
+  alias AshTigerBeetle.Test.Repo
 
   defmodule Org do
     @moduledoc false
@@ -47,6 +49,56 @@ defmodule AshTigerBeetle.TenantCheckTenantsTest do
     actions do
       defaults [:read]
       tigerbeetle_lookup_accounts :lookup_accounts
+    end
+  end
+
+  # The :context strategy on Postgres: each tenant is a schema. The test creates the schema in
+  # its sandbox transaction.
+  defmodule SchemaWallet do
+    @moduledoc false
+    use Ash.Resource,
+      domain: Domain,
+      data_layer: AshPostgres.DataLayer,
+      extensions: [AshTigerBeetle.Resource]
+
+    postgres do
+      table "wallets"
+      repo AshTigerBeetle.Test.Repo
+    end
+
+    tigerbeetle do
+      tenant_check TenantLedgers
+    end
+
+    multitenancy do
+      strategy :context
+    end
+
+    attributes do
+      tigerbeetle_id :id, primary_key?: true
+      tigerbeetle_id :account_id
+      attribute :ledger, :integer, allow_nil?: false, public?: true
+      attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
+      attribute :closed, :boolean, allow_nil?: false, default: false, public?: true
+    end
+
+    calculations do
+      calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id),
+        public?: true
+    end
+
+    actions do
+      defaults [:read]
+
+      create :open do
+        accept [:ledger, :deposit]
+
+        change create_accounts(
+                 accounts: [
+                   [id: {:attribute, :account_id}, ledger: {:attribute, :ledger}, code: 10]
+                 ]
+               )
+      end
     end
   end
 
@@ -145,6 +197,44 @@ defmodule AshTigerBeetle.TenantCheckTenantsTest do
 
       assert next_check() == tenant
     end
+  end
+
+  test "the :context strategy on Postgres gives the tenant that the caller gave" do
+    [schema, other] =
+      for _ <- 1..2 do
+        name = "org_#{System.unique_integer([:positive])}"
+        Repo.query!(~s(CREATE SCHEMA "#{name}"))
+        Repo.query!(~s[CREATE TABLE "#{name}".wallets (LIKE public.wallets INCLUDING ALL)])
+        name
+      end
+
+    ledger = fresh_ledger()
+
+    for tenant <- [schema, %Org{name: schema}] do
+      TenantLedgers.allow(tenant, [ledger])
+
+      assert {:ok, wallet} =
+               SchemaWallet
+               |> Ash.Changeset.for_create(:open, %{ledger: ledger, deposit: 1}, tenant: tenant)
+               |> Ash.create()
+
+      assert next_check() == tenant
+
+      assert %{account: %AshTigerBeetle.Account{}} =
+               Ash.load!(wallet, :account, tenant: tenant)
+
+      assert next_check() == tenant
+
+      assert {:error, %Ash.Error.Forbidden{}} =
+               SchemaWallet
+               |> Ash.Changeset.for_create(:open, %{ledger: ledger, deposit: 1}, tenant: other)
+               |> Ash.create()
+
+      assert next_check() == other
+    end
+
+    assert %{rows: [[2]]} =
+             Repo.query!(~s[SELECT count(*) FROM "#{schema}".wallets WHERE ledger = $1], [ledger])
   end
 
   test "a create with multitenancy :bypass gives nil with no tenant, and the tenant when given" do

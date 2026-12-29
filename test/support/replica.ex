@@ -52,5 +52,63 @@ defmodule AshTigerBeetle.Test.Replica do
     :ok
   end
 
+  @doc """
+  Starts a replica of the pinned release in TigerBeetle's default configuration (no
+  `--development`), which the dev cluster cannot run. It runs under a port of the calling
+  process. Returns `{address, stop}`: `stop.()` stops the replica and deletes its data.
+  """
+  def start_default! do
+    port = free_port()
+
+    dir =
+      Path.join(
+        System.tmp_dir!(),
+        "ash_tigerbeetle_default_#{System.unique_integer([:positive])}"
+      )
+
+    settings = DevCluster.settings(env: :replica, data_dir: dir, addresses: [port])
+    binary = DevCluster.ensure_binary!(settings)
+    File.mkdir_p!(dir)
+    file = Path.join(dir, "0_0.tigerbeetle")
+
+    {_, 0} =
+      System.cmd(binary, ["format", "--cluster=0", "--replica=0", "--replica-count=1", file],
+        stderr_to_stdout: true
+      )
+
+    replica =
+      Port.open({:spawn_executable, binary}, [
+        :binary,
+        :stderr_to_stdout,
+        args: ["start", "--addresses=127.0.0.1:#{port}", file]
+      ])
+
+    {:os_pid, os_pid} = Port.info(replica, :os_pid)
+
+    stop = fn ->
+      System.cmd("kill", ["#{os_pid}"])
+      File.rm_rf!(dir)
+      :ok
+    end
+
+    wait_until_open!(port, stop, 300)
+    {"127.0.0.1:#{port}", stop}
+  end
+
+  defp wait_until_open!(port, stop, tries) do
+    case :gen_tcp.connect({127, 0, 0, 1}, port, [], 100) do
+      {:ok, socket} ->
+        :gen_tcp.close(socket)
+
+      {:error, _} when tries > 0 ->
+        Process.sleep(100)
+        wait_until_open!(port, stop, tries - 1)
+
+      {:error, reason} ->
+        stop.()
+        raise "the default replica did not open port #{port}: #{inspect(reason)}"
+    end
+  end
+
   def address(settings), do: "127.0.0.1:#{settings.port}"
 end

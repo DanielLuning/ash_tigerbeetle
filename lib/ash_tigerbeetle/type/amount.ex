@@ -23,11 +23,14 @@ defmodule AshTigerBeetle.Type.Amount do
   The check raises its error with the `ash_raise_error` function, which AshPostgres installs
   only when the repo lists `"ash-functions"` in `installed_extensions/0` (AshPostgres's
   installer adds it, and AshPostgres warns at compile time when it is missing). Without the
-  function, every atomic update of the attribute fails, also one in range: Postgres reports
-  `ash_raise_error` as an undefined function (`Ash.Error.Unknown`). In that case set the
-  constraint `atomic_range_check?: false` on the attribute; then a result out of
-  range is written and fails only when Ash reads it back (`Ash.Error.Unknown`). An integer
-  literal is checked in Elixir either way.
+  function, every atomic update that writes an expression to the attribute fails, also one
+  in range. When the repo does not list `"ash-functions"`, Ash refuses the expression before
+  any SQL (`Ash.Error.Invalid`: the data layer "does not support the function"). When the
+  repo lists it but the database has no such function, Postgres reports `ash_raise_error`
+  as an undefined function (`Ash.Error.Unknown`). In both cases set the constraint
+  `atomic_range_check?: false` on the attribute; then a result out of range is written and
+  fails only when Ash reads it back (`Ash.Error.Unknown`). An integer literal is checked in
+  Elixir either way.
 
   Ash skips the check for an expression given as `{:atomic, expr}`, which includes
   `atomic_update/3` with `cast_atomic?: false`, and nothing in Ash checks a write outside

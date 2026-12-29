@@ -228,16 +228,24 @@ defmodule AshTigerBeetle.Calculations.AggregateTest do
     end
 
     # A limit that the guide states: such an aggregate runs as SQL, and the database does
-    # not have the value. The declarations are the only form that runs in memory.
+    # not have the value. The declarations are the only form that runs in memory. The data
+    # layer asks the calculation for an SQL expression while it builds the query, and the
+    # extension's calculations have none, so the error comes before any SQL is sent.
     test "an aggregate that a query adds at run time over a value from TigerBeetle fails" do
-      assert {:error, %Ash.Error.Unknown{}} = Ash.sum(Wallet, :credits_posted)
-      assert {:error, %Ash.Error.Unknown{}} = Ash.sum(Holder, :tb_sum)
+      assert {:error, %Ash.Error.Unknown{} = error} = Ash.sum(Wallet, :credits_posted)
+      assert Exception.message(error) =~ "LookupAccount.expression/2 is undefined"
 
-      assert_raise Ash.Error.Unknown, fn ->
-        Holder
-        |> Ash.Query.aggregate(:total, :sum, :wallets, field: :credits_posted)
-        |> Ash.read()
-      end
+      assert {:error, %Ash.Error.Unknown{} = error} = Ash.sum(Holder, :tb_sum)
+      assert Exception.message(error) =~ "Aggregate.expression/2 is undefined"
+
+      error =
+        assert_raise Ash.Error.Unknown, fn ->
+          Holder
+          |> Ash.Query.aggregate(:total, :sum, :wallets, field: :credits_posted)
+          |> Ash.read()
+        end
+
+      assert Exception.message(error) =~ "LookupAccount.expression/2 is undefined"
     end
   end
 

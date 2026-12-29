@@ -86,3 +86,29 @@ calls a service in `after_action`. This decision takes the `after_action` form o
 only a call inside the transaction lets a refusal of TigerBeetle roll back the row, and the
 cost is the open transaction above. The guide `documentation/creating-events.md` names the
 advice, the reason, and the forms that change the cost or the gap.
+
+## Update 2026-12-29: what is left of "a step after the Transfer change"
+
+ADR 0019 states the rule that these gaps break: a row action leaves no hidden partial state.
+The compile step now refuses a change of the action after the Transfer change
+(also an `emit` in its default phase `:after_action`), and it warns for a resource-level change
+that runs after the Transfer change of an action. So the second trigger of 2026-11-28 is
+refused or warned about when it is a declared change. What is left are the `after_action` hooks
+that are added at run time, which no compile check can see. A probe on Ash 3.43.1 (create
+actions) gave the order, and a test holds it:
+
+- Before the Transfer request, and safe: a hook that an earlier change adds in `change/3`, and a
+  hook that the caller adds with `prepend?: true`.
+- After the Transfer request: a hook that a `before_action` hook adds (Ash runs the
+  `before_action` hooks after all changes), a hook that the caller adds with
+  `Ash.Changeset.after_action/2` after `for_create`, and a `dynamic?: true` emit from such a
+  hook. When it fails, the row rolls back and the Transfer stays.
+
+The guide `documentation/creating-events.md` names these hooks and the two safe forms. A check
+at run time is possible in principle: when the Transfer change's hook runs, the list of
+`after_action` hooks is final. It is not built, because the hooks that Ash adds itself could
+give false refusals; it is left for research before the first release.
+
+`manage_relationship` without `bulk?: true` is the first trigger, several creates in one outer
+transaction: it creates each related record with its own create inside the parent's
+transaction (ADR 0008).

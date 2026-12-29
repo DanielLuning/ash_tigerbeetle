@@ -42,6 +42,11 @@ The rule is checked as early as the flags are known:
 - in the `after_action` hook, before the request, for every case: flags from an attribute or a
   function are known only there.
 
+Not checked: an `after_action` hook that is added at run time and runs after the Transfer
+change's hook (one that a `before_action` hook adds, or one that the caller adds after
+`for_create`). When it fails, the Transfer stays stored. This is the gap that is left of ADR
+0002; its update of 2026-12-29 gives the order and the safe forms, and a test holds them.
+
 ## Considered Options
 
 - **An unlinked list on a row action, with a result for each Transfer.** Rejected. A row stands

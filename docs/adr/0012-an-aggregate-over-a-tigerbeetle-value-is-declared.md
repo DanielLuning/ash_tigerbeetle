@@ -56,7 +56,9 @@ write the type. The verifier tells the application each time it forgets.
 - No data layer has the value, so a filter or a sort by a declaration is refused with a
   clear error.
 - An aggregate that a query adds at run time (`Ash.Query.aggregate/5`) over a TigerBeetle
-  value still runs as SQL and fails.
+  value still runs as SQL and fails. It fails while the data layer builds the SQL, before any
+  query is sent: the extension's calculations have no SQL expression (on Ash 3.43.1,
+  `Ash.Error.Unknown` that names `expression/2`; a test holds it).
 - An Ash aggregate over a related resource that does not compile gets no warning, because
   the verifier cannot see the field.
 
