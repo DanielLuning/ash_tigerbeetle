@@ -3,6 +3,7 @@ defmodule AshTigerBeetle.DevClusterTest do
 
   alias AshTigerBeetle.DevCluster
   alias AshTigerBeetle.DevCluster.Container
+  alias AshTigerBeetle.DevCluster.Native
   alias AshTigerBeetle.Test.Facts
   alias AshTigerBeetle.Test.Replica
 
@@ -149,7 +150,7 @@ defmodule AshTigerBeetle.DevClusterTest do
     assert settings.runner == :native
     assert settings.container == Container.name(:ash_tigerbeetle, :test, settings.data_dir)
 
-    assert DevCluster.start_args(settings) ==
+    assert Native.start_args(settings) ==
              [
                "start",
                "--addresses=127.0.0.1:#{settings.port}",
@@ -276,7 +277,7 @@ defmodule AshTigerBeetle.DevClusterTest do
     test "a pid file that names another process is not a running replica",
          %{settings: settings} do
       File.mkdir_p!(settings.data_dir)
-      File.write!(DevCluster.pid_file(settings), System.pid())
+      File.write!(Native.pid_file(settings), System.pid())
       assert DevCluster.status(settings) == :stopped
       assert DevCluster.stop!(settings) == :not_running
     end

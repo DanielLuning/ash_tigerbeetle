@@ -2,11 +2,12 @@ defmodule AshTigerBeetle.DevCluster do
   @moduledoc false
   # The single-replica TigerBeetle cluster for development and tests, behind
   # `mix ash_tigerbeetle.start`, `mix ash_tigerbeetle.stop` and `mix ash_tigerbeetle.reset`.
-  # The `:native` runner runs the pinned binary on the host; `:podman` and `:docker` run the
-  # pinned image (`DevCluster.Container`). Every runner uses the same data file, and `start`,
-  # `stop` and `reset` see a replica of either kind, whatever the configured runner is.
+  # The `:native` runner runs the pinned binary on the host (`DevCluster.Native`); `:podman`
+  # and `:docker` run the pinned image (`DevCluster.Container`). Every runner uses the same
+  # data file (`DevCluster.Location`), and `start`, `stop` and `reset` see a replica of either
+  # kind, whatever the configured runner is.
 
-  alias AshTigerBeetle.DevCluster.Container
+  alias AshTigerBeetle.DevCluster.{Container, Location, Native}
 
   @version "0.18.1"
 
@@ -22,8 +23,6 @@ defmodule AshTigerBeetle.DevCluster do
   # Only the test replica: it starts empty at each start, so its data file can live in
   # memory (a RAM disk), where a request does not wait for a disk sync.
   @data_dir_env %{test: "TIGERBEETLE_TEST_DATA_DIR"}
-  @data_file "0_0.tigerbeetle"
-  @ready_timeout_ms 30_000
   @port_release_ms 5_000
 
   @doc "The pinned TigerBeetle version. It must match the tigerbeetlex version in mix.exs."
@@ -262,11 +261,9 @@ defmodule AshTigerBeetle.DevCluster do
   ## Start, stop, reset
 
   @doc false
-  def data_file(%{data_dir: dir}), do: Path.join(dir, @data_file)
+  defdelegate data_file(settings), to: Location
   @doc false
-  def pid_file(%{data_dir: dir}), do: Path.join(dir, "tigerbeetle.pid")
-  @doc false
-  def log_file(%{data_dir: dir}), do: Path.join(dir, "tigerbeetle.log")
+  defdelegate port_open?(settings), to: Location
 
   @doc """
   Starts the replica. With `detach: true` it runs in the background and this function
@@ -282,11 +279,11 @@ defmodule AshTigerBeetle.DevCluster do
     case settings.runner do
       :native ->
         binary = ensure_binary!(settings)
-        format!(settings, fn -> native_format!(settings, binary) end)
+        format!(settings, fn -> Native.format!(settings, binary) end)
 
         if detach?,
-          do: start_detached!(settings, binary),
-          else: start_foreground!(settings, binary)
+          do: Native.start_detached!(settings, binary, &target!/0),
+          else: start_native_foreground!(settings, binary)
 
       engine ->
         Container.executable!(engine)
@@ -295,35 +292,19 @@ defmodule AshTigerBeetle.DevCluster do
 
         if detach?,
           do: Container.start_detached!(settings, engine),
-          else: start_foreground!(settings, Container.foreground(settings, engine))
+          else: run_foreground(settings, Container.foreground(settings, engine))
     end
   end
 
   # Test reformats at each start, so each test run starts empty; dev keeps its data.
   defp format!(settings, run_format) do
     make_data_dir!(settings)
-    file = data_file(settings)
+    file = Location.data_file(settings)
     if settings.env == :test, do: File.rm(file)
 
     unless File.exists?(file) do
       Mix.shell().info("Formatting #{file}")
       run_format.()
-    end
-  end
-
-  defp native_format!(settings, binary) do
-    args = [
-      "format",
-      "--cluster=#{settings.cluster_id}",
-      "--replica=0",
-      "--replica-count=1",
-      "--development",
-      data_file(settings)
-    ]
-
-    case System.cmd(binary, args, stderr_to_stdout: true) do
-      {_, 0} -> :ok
-      {out, code} -> Mix.raise("tigerbeetle format failed (exit #{code}):\n#{out}")
     end
   end
 
@@ -345,57 +326,9 @@ defmodule AshTigerBeetle.DevCluster do
     end
   end
 
-  @doc false
-  def start_args(settings) do
-    [
-      "start",
-      "--addresses=#{settings.host}:#{settings.port}",
-      "--development",
-      data_file(settings)
-    ]
-  end
-
-  defp start_detached!(settings, binary) do
-    log = log_file(settings)
-    script = ~S(nohup "$0" "$@" >>"$LOG" 2>&1 </dev/null & echo $!)
-
-    {out, 0} =
-      System.cmd("sh", ["-c", script, binary | start_args(settings)], env: [{"LOG", log}])
-
-    pid = String.trim(out)
-    File.write!(pid_file(settings), pid)
-    wait_until_ready!(settings, pid)
-
-    Mix.shell().info(
-      "TigerBeetle #{settings.version} runs for MIX_ENV=#{settings.env} on " <>
-        "#{settings.host}:#{settings.port} (pid #{pid}, log #{log})"
-    )
-
-    {:ok, pid}
-  end
-
-  # The BEAM starts a port program in its own process group, so Ctrl+C in the terminal
-  # does not reach TigerBeetle. The wrapper watches its stdin, which the BEAM holds open:
-  # when the BEAM exits (Ctrl+C twice, or `a` in the BREAK menu), stdin closes and the
-  # wrapper stops TigerBeetle with SIGTERM. The wrapper also writes TigerBeetle's own pid.
-  # A shell without job control gives a background job /dev/null as stdin, so the watcher
-  # reads the real stdin through fd 3.
-  @foreground_wrapper ~S"""
-  exec 3<&0
-  "$0" "$@" </dev/null & tb=$!
-  echo "$tb" > "$PID_FILE"
-  (cat <&3 >/dev/null; kill -TERM "$tb" 2>/dev/null) >/dev/null 2>&1 & watcher=$!
-  wait "$tb"; status=$?
-  kill "$watcher" 2>/dev/null
-  exit "$status"
-  """
-
-  defp start_foreground!(settings, binary) when is_binary(binary) do
-    pid_file = pid_file(settings)
-
-    program =
-      {System.find_executable("sh"), ["-c", @foreground_wrapper, binary | start_args(settings)],
-       [{~c"PID_FILE", String.to_charlist(pid_file)}]}
+  defp start_native_foreground!(settings, binary) do
+    pid_file = Native.pid_file(settings)
+    program = Native.foreground(settings, binary)
 
     try do
       run_foreground(settings, program)
@@ -403,9 +336,6 @@ defmodule AshTigerBeetle.DevCluster do
       File.rm(pid_file)
     end
   end
-
-  defp start_foreground!(settings, {_executable, _args, _env} = program),
-    do: run_foreground(settings, program)
 
   defp run_foreground(settings, {executable, args, env}) do
     port =
@@ -436,36 +366,6 @@ defmodule AshTigerBeetle.DevCluster do
     end
   end
 
-  defp wait_until_ready!(settings, pid) do
-    deadline = System.monotonic_time(:millisecond) + @ready_timeout_ms
-    wait_until_ready!(settings, pid, deadline)
-  end
-
-  defp wait_until_ready!(settings, pid, deadline) do
-    cond do
-      not ours_alive?(settings, pid) ->
-        File.rm(pid_file(settings))
-        Mix.raise("TigerBeetle stopped during start. Log:\n#{log_tail(settings)}")
-
-      port_open?(settings) ->
-        :ok
-
-      System.monotonic_time(:millisecond) > deadline ->
-        Mix.raise("TigerBeetle did not open #{settings.host}:#{settings.port} in time")
-
-      true ->
-        Process.sleep(100)
-        wait_until_ready!(settings, pid, deadline)
-    end
-  end
-
-  defp log_tail(settings) do
-    case File.read(log_file(settings)) do
-      {:ok, text} -> text |> String.split("\n") |> Enum.take(-20) |> Enum.join("\n")
-      _ -> "(no log)"
-    end
-  end
-
   @doc """
   Stops the replica that `start` started for this environment: a native process by
   SIGTERM, a container with the engine's `stop`. It never stops a process or a container
@@ -476,9 +376,7 @@ defmodule AshTigerBeetle.DevCluster do
 
     case status(settings) do
       {:running, pid} ->
-        {_, 0} = System.cmd("kill", ["-TERM", pid])
-        wait_for_exit(settings, pid, 100)
-        File.rm(pid_file(settings))
+        Native.stop!(settings, pid)
         wait_for_port(settings, System.monotonic_time(:millisecond) + @port_release_ms)
         Mix.shell().info("Stopped TigerBeetle for MIX_ENV=#{settings.env} (pid #{pid})")
         :stopped
@@ -494,24 +392,9 @@ defmodule AshTigerBeetle.DevCluster do
         :stopped
 
       :stopped ->
-        File.rm(pid_file(settings))
+        File.rm(Native.pid_file(settings))
         Mix.shell().info("No TigerBeetle replica runs for MIX_ENV=#{settings.env}")
         :not_running
-    end
-  end
-
-  defp wait_for_exit(_settings, _pid, 0), do: Mix.raise("TigerBeetle did not stop after SIGTERM")
-
-  # Wait until the process is gone, not only until its command changes: while a process
-  # exits, `ps` shows its command in parentheses and its port can still accept connections.
-  defp wait_for_exit(settings, pid, tries) do
-    case System.cmd("ps", ["-p", pid], stderr_to_stdout: true) do
-      {_, 0} ->
-        Process.sleep(100)
-        wait_for_exit(settings, pid, tries - 1)
-
-      _ ->
-        :ok
     end
   end
 
@@ -521,7 +404,7 @@ defmodule AshTigerBeetle.DevCluster do
   # anyway: the process is gone, and a start names the port if it is still held.
   defp wait_for_port(settings, deadline) do
     cond do
-      not port_open?(settings) and port_free?(settings) ->
+      not Location.port_open?(settings) and Location.port_free?(settings) ->
         :ok
 
       System.monotonic_time(:millisecond) > deadline ->
@@ -551,8 +434,8 @@ defmodule AshTigerBeetle.DevCluster do
         """)
 
       :stopped ->
-        File.rm(pid_file(settings))
-        file = data_file(settings)
+        File.rm(Native.pid_file(settings))
+        file = Location.data_file(settings)
 
         case File.rm(file) do
           :ok -> Mix.shell().info("Deleted #{file}; the next start formats a new one")
@@ -570,43 +453,16 @@ defmodule AshTigerBeetle.DevCluster do
   the other kind of runner started.
   """
   def status(settings) do
-    with {:ok, text} <- File.read(pid_file(settings)),
-         pid = String.trim(text),
-         true <- ours_alive?(settings, pid) do
-      {:running, pid}
-    else
-      _ ->
+    case Native.status(settings, &target!/0) do
+      {:running, pid} ->
+        {:running, pid}
+
+      :stopped ->
         case Container.status(settings) do
           {:running, engine} -> {:container, engine}
           :stopped -> :stopped
         end
     end
-  end
-
-  # A pid can be reused, so a live pid alone is not proof: the command must be our binary.
-  defp ours_alive?(settings, pid) do
-    case System.cmd("ps", ["-p", pid, "-o", "command="], stderr_to_stdout: true) do
-      # The dev and test replicas share the binary, so the data file must match too: a
-      # stale pid file of one environment never stops the replica of the other.
-      {command, 0} ->
-        command = String.trim(command)
-
-        our_binary?(settings, command) and String.ends_with?(command, data_file(settings))
-
-      _ ->
-        false
-    end
-  end
-
-  # A replica that an earlier version of the extension started runs the binary of its own
-  # TigerBeetle version, next to ours in the same folder. After a version change it is
-  # still ours: stop must stop it, and reset must not delete its data file under it.
-  defp our_binary?(settings, command) do
-    other_versions =
-      ~r/\A#{Regex.escape(Path.dirname(settings.binary))}\/tigerbeetle-[^\s\/]+-#{Regex.escape(target!())}\s/
-
-    String.starts_with?(command, settings.binary <> " ") or
-      Regex.match?(other_versions, command)
   end
 
   defp refuse_if_running!(settings) do
@@ -629,7 +485,7 @@ defmodule AshTigerBeetle.DevCluster do
   end
 
   defp refuse_if_port_taken!(settings) do
-    if port_open?(settings) or not port_free?(settings) do
+    if Location.port_open?(settings) or not Location.port_free?(settings) do
       hint =
         if settings.port_env,
           do: "Set #{settings.port_env} to a free port to use another one.",
@@ -639,36 +495,6 @@ defmodule AshTigerBeetle.DevCluster do
         "Another process holds #{settings.host}:#{settings.port}, so TigerBeetle cannot start. " <>
           hint
       )
-    end
-  end
-
-  @doc false
-  def port_open?(settings) do
-    case :gen_tcp.connect(String.to_charlist(settings.host), settings.port, [], 500) do
-      {:ok, socket} ->
-        :gen_tcp.close(socket)
-        true
-
-      {:error, _} ->
-        false
-    end
-  end
-
-  # The bind that TigerBeetle does: it sets SO_REUSEADDR, so a socket in TIME_WAIT does not
-  # stop it. A stop leaves one when a client was connected, on Linux and on macOS, because
-  # the replica closes the connection first; that socket holds the port for up to a minute. A live
-  # listener still fails this bind, except a listener on 0.0.0.0 on macOS, which
-  # `port_open?` finds.
-  defp port_free?(settings) do
-    {:ok, ip} = :inet.getaddr(String.to_charlist(settings.host), :inet)
-
-    case :gen_tcp.listen(settings.port, ip: ip, reuseaddr: true) do
-      {:ok, socket} ->
-        :gen_tcp.close(socket)
-        true
-
-      {:error, _} ->
-        false
     end
   end
 end

@@ -26,7 +26,7 @@ defmodule AshTigerBeetle.DevCluster.Container do
   # start or reset can use the file afterwards; it gets `label=disable` too, which Docker
   # accepts.
 
-  alias AshTigerBeetle.DevCluster
+  alias AshTigerBeetle.DevCluster.Location
 
   # The image of the pinned version, by the digest of its index (amd64 and arm64), read
   # from ghcr.io on 2026-12-22. A tag can move; the digest cannot.
@@ -83,7 +83,7 @@ defmodule AshTigerBeetle.DevCluster.Container do
            stderr_to_stdout: true
          ) do
       {out, 0} ->
-        state(String.split(String.trim(out), "|", parts: 2), DevCluster.data_file(settings))
+        state(String.split(String.trim(out), "|", parts: 2), Location.data_file(settings))
 
       _ ->
         :missing
@@ -108,7 +108,7 @@ defmodule AshTigerBeetle.DevCluster.Container do
           "--replica=0",
           "--replica-count=1",
           "--development",
-          "/data/" <> Path.basename(DevCluster.data_file(settings))
+          "/data/" <> Path.basename(Location.data_file(settings))
         ]
 
     case System.cmd(to_string(engine), args, stderr_to_stdout: true) do
@@ -157,7 +157,7 @@ defmodule AshTigerBeetle.DevCluster.Container do
 
   @doc false
   def start_args(settings, engine) do
-    file = DevCluster.data_file(settings)
+    file = Location.data_file(settings)
 
     options(engine) ++
       [
@@ -223,7 +223,7 @@ defmodule AshTigerBeetle.DevCluster.Container do
         remove(settings, engine)
         Mix.raise("TigerBeetle stopped during start. Log:\n#{log}")
 
-      logs(settings, engine) =~ "listening on" and DevCluster.port_open?(settings) ->
+      logs(settings, engine) =~ "listening on" and Location.port_open?(settings) ->
         :ok
 
       System.monotonic_time(:millisecond) > deadline ->
