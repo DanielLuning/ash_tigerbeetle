@@ -3,7 +3,7 @@ defmodule AshTigerBeetle.ClientTest do
 
   alias AshTigerBeetle.Client
   alias AshTigerBeetle.Error
-  alias AshTigerBeetle.Test.TelemetryForward
+  alias AshTigerBeetle.Test.{Facts, TelemetryForward}
   alias TigerBeetlex.{Account, ID}
 
   defp start_client!(opts \\ []) do
@@ -20,7 +20,7 @@ defmodule AshTigerBeetle.ClientTest do
     {:ok, port} = :inet.port(socket)
     name = start_client!(addresses: ["127.0.0.1:#{port}"])
 
-    assert AshTigerBeetle.Test.Facts.reply_within(
+    assert Facts.reply_within(
              fn -> Client.lookup_accounts([ID.generate()], name: name) end,
              2_000
            ) == :no_reply
