@@ -11,7 +11,9 @@ of the server. Decided on 2026-12-14.
   test-only entry the guard is false in every application, also when Mix compiles the protocol
   package first (measured with a scratch library and application). An application without the
   packages does not fetch them, and the CI job `no-optional-deps` checks that the extension
-  compiles without them. The extension calls no function of the packages; the decision record
+  compiles without them. Outside the guarded implementations the extension calls no function of the packages (the
+  AshJsonApi implementation builds `%AshJsonApi.Error{}` and calls
+  `AshJsonApi.Error.class_to_status/1`, inside the guard); the decision record
   on the wire forms of the types still holds for the types.
 - **Five errors, one table.** `Error.CreateTransfer`, `Error.CreateAccount`,
   `Error.AccountNotFound`, `Error.TenantCheck` and `Error.Client` implement the three protocols,

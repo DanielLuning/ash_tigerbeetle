@@ -159,7 +159,9 @@ defmodule AshTigerBeetle.Changes.TracerTest do
     test "a policy that needs the inserted row is refused before any write", ctx do
       # Fact (Ash 3.38.1): Ash.create/2 raises this refusal instead of returning it.
       # It refuses the action, not the actor: the owner is refused too (probe case D2).
-      for actor <- [%{id: ctx.owner}, %{id: Ash.UUID.generate()}] do
+      # Fact (Ash 3.43.1): a missing actor gets the same refusal, also with a filter that
+      # names the actor (a build on Ash 3.38.1 recorded Forbidden.Policy).
+      for actor <- [%{id: ctx.owner}, %{id: Ash.UUID.generate()}, nil] do
         error =
           assert_tigerbeetle_calls([], fn ->
             assert_raise(Ash.Error.Forbidden, fn -> pay(:pay, ctx, actor) end)

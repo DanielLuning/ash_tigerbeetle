@@ -6,6 +6,8 @@ defmodule AshTigerBeetle.AggregateBypassTest do
   # strategy, and so does the extension.
   use AshTigerBeetle.Test.DataCase, async: true
 
+  require Ash.Query
+
   alias AshTigerBeetle.Error.TenantCheck
   alias AshTigerBeetle.Test.Ledger.{TenantLedgers, TenantWallet}
 
@@ -146,6 +148,64 @@ defmodule AshTigerBeetle.AggregateBypassTest do
     end
   end
 
+  defmodule PolicyWallet do
+    @moduledoc false
+    # The rows of `TenantWallet`, with a read policy that hides the rows of the tenant
+    # "hidden": a bypass aggregate reads its rows in a load of its own, with the policies.
+    use Ash.Resource,
+      domain: ContextDomain,
+      data_layer: AshPostgres.DataLayer,
+      extensions: [AshTigerBeetle.Resource],
+      authorizers: [Ash.Policy.Authorizer]
+
+    postgres do
+      table "tenant_wallets"
+      repo AshTigerBeetle.Test.Repo
+    end
+
+    multitenancy do
+      strategy :attribute
+      attribute :org_id
+    end
+
+    attributes do
+      tigerbeetle_id :id, primary_key?: true
+      tigerbeetle_id :account_id
+      attribute :org_id, :string, public?: true
+      attribute :ledger, :integer, allow_nil?: false, public?: true
+      attribute :deposit, AshTigerBeetle.Type.Amount, allow_nil?: false, public?: true
+    end
+
+    relationships do
+      has_many :all_wallets, __MODULE__, no_attributes?: true, domain: ContextDomain
+    end
+
+    aggregates do
+      tigerbeetle_sum :all_credits, :all_wallets, :credits_posted,
+        type: AshTigerBeetle.Type.Amount,
+        default: 0,
+        multitenancy: :bypass
+    end
+
+    calculations do
+      calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_id)
+
+      calculate :credits_posted, AshTigerBeetle.Type.Amount, expr(account[:credits_posted]),
+        filterable?: false,
+        sortable?: false
+    end
+
+    actions do
+      defaults [:read]
+    end
+
+    policies do
+      policy action_type(:read) do
+        authorize_if expr(org_id != "hidden")
+      end
+    end
+  end
+
   setup do
     acme_ledger = fresh_ledger()
     globex_ledger = fresh_ledger()
@@ -249,6 +309,22 @@ defmodule AshTigerBeetle.AggregateBypassTest do
       end
     end
 
+    test "reads with the read policies of the related resource when the read is authorized",
+         ctx do
+      wallet!("hidden", fresh_ledger(), 3)
+
+      load = fn opts ->
+        PolicyWallet
+        |> Ash.Query.filter(id == ^ctx.globex.id)
+        |> Ash.Query.load(:all_credits)
+        |> Ash.read!([tenant: "globex"] ++ opts)
+        |> Enum.map(& &1.all_credits)
+      end
+
+      assert load.(actor: %{id: 1}, authorize?: true) == [12]
+      assert load.(authorize?: false) == [15]
+    end
+
     test "is refused when a resource on the path has the :context strategy" do
       wallet =
         ContextWallet
@@ -282,6 +358,18 @@ defmodule AshTigerBeetle.AggregateBypassTest do
                |> Ash.Query.for_read(:every_tenant, %{}, tenant: "acme")
                |> Ash.Query.load(:credits_posted)
                |> Ash.read()
+    end
+
+    # Ash writes its mark for a calculation with `multitenancy :bypass` into the calculation's
+    # own context, which does not reach the Account calculation: the check still runs.
+    test "runs for an Account calculation declared with multitenancy :bypass", ctx do
+      assert {:error, %Ash.Error.Forbidden{errors: [%TenantCheck{}]}} =
+               Ash.load(ctx.globex, :bypass_account, tenant: "acme")
+
+      TenantLedgers.allow("acme", [])
+
+      assert {:error, %Ash.Error.Forbidden{errors: [%TenantCheck{}]}} =
+               TenantWallet |> Ash.Query.load(:bypass_account) |> Ash.read(tenant: "acme")
     end
 
     test "runs in a read with the tenant, which reads the rows of the tenant only", ctx do

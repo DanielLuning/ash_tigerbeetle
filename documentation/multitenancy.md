@@ -153,7 +153,7 @@ caller gives one, although Ash does not scope the row.
 
 ## A read of every tenant
 
-A `tigerbeetle_*` aggregate takes the option `multitenancy :bypass`, as an aggregate of Ash does.
+A `tigerbeetle_*` aggregate takes the option `multitenancy: :bypass`, as an aggregate of Ash does.
 With it, the aggregate reads the related rows of every tenant, not only the rows of the tenant of
 the query:
 
@@ -175,7 +175,26 @@ action with `multitenancy :bypass` keeps the check: Ash reads the rows of every 
 keep the tenant of the caller, and your function gets that tenant.
 
 You declare a bypass in your code, so decide in your policies who may load such an aggregate or
-call such an action. The tenant check does not protect it.
+call such an action. The tenant check does not protect it. The aggregate reads the related rows
+with the read policies of their resource, and a field policy on the aggregate decides who may
+load it at all. A field policy needs `Ash.Policy.Authorizer` on the resource of the aggregate,
+and that resource then needs a read policy too:
+
+```elixir
+use Ash.Resource,
+  # ...
+  authorizers: [Ash.Policy.Authorizer]
+
+field_policies do
+  field_policy :all_credits do
+    authorize_if actor_attribute_equals(:role, :admin)
+  end
+
+  field_policy :* do
+    authorize_if always()
+  end
+end
+```
 
 Ash refuses `multitenancy :bypass` on an aggregate when the resource, or a resource on the
 relationship path, has the `:context` strategy: the tenant of such a resource is a schema, and

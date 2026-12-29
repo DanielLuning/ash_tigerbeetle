@@ -203,7 +203,10 @@ With a secret, Ash encrypts the keyset, and the client cannot read the values in
 AshJsonApi, AshGraphql and AshPhoenix show an error only when the error implements their
 protocol. Without one, AshJsonApi and AshGraphql answer "something went wrong" with an error id,
 and an AshPhoenix form drops the error. The extension implements the three protocols for its
-errors when the application has the package. It does not call the packages.
+errors when the application has the package: `AshJsonApi.ToJsonApiError`, `AshGraphql.Error`
+and `AshPhoenix.FormData.Error`. The packages call them; you do not. If you build JSON:API
+errors yourself, use `AshJsonApi.Error.to_json_api_errors/4`: it gives the source pointers and
+one error for each input, and `to_json_api_error/1` alone gives neither.
 
 | Error | Code | JSON:API status | Field | `meta` (JSON:API) and `vars` (GraphQL, form) |
 |---|---|---|---|---|
@@ -216,9 +219,10 @@ Some rules for each package and each error:
 
 * **The code is stable**, and a client can match it. Translate the code (the status), not the
   message: the message is for a developer. See "Translating status messages with Gettext".
-* **A status with two inputs gives two errors.** `accounts_must_be_different` names the debit
-  and the credit Account, so JSON:API gives two error objects (one source pointer for each),
-  and a form shows the message on both inputs.
+* **A status with two inputs gives two errors in JSON:API and in a form.**
+  `accounts_must_be_different` names the debit and the credit Account, so JSON:API gives two
+  error objects (one source pointer for each), and a form shows the message on both inputs.
+  AshGraphql gives one error: `fields` names both inputs, and `path` names the first.
 * **A status that no input supplied** (a constant in the change) gives one error with no field:
   JSON:API gives no source pointer, and a form puts it on `:_form`.
 * **The tenant check gives a fixed text**: "the tenant check refused the call". The `reason`
@@ -233,8 +237,8 @@ Some rules for each package and each error:
   errors inside an `invalid` or a `forbidden` error class. `Error.Client` has the class
   `framework`, so a GraphQL client gets "something went wrong" for it. AshJsonApi looks inside
   every class, so a JSON:API client gets the error.
-* **AshGraphql names a field by its Ash name** (`debit_account_id`), as it does for its own
-  errors.
+* **AshGraphql names a field by its Ash name in `fields`** (`debit_account_id`), as it does
+  for its own errors. The `path` has the GraphQL name (`debitAccountId`).
 * **A row action gives one error for a failed chain**, on the event that caused it, with `chain`
   (a row action sends one linked chain). Only a chain that a lookup settles can give several
   errors, one for each event that does not match, in index order.
@@ -247,7 +251,8 @@ Some rules for each package and each error:
   The form then shows no error; `AshPhoenix.Form.raw_errors/1` has it. Use a row action with
   attributes and arguments for a form, or show the raw errors.
 * **The vars of a form:** AshPhoenix turns each value into a string and drops the var `index`
-  (the message has it). The form gets `chain` as text, `"0..1"`.
+  (the message has it). The form gets `chain` as text: `"0..1"` for an event of a linked chain,
+  and `""` for an event that is not linked.
 * `Error.BulkNotSupported` and `Error.DatedWrite` have no protocol: each is a fault of the
   application's code, and a client cannot correct it.
 

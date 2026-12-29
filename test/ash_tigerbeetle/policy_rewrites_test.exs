@@ -34,10 +34,9 @@ defmodule AshTigerBeetle.PolicyRewritesTest do
 
   describe "a policy on the record's own attribute" do
     test "as a filter, it needs the saved row: refused for every actor, with no request", ctx do
-      # The filter does not name the actor, so a missing actor is refused in the same way as
-      # an actor: Ash defers the check to after the insert, and the Transfer change makes it
-      # refuse before any write. (A filter that names the actor, as `:pay` does, gives
-      # `Forbidden.Policy` for a missing actor: the tracer test pins that case.)
+      # A missing actor is refused in the same way as an actor: Ash defers the check to after
+      # the insert, and the Transfer change makes it refuse before any write. (The tracer test
+      # pins the same for a filter that names the actor, as `:pay` does.)
       for actor <- [%{id: Ash.UUID.generate()}, nil] do
         error =
           assert_tigerbeetle_calls([], fn ->

@@ -119,3 +119,15 @@ The message names the listener and the fix, a generic action listener, which run
 `Ash.run_action` and can call the row action with `Ash.create` or `Ash.update`, or send the
 events with a generic create action. When the bulk path is researched, the check is
 decided again.
+
+## Update 2026-12-29: `manage_relationship` probed
+
+The correction of 2026-11-30 was code reading. A probe on Ash 3.43.1 confirmed it, and a test
+holds it. Without `bulk?: true`, `manage_relationship` creates each related record with its own
+create, so each one sends its own request and is not refused. With `bulk?: true`, it uses a bulk
+create: both changes refuse it, and nothing is stored. The line numbers of 2026-11-30 refer to
+Ash 3.38.1; in 3.43.1 the option is declared in `lib/ash/changeset/changeset.ex` and read in
+`can_bulk_create?/2` of `lib/ash/actions/managed_relationships.ex`. The creates of the default
+form share the parent's transaction, so they are the trigger "several creates in one outer
+transaction" of ADR 0002: a test holds that a refusal of a later record leaves the Transfer of
+an earlier one.

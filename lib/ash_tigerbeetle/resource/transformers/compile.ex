@@ -18,8 +18,11 @@ defmodule AshTigerBeetle.Resource.Transformers.Compile do
   alias AshTigerBeetle.Resource.DslState
   alias Spark.Dsl.Transformer
 
+  # Spark asks about every transformer of every extension of the resource. A module whose name
+  # is not an Elixir name (an Erlang module) is not one of Ash's.
   @impl true
-  def after?(module), do: match?(["Ash", "Resource", "Transformers" | _], Module.split(module))
+  def after?(module),
+    do: String.starts_with?(Atom.to_string(module), "Elixir.Ash.Resource.Transformers.")
 
   @impl true
   def transform(dsl) do

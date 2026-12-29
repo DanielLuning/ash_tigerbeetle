@@ -3,9 +3,11 @@ if Code.ensure_loaded?(Igniter) do
     @shortdoc "Installs AshTigerBeetle into an application with Ash and AshPostgres"
 
     @moduledoc """
-    #{@shortdoc}. Run it with Igniter:
+    #{@shortdoc}. Run it with Igniter (the package is not on Hex yet, so name its repository):
 
-        mix igniter.install ash_tigerbeetle
+        mix igniter.install ash_tigerbeetle@github:DanielLuning/ash_tigerbeetle
+
+    Add `--dry-run` to see the changes first.
 
     It changes only the dependencies, the config, the application, the formatter, the
     repo and `test/test_helper.exs`, and it never changes a resource: which resources hold
@@ -50,7 +52,7 @@ if Code.ensure_loaded?(Igniter) do
         schema: [repo: :string, ash_functions: :boolean, yes: :boolean],
         defaults: [ash_functions: true],
         aliases: [r: :repo, y: :yes],
-        example: "mix igniter.install ash_tigerbeetle"
+        example: "mix igniter.install ash_tigerbeetle@github:DanielLuning/ash_tigerbeetle"
       }
     end
 
@@ -264,9 +266,16 @@ if Code.ensure_loaded?(Igniter) do
   end
 else
   defmodule Mix.Tasks.AshTigerbeetle.Install do
-    @shortdoc "Installs AshTigerBeetle. Needs Igniter: mix igniter.install ash_tigerbeetle"
+    @shortdoc "Installs AshTigerBeetle. Needs Igniter"
 
-    @moduledoc @shortdoc
+    @moduledoc """
+    #{@shortdoc}: add igniter to your dependencies, or run
+
+        mix igniter.install ash_tigerbeetle@github:DanielLuning/ash_tigerbeetle
+
+    With Igniter, `mix help ash_tigerbeetle.install` lists the changes and the option
+    `--no-ash-functions`. The README lists the steps by hand.
+    """
 
     use Mix.Task
 
@@ -274,7 +283,8 @@ else
     def run(_argv) do
       Mix.shell().error("""
       The task ash_tigerbeetle.install needs Igniter. Add igniter to your dependencies, or run
-      mix igniter.install ash_tigerbeetle, and try again. The README lists the steps by hand.
+      mix igniter.install ash_tigerbeetle@github:DanielLuning/ash_tigerbeetle
+      and try again. The README lists the steps by hand.
       """)
 
       exit({:shutdown, 1})

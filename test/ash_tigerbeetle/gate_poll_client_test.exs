@@ -27,7 +27,6 @@ defmodule AshTigerBeetle.GatePollClientTest do
 
     peer = StderrPeer.start!(Path.join(dir, "stderr.log"))
     StderrPeer.collect(peer, [@poll, @unblocked])
-    os_pid = StderrPeer.call(peer, System, :pid, [])
     name = :gate_poll_client_test
 
     StderrPeer.start_process(peer, Client, :start_link, [
@@ -39,16 +38,16 @@ defmodule AshTigerBeetle.GatePollClientTest do
     ])
 
     # The connection's client is alive; the block stops it, and the poll client takes its place.
-    before = threads(os_pid)
+    before = StderrPeer.threads(peer)
     :ok = StderrPeer.call(peer, Gate, :block, [name, :client_release_too_high])
     await_polls(peer, @polls)
-    assert threads(os_pid) - before <= 0
+    assert StderrPeer.threads(peer) - before <= 0
 
     # An open with a poll in flight keeps the poll client, and the next block polls with it.
     :ok = StderrPeer.call(peer, Gate, :open, [name])
     :ok = StderrPeer.call(peer, Gate, :block, [name, :client_release_too_high])
     await_polls(peer, 2 * @polls)
-    assert threads(os_pid) - before <= 0
+    assert StderrPeer.threads(peer) - before <= 0
 
     # The cluster answers: the request of the one poll client gets its answer, and the
     # client opens. No poll client is left.
@@ -59,18 +58,7 @@ defmodule AshTigerBeetle.GatePollClientTest do
     # The second open: the first was `Gate.open/1`.
     await(peer, &(Enum.count(&1, fn event -> event == @unblocked end) >= 2), 30_000)
     assert StderrPeer.call(peer, Gate, :state, [name]) == :open
-    assert threads(os_pid) - before <= 0
-  end
-
-  defp threads(os_pid) do
-    case :os.type() do
-      {:unix, :linux} ->
-        length(File.ls!("/proc/#{os_pid}/task"))
-
-      {:unix, :darwin} ->
-        {out, 0} = System.cmd("ps", ["-M", "-p", os_pid])
-        length(String.split(out, "\n", trim: true)) - 1
-    end
+    assert StderrPeer.threads(peer) - before <= 0
   end
 
   defp await_polls(peer, n),

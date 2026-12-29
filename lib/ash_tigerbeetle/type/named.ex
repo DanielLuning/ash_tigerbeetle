@@ -271,7 +271,7 @@ defmodule AshTigerBeetle.Type.Named do
             {:error, message: range_message(table)}
 
           true ->
-            {:error, message: unknown_message(string, table)}
+            {:error, message: unknown_string_message(string, table)}
         end
     end
   end
@@ -339,4 +339,10 @@ defmodule AshTigerBeetle.Type.Named do
 
   defp unknown_message(value, table),
     do: "unknown name #{inspect(value)}; the names are #{inspect(table.names)}"
+
+  # A string can be a name or an integer in decimal digits, so the message names both.
+  defp unknown_string_message(string, table),
+    do:
+      "#{inspect(string)} is not a name or an integer in decimal digits; " <>
+        "the names are #{inspect(table.names)}"
 end

@@ -17,4 +17,4 @@ end
 :ets.new(:fresh_ledgers, [:named_table, :public, :set])
 
 # The container runners need podman or docker: `mix test --only container:podman` runs them.
-ExUnit.start(capture_log: true, exclude: [:container])
+ExUnit.start(capture_log: true, exclude: [:container, :default_replica])

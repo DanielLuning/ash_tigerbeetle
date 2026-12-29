@@ -3,13 +3,29 @@ defmodule AshTigerBeetle.ClientTest do
 
   alias AshTigerBeetle.Client
   alias AshTigerBeetle.Error
-  alias AshTigerBeetle.Test.TelemetryForward
+  alias AshTigerBeetle.Test.{Facts, TelemetryForward}
   alias TigerBeetlex.{Account, ID}
 
   defp start_client!(opts \\ []) do
     name = :"client_#{System.unique_integer([:positive])}"
     start_supervised!({Client, [name: name] ++ opts})
     name
+  end
+
+  # A call has no timeout: the outcome of a write that gets no answer is unknown, and only a
+  # retry with the same ids settles it. A port that listens and never accepts is a cluster
+  # that does not answer.
+  test "a call waits with no error and no end while the cluster does not answer" do
+    {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+    {:ok, port} = :inet.port(socket)
+    name = start_client!(addresses: ["127.0.0.1:#{port}"])
+
+    assert Facts.reply_within(
+             fn -> Client.lookup_accounts([ID.generate()], name: name) end,
+             2_000
+           ) == :no_reply
+
+    :gen_tcp.close(socket)
   end
 
   describe "options" do

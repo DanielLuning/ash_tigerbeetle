@@ -294,12 +294,14 @@ change what the cost and the gap are:
 ## Patterns that are not all-or-nothing
 
 These patterns can still leave stored events without a row. The extension detects only
-the order of changes in the second one.
+the order of changes in the second one, and not a hook that is added at run time.
 
 * **Several creates in one transaction.** `Ash.create` calls inside `Ash.transaction/3`
   or `Repo.transaction/2` share one database transaction. When a later call fails, every
   row rolls back, but the Transfers of the earlier calls stay. Put the events in one
-  record and link them instead.
+  record and link them instead. `manage_relationship` without `bulk?: true` is this
+  pattern too: it creates each related record with its own create, inside the transaction
+  of the parent's action.
 * **A step after the Transfer change.** When a change or an `after_action` hook that runs
   after the Transfer change fails, the Transfer stays and the row rolls back. Put the
   Transfer change last in the action. A change in the action after the Transfer change
@@ -309,12 +311,20 @@ the order of changes in the second one.
   failed listener rolls back the row. An `emit` in phase `:before_action` (it runs before
   the Transfer is sent) or `:after_transaction` (it runs after the commit) compiles in any
   position. An `emit` with `dynamic?: true` is not in the list of changes, so the check
-  does not see it. A change in the resource-level `changes` section runs after the
+  does not see it: it runs where the hook that calls it runs. A change in the
+  resource-level `changes` section runs after the
   action's changes, so one whose `on` covers the action gives a compile warning. To state
   that it stays out of the action, add `where: [negate(action_is(:name))]` with the action's
   name (Ash then never runs it there), or move it into the action before the Transfer
   change. The check reads the order of the changes, the phase of an `emit`, and this
   `where` form only.
+* **An `after_action` hook added at run time.** Ash runs the `after_action` hooks in the
+  order in which they were added, and the Transfer change adds its hook when the change
+  runs. A hook that a `before_action` hook adds, and a hook that the caller adds with
+  `Ash.Changeset.after_action/2` after `for_create`, run after the Transfer request:
+  when they fail, the Transfer stays and the row rolls back (checked for a create
+  action). No check sees them. Add such a hook in `change/3` of a change before the Transfer change, or add
+  it with `prepend?: true`: then it runs before the request.
 * **A listener of an Ash signal that writes events.** The rows of the emitter and the
   listener can roll back while the events stay. See "Ash signals".
 * **A commit that fails** after TigerBeetle answered. TigerBeetle cannot roll back, so the
@@ -328,7 +338,9 @@ Ash rolls back the rows of the whole Ash batch when one record fails, while Tige
 the events it stored for the other records.
 
 The refusal also covers a code interface called with a list of inputs, and
-`manage_relationship` with its option `bulk?: true`. Use `Ash.create` for each record.
+`manage_relationship` with its option `bulk?: true`. Use `Ash.create` for each record, or
+`manage_relationship` without `bulk?: true` (see "Several creates in one transaction"
+above).
 
 ### A background job with AshOban
 

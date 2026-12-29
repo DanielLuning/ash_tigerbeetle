@@ -4,9 +4,68 @@ defmodule AshTigerBeetle.Changes.BulkBlockTest do
   # other records.
   use AshTigerBeetle.Test.DataCase, async: true
 
+  require Ash.Query
+
   alias AshTigerBeetle.Error
   alias AshTigerBeetle.Test.Ledger
   alias AshTigerBeetle.Test.Ledger.Wallet
+
+  defmodule Domain do
+    @moduledoc false
+    use Ash.Domain, validate_config_inclusion?: false
+
+    resources do
+      allow_unregistered? true
+    end
+  end
+
+  # A parent that creates its Wallets with `manage_relationship`, once with Ash's default
+  # (each Wallet is its own create) and once with `bulk?: true` (one bulk create).
+  defmodule Parent do
+    @moduledoc false
+    use Ash.Resource,
+      domain: Domain,
+      data_layer: AshPostgres.DataLayer,
+      extensions: [AshTigerBeetle.Resource]
+
+    postgres do
+      table "holders"
+      repo AshTigerBeetle.Test.Repo
+    end
+
+    attributes do
+      uuid_primary_key :id
+      attribute :name, :string, public?: true
+    end
+
+    relationships do
+      has_many :wallets, Wallet,
+        destination_attribute: :holder_id,
+        domain: Ledger,
+        public?: true
+    end
+
+    actions do
+      defaults [:read]
+
+      create :one_by_one do
+        accept [:name]
+        argument :wallets, {:array, :map}
+        change manage_relationship(:wallets, type: :create, on_no_match: {:create, :open})
+      end
+
+      create :in_bulk do
+        accept [:name]
+        argument :wallets, {:array, :map}
+
+        change manage_relationship(:wallets,
+                 type: :create,
+                 on_no_match: {:create, :open},
+                 bulk?: true
+               )
+      end
+    end
+  end
 
   defp inputs(n) do
     ledger = fresh_ledger()
@@ -69,6 +128,61 @@ defmodule AshTigerBeetle.Changes.BulkBlockTest do
     [input] = inputs(1)
     assert {:ok, _} = Wallet |> Ash.Changeset.for_create(:open, input) |> Ash.create()
   end
+
+  describe "manage_relationship" do
+    test "creates each related record with its own create by default, which is not refused" do
+      [first | _] = inputs = inputs(2)
+
+      assert {:ok, parent} =
+               Parent
+               |> Ash.Changeset.for_create(:one_by_one, %{name: "p", wallets: inputs})
+               |> Ash.create(load: [:wallets])
+
+      assert [_, _] = parent.wallets
+      assert {:ok, [_, _]} = transfers(first.ledger)
+    end
+
+    # The creates share the parent's transaction: a refusal of a later record rolls back
+    # every row, and the Transfer of an earlier record stays (several creates in one
+    # transaction, which no check can see).
+    test "by default leaves the Transfer of an earlier record when a later one is refused" do
+      [first, second] = inputs(2)
+      missing = %{second | from_account_id: AshTigerBeetle.ID.generate()}
+      name = "p-#{System.unique_integer([:positive])}"
+
+      assert {:error, error} =
+               Parent
+               |> Ash.Changeset.for_create(:one_by_one, %{name: name, wallets: [first, missing]})
+               |> Ash.create()
+
+      assert [%Error.CreateTransfer{status: :debit_account_not_found}] =
+               error |> Ash.Error.to_error_class() |> Map.fetch!(:errors)
+
+      assert Parent |> Ash.Query.filter(name == ^name) |> Ash.read!() == []
+      assert Wallet |> Ash.Query.filter(ledger == ^first.ledger) |> Ash.read!() == []
+      assert {:ok, [_stored]} = transfers(first.ledger)
+    end
+
+    test "with bulk?: true uses a bulk create, which is refused, and stores nothing" do
+      [first | _] = inputs = inputs(2)
+      name = "p-#{System.unique_integer([:positive])}"
+
+      assert {:error, %Ash.Error.Invalid{errors: errors}} =
+               assert_tigerbeetle_calls([], fn ->
+                 Parent
+                 |> Ash.Changeset.for_create(:in_bulk, %{name: name, wallets: inputs})
+                 |> Ash.create()
+               end)
+
+      assert Enum.any?(errors, &match?(%Error.BulkNotSupported{}, &1))
+      assert Parent |> Ash.Query.filter(name == ^name) |> Ash.read!() == []
+      assert {:ok, []} = transfers(first.ledger)
+    end
+  end
+
+  defp transfers(ledger),
+    do:
+      AshTigerBeetle.Client.query_transfers(%TigerBeetlex.QueryFilter{ledger: ledger, limit: 10})
 
   defp refused?(%Ash.Error.Invalid{errors: errors}),
     do: Enum.any?(errors, &match?(%Error.BulkNotSupported{}, &1))

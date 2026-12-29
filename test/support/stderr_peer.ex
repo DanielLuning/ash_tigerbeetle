@@ -44,6 +44,23 @@ defmodule AshTigerBeetle.Test.StderrPeer do
     peer
   end
 
+  @doc """
+  The number of native threads of the peer's operating system process: each TigerBeetle
+  client that is alive holds one.
+  """
+  def threads(peer) do
+    os_pid = call(peer, System, :pid, [])
+
+    case :os.type() do
+      {:unix, :linux} ->
+        length(File.ls!("/proc/#{os_pid}/task"))
+
+      {:unix, :darwin} ->
+        {out, 0} = System.cmd("ps", ["-M", "-p", os_pid])
+        length(String.split(out, "\n", trim: true)) - 1
+    end
+  end
+
   @doc "Runs `apply(module, fun, args)` in the peer."
   def call(peer, module, fun, args, timeout \\ @call_timeout),
     do: :peer.call(peer, module, fun, args, timeout)

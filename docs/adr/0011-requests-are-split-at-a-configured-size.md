@@ -16,7 +16,10 @@ replica in TigerBeetle's default configuration. Decided on 2026-12-04.
   record of 128 bytes for each id. Measured with TigerBeetle 0.17.9 and again with 0.18.1 on
   2026-12-16: a replica in the default configuration takes 8189 ids in one lookup (8190 get
   `too_much_data`), and a replica with `--development` takes 2031. So the value of each replica (8189 and 253) is safe for its
-  lookups too. There is one value and no formula for each operation.
+  lookups too. There is one value and no formula for each operation. A facts test holds the
+  default configuration since 2026-12-29 (8189 ids in one lookup, 8189 Accounts in one create);
+  it starts a replica of its own, is excluded from the default run, and CI runs it in a step
+  of its own (`mix test --only default_replica`).
 - A value above the limit of the replica gets `too_much_data`. That is a configuration
   error: the extension does not try again with a smaller request.
 

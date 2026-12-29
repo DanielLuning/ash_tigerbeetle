@@ -165,24 +165,12 @@ defmodule AshTigerBeetle.Client do
        name: name, supervisor: self(), connection: connection_opts, poll: opts[:release_poll]},
       %{
         id: :connection,
-        start: {__MODULE__, :start_connection, [connection_opts]},
+        start: {TigerBeetlex.Connection, :start_link, [connection_opts]},
         type: :supervisor
       }
     ]
 
     Supervisor.init(children, strategy: :rest_for_one, max_restarts: 3, max_seconds: 5)
-  end
-
-  # `TigerBeetlex.Connection.start_link/1` makes the TigerBeetle client in the calling
-  # process, this supervisor, and the client stays on the supervisor's heap as garbage. A
-  # TigerBeetle client lives, with a native thread and its connections to the cluster, until
-  # no process holds it. So without a collection, a connection that a block or an eviction
-  # stops leaves its client alive until the next garbage collection of an idle supervisor.
-  @doc false
-  def start_connection(opts) do
-    started = TigerBeetlex.Connection.start_link(opts)
-    :erlang.garbage_collect()
-    started
   end
 
   @doc "Sends `create_accounts` with a list of `TigerBeetlex.Account` structs."

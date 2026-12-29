@@ -51,8 +51,8 @@ of a chain is never reported. For a single event, TigerBeetle reports an id reus
 
 - The rule applies to the Account change, the Transfer change, `CreateAccounts` and
   `CreateTransfers`. All failed chains of one request share one lookup request, split
-  above `request_events_max` ids (ADR 0011; until 2026-12-04, above 8189 ids). The lookup also fetches the pending Transfer of each post sent with
-  `AMOUNT_MAX`.
+  above `request_events_max` ids (ADR 0011; until 2026-12-04, above 8189 ids). The lookup also fetches the pending Transfer of each post or void after
+  the cause: the comparison needs it for a zero field and for a void with amount 0.
 - A true retry always gets `exists` on its first event, also after the state changed (a
   closed Account, a changed balance, a posted pending Transfer; probe of 2026-11-27).
   Every status above `exists` in TigerBeetle's precedence order is stateless, so the
