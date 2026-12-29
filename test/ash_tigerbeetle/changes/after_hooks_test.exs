@@ -124,7 +124,7 @@ defmodule AshTigerBeetle.Changes.AfterHooksTest do
     body =
       quote do
         use Ash.Resource,
-          domain: AshTigerBeetle.Changes.AfterHooksTest.Domain,
+          domain: Domain,
           validate_domain_inclusion?: false,
           data_layer: AshPostgres.DataLayer,
           extensions: [AshTigerBeetle.Resource]
@@ -143,7 +143,7 @@ defmodule AshTigerBeetle.Changes.AfterHooksTest do
         end
 
         changes do
-          change after_action(&AshTigerBeetle.Changes.AfterHooksTest.Hooks.failing_change/3),
+          change after_action(&Hooks.failing_change/3),
             on: [:create]
         end
 
