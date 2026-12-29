@@ -142,6 +142,27 @@ defmodule AshTigerBeetle.Changes.BulkBlockTest do
       assert {:ok, [_, _]} = transfers(first.ledger)
     end
 
+    # The creates share the parent's transaction: a refusal of a later record rolls back
+    # every row, and the Transfer of an earlier record stays (several creates in one
+    # transaction, which no check can see).
+    test "by default leaves the Transfer of an earlier record when a later one is refused" do
+      [first, second] = inputs(2)
+      missing = %{second | from_account_id: AshTigerBeetle.ID.generate()}
+      name = "p-#{System.unique_integer([:positive])}"
+
+      assert {:error, error} =
+               Parent
+               |> Ash.Changeset.for_create(:one_by_one, %{name: name, wallets: [first, missing]})
+               |> Ash.create()
+
+      assert [%Error.CreateTransfer{status: :debit_account_not_found}] =
+               error |> Ash.Error.to_error_class() |> Map.fetch!(:errors)
+
+      assert Parent |> Ash.Query.filter(name == ^name) |> Ash.read!() == []
+      assert Wallet |> Ash.Query.filter(ledger == ^first.ledger) |> Ash.read!() == []
+      assert {:ok, [_stored]} = transfers(first.ledger)
+    end
+
     test "with bulk?: true uses a bulk create, which is refused, and stores nothing" do
       [first | _] = inputs = inputs(2)
       name = "p-#{System.unique_integer([:positive])}"

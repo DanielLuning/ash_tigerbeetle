@@ -129,4 +129,5 @@ create: both changes refuse it, and nothing is stored. The line numbers of 2026-
 Ash 3.38.1; in 3.43.1 the option is declared in `lib/ash/changeset/changeset.ex` and read in
 `can_bulk_create?/2` of `lib/ash/actions/managed_relationships.ex`. The creates of the default
 form share the parent's transaction, so they are the trigger "several creates in one outer
-transaction" of ADR 0002.
+transaction" of ADR 0002: a test holds that a refusal of a later record leaves the Transfer of
+an earlier one.

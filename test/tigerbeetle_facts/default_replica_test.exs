@@ -8,8 +8,9 @@ defmodule AshTigerBeetle.Facts.DefaultReplicaTest do
   #     One event more gets `too_much_data` from the client. So the default
   #     `request_events_max` of 8189 is safe for a lookup too.
   #
-  # Excluded by default: the replica takes more memory than the test replica. Run it with
-  # `mix test --only default_replica`.
+  # Excluded by default: the replica takes about 3 GiB of memory and a 1.1 GB data file (the
+  # test replica about 120 MiB; measured on macOS). CI runs it in a step of its own; run it
+  # with `mix test --only default_replica`.
   use ExUnit.Case, async: false
 
   alias AshTigerBeetle.Test.{Facts, Replica}

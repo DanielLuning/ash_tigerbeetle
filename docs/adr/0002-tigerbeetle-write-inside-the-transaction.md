@@ -98,12 +98,13 @@ that are added at run time, which no compile check can see. A probe on Ash 3.43.
 actions) gave the order, and a test holds it:
 
 - Before the Transfer request, and safe: a hook that an earlier change adds in `change/3`, and a
-  hook that the caller adds with `prepend?: true`.
+  hook that the caller or a `before_action` hook adds with `prepend?: true`.
 - After the Transfer request: a hook that a `before_action` hook adds (Ash runs the
   `before_action` hooks after all changes), a hook that the caller adds with
-  `Ash.Changeset.after_action/2` after `for_create`. When it fails, the row rolls back and the
-  Transfer stays. A `dynamic?: true` emit runs where the hook that calls it runs (probe only:
-  the emit is code in the hook).
+  `Ash.Changeset.after_action/2` after `for_create`, and a resource-level change (which also
+  gets the compile warning). When it fails, the row rolls back and the Transfer stays. A
+  `dynamic?: true` emit runs where the hook that calls it runs; from such a hook, its listener
+  runs after the Transfer is stored.
 
 The guide `documentation/creating-events.md` names these hooks and the two safe forms. A check
 at run time is possible in principle: when the Transfer change's hook runs, the list of
@@ -112,4 +113,5 @@ give false refusals; it is left for research before the first release.
 
 `manage_relationship` without `bulk?: true` is the first trigger, several creates in one outer
 transaction: it creates each related record with its own create inside the parent's
-transaction (ADR 0008).
+transaction (ADR 0008). A test holds it: when TigerBeetle refuses the Transfer of the second
+record, the parent and both rows roll back, and the Transfer of the first record stays.
