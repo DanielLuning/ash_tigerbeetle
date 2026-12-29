@@ -101,8 +101,9 @@ actions) gave the order, and a test holds it:
   hook that the caller adds with `prepend?: true`.
 - After the Transfer request: a hook that a `before_action` hook adds (Ash runs the
   `before_action` hooks after all changes), a hook that the caller adds with
-  `Ash.Changeset.after_action/2` after `for_create`, and a `dynamic?: true` emit from such a
-  hook. When it fails, the row rolls back and the Transfer stays.
+  `Ash.Changeset.after_action/2` after `for_create`. When it fails, the row rolls back and the
+  Transfer stays. A `dynamic?: true` emit runs where the hook that calls it runs (probe only:
+  the emit is code in the hook).
 
 The guide `documentation/creating-events.md` names these hooks and the two safe forms. A check
 at run time is possible in principle: when the Transfer change's hook runs, the list of

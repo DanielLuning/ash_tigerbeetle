@@ -7,23 +7,13 @@ defmodule AshTigerBeetle.Changes.AfterHooksTest do
   #
   # Before the Transfer request (Ash 3.43.1): a hook that an earlier change adds in `change/3`,
   # and a hook that the caller adds with `prepend?: true`. After it: a hook that a `before_action`
-  # adds (Ash runs the `before_action` hooks after all changes), a hook that the caller adds after
-  # `for_create`, and a `dynamic?: true` emit from such a hook. A resource-level change that runs
-  # after the Transfer change gets a compile warning (AshTigerBeetle.ResourceTest).
+  # adds (Ash runs the `before_action` hooks after all changes), and a hook that the caller adds
+  # after `for_create`. An emit with `dynamic?: true` runs where the hook that calls it runs. A
+  # resource-level change that runs after the Transfer change gets a compile warning
+  # (AshTigerBeetle.ResourceTest).
   use AshTigerBeetle.Test.DataCase, async: true
 
   alias AshTigerBeetle.Test.DataCase
-
-  defmodule Signals do
-    @moduledoc false
-    use Ash.Signals
-
-    signals do
-      signal :paid do
-        argument :id, AshTigerBeetle.Type.ID, allow_nil?: false
-      end
-    end
-  end
 
   defmodule Domain do
     @moduledoc false
@@ -34,24 +24,6 @@ defmodule AshTigerBeetle.Changes.AfterHooksTest do
     end
   end
 
-  defmodule Listener do
-    @moduledoc false
-    use Ash.Resource, domain: Domain, validate_domain_inclusion?: false
-
-    signals_in do
-      from Signals do
-        on :paid, :fail
-      end
-    end
-
-    actions do
-      action :fail do
-        argument :signal, Signals.Paid, allow_nil?: false
-        run fn _input, _context -> {:error, "the listener failed"} end
-      end
-    end
-  end
-
   defmodule Hooks do
     @moduledoc false
     # Each hook reports whether the Transfer was stored when it ran, and then fails.
@@ -59,15 +31,6 @@ defmodule AshTigerBeetle.Changes.AfterHooksTest do
       fn _changeset, record ->
         send(self(), {:hook, record.id, DataCase.lookup(:transfer, record.id)})
         {:error, "the hook failed"}
-      end
-    end
-
-    def emitting do
-      fn changeset, record ->
-        send(self(), {:hook, record.id, DataCase.lookup(:transfer, record.id)})
-
-        with :ok <- Ash.Signals.emit(changeset, Signals, :paid, %{id: record.id}),
-             do: {:ok, record}
       end
     end
   end
@@ -133,22 +96,6 @@ defmodule AshTigerBeetle.Changes.AfterHooksTest do
 
         change create_transfers(transfers: [@transfer])
       end
-
-      create :emit_from_before_action do
-        accept [:ledger, :deposit]
-        argument :from, AshTigerBeetle.Type.ID, allow_nil?: false
-        argument :to, AshTigerBeetle.Type.ID, allow_nil?: false
-
-        emit Signals, :paid, dynamic?: true
-
-        change fn changeset, _ ->
-          Ash.Changeset.before_action(changeset, fn changeset ->
-            Ash.Changeset.after_action(changeset, Hooks.emitting())
-          end)
-        end
-
-        change create_transfers(transfers: [@transfer])
-      end
     end
   end
 
@@ -184,11 +131,6 @@ defmodule AshTigerBeetle.Changes.AfterHooksTest do
     test "when the caller adds it after for_create" do
       assert {%TigerBeetlex.Transfer{}, %TigerBeetlex.Transfer{}, {:error, _}} =
                run(:pay, &Ash.Changeset.after_action(&1, Hooks.failing()))
-    end
-
-    test "when such a hook emits a dynamic signal whose listener fails" do
-      assert {%TigerBeetlex.Transfer{}, %TigerBeetlex.Transfer{}, {:error, _}} =
-               run(:emit_from_before_action)
     end
   end
 end
