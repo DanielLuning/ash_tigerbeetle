@@ -124,3 +124,20 @@ not affected, and a plain-Ash reproduction with module calculations did not fail
   when nothing is authorised, and changes the number of lookups), and waiting for Ash to fix the
   merge.
 
+## Update 2026-12-28: an aggregate with `multitenancy :bypass`
+
+A `tigerbeetle_*` aggregate takes Ash's option `multitenancy :bypass`: it reads the related rows of
+every tenant, as Ash's own aggregate does.
+
+- **A load of its own.** A bypass aggregate asks `load/3` for no load and reads its rows itself,
+  with the actor, the tenant and the authorisation of the calculation, so the read policies of the
+  related resource apply. Ash merges the loads of one relationship into one, so a shared load
+  cannot read every tenant for one aggregate and one tenant for another. This is the load of its
+  own that the update of 2026-12-10 did not choose for every aggregate; it is chosen here only for
+  a bypass aggregate, and costs one read of the related rows for each such aggregate.
+- **The `:context` strategy is refused.** Ash refuses `multitenancy :bypass` on its own aggregate
+  when the resource or a resource on the path has the `:context` strategy, because the tenant of
+  such a resource is a schema and one read cannot reach every schema. The aggregate gives the same
+  refusal, with Ash's error (`Ash.Error.Query.InvalidQuery`).
+- **The tenant check.** The decision record on the tenant check says how the Account calculation
+  of the related resource treats the read of every tenant.

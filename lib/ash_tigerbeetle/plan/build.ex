@@ -164,7 +164,7 @@ defmodule AshTigerBeetle.Plan.Build do
          "expected an integer, got: #{inspect(name)}. A name works as the value of an " <>
            "attribute or an argument that has a name type (AshTigerBeetle.Type.Ledger, " <>
            "AccountCode or TransferCode). In a constant or a function, write " <>
-           "MyApp.Type.integer!(#{inspect(name)})"}
+           "YourType.integer!(#{inspect(name)}), where YourType is your module made by one of them"}
     end
   end
 

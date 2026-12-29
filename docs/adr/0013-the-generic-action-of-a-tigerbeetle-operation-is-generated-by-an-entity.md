@@ -62,3 +62,10 @@ fixed, so the extension can write them.
   fewer arguments writes the long form.
 - The entities depend on the shape of Ash's `action` entity. A new option of Ash's `action`
   appears in the entities without a change; a renamed or removed option changes them too.
+
+
+## Update 2026-12-29: the unsigned filter fields
+
+Since the decision on the wire forms of the types (2026-12-11), a filter field that is a u32 or a
+u64 gets `Type.Unsigned32` or `Type.Unsigned64`, not its base type, so an API shows its range. The
+other filter fields keep their base type.

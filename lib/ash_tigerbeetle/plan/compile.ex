@@ -282,7 +282,7 @@ defmodule AshTigerBeetle.Plan.Compile do
       field in [:ledger, :code] and is_atom(value) and value != nil ->
         {:error,
          "expected an integer, got: #{inspect(value)}. To use a name, write the call of its " <>
-           "type: MyApp.Type.integer!(#{inspect(value)}), with a module made by " <>
+           "type: YourType.integer!(#{inspect(value)}), where YourType is your module made by " <>
            "AshTigerBeetle.Type.Ledger, AccountCode or TransferCode"}
 
       true ->

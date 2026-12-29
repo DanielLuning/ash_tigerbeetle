@@ -4,9 +4,12 @@ AshJsonApi and AshGraphql show the values of the extension to a client, and a Ti
 often larger than an API can hold: a `timestamp` and `user_data_64` are u64, an amount is a u128,
 a ledger is a u32. Decided on 2026-12-11.
 
-- **Plain functions, no dependency.** Each type has `json_schema/1`, `json_write_schema/1`,
-  `graphql_type/1` and `graphql_input_type/1` as plain functions, and each typed struct has
-  `graphql_type/1` and `graphql_input_type/1`. The packages call them by name. The extension
+- **Plain functions, no dependency.** Each type has the wire functions that it needs as plain
+  functions: every type has `json_schema/1`, `graphql_type/1` and `graphql_input_type/1`, and the
+  unsigned types (`Type.Amount`, `Type.Unsigned32`, `Type.Unsigned64`) also have
+  `json_write_schema/1`, because a request can write them as a string. `Account` and `Transfer`
+  have `graphql_type/1` and `graphql_input_type/1`; the result structs and `AccountBalance` are
+  output only and have `graphql_type/1`. The packages call them by name. The extension
   does not use `AshJsonApi.Type`, `AshGraphql.Type` or any other module of the packages (the
   behaviours only name the callbacks), so an application that does not use a package pays
   nothing, and the extension builds without them.

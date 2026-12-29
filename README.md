@@ -97,8 +97,11 @@ already there. It does these steps, which you can also do by hand:
    skips this step with `--no-ash-functions`.
 
 Then start a local replica for development with `mix ash_tigerbeetle.start`, and one for
-tests with `MIX_ENV=test mix ash_tigerbeetle.start --detach`. The testing guide describes
-the tasks and the container runners.
+tests with `MIX_ENV=test mix ash_tigerbeetle.start --detach`. Without `--detach` the task runs
+in the foreground until you press Ctrl+C. The task runs on Linux and macOS, not on Windows. With
+`--runner podman` or `--runner docker` it runs TigerBeetle in a container; the engine must run
+first (for podman on macOS: `podman machine start`). The testing guide describes the tasks and
+the container runners.
 
 The dependency `tigerbeetlex` builds the TigerBeetle client as a native library at the
 first compile. It downloads its own Zig compiler for that, so you do not install Zig.

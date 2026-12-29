@@ -60,7 +60,8 @@ the implementer one hook, and the hook decides. Decided on 2026-12-10.
 - **A `{:tenant, name}` source of a field and a table of the modes of Ash multitenancy.**
   Rejected. The extension would own a mapping from tenants to ledgers, and a tenant that has
   several ledgers does not fit one name. The function reads the tenant that Ash gives, so the
-  extension needs no code for each mode.
+  extension maps no tenant to a ledger. (Since the update of 2026-12-28 the extension reads one
+  mark of Ash's multitenancy, `:bypass_all`; it still maps no tenant to a ledger.)
 - **Pass ledger 0 to the function.** Rejected. If the function allows 0, the hole is open. If
   it refuses 0, a post fails with a message that does not say why.
 - **Look up the pending Transfers and pass their real ledger.** Not chosen now. It costs one
@@ -127,10 +128,20 @@ with the tenant of the query, so the function refused the whole read, and the fu
 that the read is a bypass.
 
 - **The Account calculation does not call the function in a read that Ash marks as
-  `:bypass_all`.** Ash sets the mark for an aggregate with `multitenancy :bypass` and for a read
-  action with `multitenancy :bypass_all`. Such a read has no tenant to check against. The
+  `:bypass_all`.** Ash sets the mark for its own aggregate with `multitenancy :bypass` and for a
+  read action with `multitenancy :bypass_all`. A `tigerbeetle_*` aggregate reads its rows in a
+  load of its own, and the extension sets the same mark on that load, as Ash does for its own
+  aggregate. Such a read has no tenant to check against. The
   developer declares the bypass in the code, and the policies decide who may make the read, as
   for any `:bypass` or global action.
+- **The mark is a private value of Ash.** The extension writes it (`%{shared: %{private:
+  %{multitenancy: :bypass_all}}}` on the load of a bypass aggregate) and reads it in the Account
+  calculation. Ash has no public option for it, and a minor release of Ash can change it. The tests
+  of the bypass aggregate (`test/ash_tigerbeetle/aggregate_bypass_test.exs`) fail if Ash changes
+  the value or stops reading it, and the job that tests the newest versions runs them every night.
+- **An Account calculation declared with `multitenancy :bypass` keeps the check.** Ash writes the
+  mark into the context of such a calculation only, not into the read that the calculation sees,
+  so the function still runs. A test holds this.
 - **A read action with `multitenancy :bypass` keeps the check.** Ash sets no mark for it: it does
   not filter the rows of the action by the tenant, and the loads keep the tenant. The function
   gets the tenant of the caller, as before.

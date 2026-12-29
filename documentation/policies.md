@@ -28,10 +28,8 @@ end
 ```
 
 `Ash.create/2` raises `Ash.Error.Forbidden` with `Ash.Error.Forbidden.CannotFilterCreates` for
-every actor, also for the owner: Ash refuses the action, not the actor. A filter that names the
-actor (`^actor(:id)`, as here) gives a missing actor `Ash.Error.Forbidden.Policy` instead: Ash
-decides that filter false at its strict check. A filter that does not name the actor gives a
-missing actor `CannotFilterCreates` too. No request is sent, and no row is written. The refusal
+every actor, also for the owner and for a missing actor: Ash refuses the action, not the actor.
+No request is sent, and no row is written. The refusal
 comes at run time, so a test finds it.
 
 `allow_post_action_authorization? true` is not a way out. It would send the Transfer before the
@@ -243,8 +241,12 @@ calculate :account, AshTigerBeetle.Account, lookup_account(account_id: :account_
 
 The value is hidden when the policy forbids it. When a simple check
 forbids the field for the actor, Ash does not run the calculation, so a refused actor causes no
-lookup. A field policy with a filter check (the value depends on the row) shows the value for
-the rows that pass the check and hides it for the others.
+lookup. A field policy with a filter check (the value depends on the row, such as
+`expr(owner_id == ^actor(:id))`) shows the value for the rows that pass the check and hides it
+for the others, but the calculation runs for every row: the lookup fetches the Accounts of the
+hidden rows too, and an Account that TigerBeetle does not know fails the whole read, also when
+the actor would see only a hidden value. No hidden value reaches the actor. For a field that a
+refused actor must not cause a lookup for, use a simple check (a role of the actor).
 
 **A formula over the Account calculation.** Give each formula a field policy of its own. Ash
 does not apply the policy of a dependency to a calculation: this is Ash's rule for any

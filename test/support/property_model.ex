@@ -48,8 +48,8 @@ defmodule AshTigerBeetle.Test.PropertyModel do
   #     chain's cause is `exists`.
   #   * Policies: with an actor on the Payment resource, a policy refusal is
   #     Ash.Error.Forbidden before any request, with no event stored and no row written; a
-  #     policy that needs the inserted row refuses every actor with CannotFilterCreates, and
-  #     no actor with Forbidden.Policy (Ash 3.38.1); an allowed actor's action is checked
+  #     policy that needs the inserted row refuses every actor, and no actor, with
+  #     CannotFilterCreates (Ash 3.43.1); an allowed actor's action is checked
   #     like any other.
   #   * After the run, the balances of each Account agree with the model's Transfers.
   #
@@ -1681,7 +1681,7 @@ defmodule AshTigerBeetle.Test.PropertyModel do
     do: DataCase.transfer_input(run_state().ledger, debit, credit, amount: amount)
 
   # :pay has a policy that needs the inserted row: Ash refuses the action for every actor
-  # with CannotFilterCreates (with no actor, Forbidden.Policy), before any write, so no
+  # and no actor with CannotFilterCreates, before any write, so no
   # Transfer stays when the row rolls back. :pay_checked has a simple check that looks up
   # the Organization: Ash decides it before the write.
   def pay(action, who, d, c, amount), do: pay_with(plain_pair(d, c), action, who, amount)
@@ -1711,10 +1711,9 @@ defmodule AshTigerBeetle.Test.PropertyModel do
 
     cond do
       action == :pay ->
-        # With no actor, Ash decides the policy false at its strict check (Forbidden.Policy,
-        # Ash 3.38.1); with an actor, it needs the row and refuses with CannotFilterCreates.
-        # Both come before any write.
-        policy_refused([event], run, :policy_row_check_refused, cannot_filter: who != :none)
+        # The policy needs the row, so Ash refuses with CannotFilterCreates for every actor
+        # and for no actor (Ash 3.43.1), before any write.
+        policy_refused([event], run, :policy_row_check_refused, cannot_filter: true)
 
       who == :owner ->
         {reply, _calls} = send_and_check(:row, :static, [{:transfer, [event]}], run)

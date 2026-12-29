@@ -53,6 +53,8 @@ defmodule AshTigerBeetle.Type.NamedTest do
       assert message =~ "unknown name :gbp"
       assert message =~ "[:eur, :usd, :sek]"
       assert {:error, message: _} = cast(Ledger, "gbp")
+      assert {:error, message: message} = cast(Ledger, "1.5")
+      assert message =~ ~s("1.5" is not a name or an integer in decimal digits)
       # Ash turns an empty string into nil before the type sees it (a form field that is
       # left empty); the type refuses it when called by itself.
       assert {:ok, nil} = cast(Ledger, "")

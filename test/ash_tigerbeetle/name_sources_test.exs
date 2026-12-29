@@ -172,7 +172,7 @@ defmodule AshTigerBeetle.NameSourcesTest do
         )
 
       assert message =~ "ledger: expected an integer, got: :eur"
-      assert message =~ "MyApp.Type.integer!(:eur)"
+      assert message =~ "YourType.integer!(:eur), where YourType is your module"
     end
   end
 
@@ -321,7 +321,7 @@ defmodule AshTigerBeetle.NameSourcesTest do
                Plan.Build.build(plan, changeset, %{id: AshTigerBeetle.ID.generate()})
 
       assert error.message =~ "expected an integer, got: :eur"
-      assert error.message =~ "MyApp.Type.integer!(:eur)"
+      assert error.message =~ "YourType.integer!(:eur), where YourType is your module"
     end
   end
 
