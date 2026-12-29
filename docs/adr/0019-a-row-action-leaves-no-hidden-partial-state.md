@@ -47,6 +47,13 @@ change's hook (one that a `before_action` hook adds, or one that the caller adds
 `for_create`). When it fails, the Transfer stays stored. This is the gap that is left of ADR
 0002; its update of 2026-12-29 gives the order and the safe forms, and a test holds them.
 
+Not covered: several actions in one outer transaction. The rule holds for each action alone.
+When `Ash.create` calls inside `Ash.transaction/3`, or `manage_relationship` without
+`bulk?: true`, share one database transaction and a later action fails, every row rolls back,
+but the Transfers of the earlier actions stay stored. The change cannot see the outer
+transaction; ADR 0002 accepts this trigger and documents it, and a test holds the
+`manage_relationship` case.
+
 ## Considered Options
 
 - **An unlinked list on a row action, with a result for each Transfer.** Rejected. A row stands
